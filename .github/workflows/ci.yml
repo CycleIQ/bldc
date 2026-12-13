@@ -3,6 +3,9 @@ name: CI
 # Builds the cycleIQ firmware targets on every PR and on pushes to master, and
 # uploads one .bin per target. Upstream VESC targets are not built here.
 # Releases are built by firmware.yml. See CycleIQ/bldc#1.
+#
+# Also runs the cycleIQ host unit tests (applications/cycleIQ/tests) with gcc
+# and clang, under AddressSanitizer and UBSan. See CycleIQ/bldc#2.
 
 on:
   pull_request:
@@ -66,3 +69,25 @@ jobs:
           name: ${{ matrix.target }}
           if-no-files-found: error
           path: build/${{ matrix.target }}/${{ matrix.target }}.bin
+
+  host-tests:
+    name: Host tests (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # cycleiq_protocol.h comes from the protocol submodule.
+          submodules: recursive
+      - name: Compiler version
+        run: ${{ matrix.cc }} --version
+      - name: Host tests
+        run: make -C applications/cycleIQ/tests run CC=${{ matrix.cc }}
+      - name: Host tests (sanitizers)
+        run: >-
+          make -C applications/cycleIQ/tests clean run CC=${{ matrix.cc }}
+          EXTRA_CFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
