@@ -113,6 +113,16 @@ or isolated validation code where practical. For hardware-dependent behavior,
 document what could not be verified locally and what should be tested on the
 controller/display.
 
+The cycleIQ app logic has host unit tests, run in CI:
+
+```sh
+make -C applications/cycleIQ/tests run
+```
+
+Any change to `control.c`, `data.c` or `walk.c` keeps them passing, and new
+behaviour there gets a test. How they work and how to add one is in
+`applications/cycleIQ/tests/README.md`.
+
 Before considering work complete:
 
 - Check that the code builds, or state clearly why it was not built.
