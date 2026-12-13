@@ -11,10 +11,7 @@
 typedef uint32_t systime_t;
 
 /* Same rounding as ChibiOS 3.0 chvt.h. */
-#define MS2ST(msec)                                                           \
-  ((systime_t)(((((uint32_t)(msec)) * ((uint32_t)CH_CFG_ST_FREQUENCY)) +     \
-                999UL) /                                                      \
-               1000UL))
+#define MS2ST(msec) ((systime_t)(((((uint32_t)(msec)) * ((uint32_t)CH_CFG_ST_FREQUENCY)) + 999UL) / 1000UL))
 
 systime_t chVTGetSystemTimeX(void);
 void chSysLock(void);

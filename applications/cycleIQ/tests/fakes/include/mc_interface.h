@@ -7,8 +7,8 @@
 
 /* Only the fields the cycleIQ app reads (VESC datatypes.h). */
 typedef struct {
-  float l_current_max;
-  float lo_current_max;
+	float l_current_max;
+	float lo_current_max;
 } mc_configuration;
 
 const volatile mc_configuration *mc_interface_get_configuration(void);

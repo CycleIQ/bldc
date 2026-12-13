@@ -8,9 +8,9 @@
 
 /* Same layout as VESC datatypes.h. */
 typedef union {
-  uint32_t as_u32;
-  int32_t as_i32;
-  float as_float;
+	uint32_t as_u32;
+	int32_t as_i32;
+	float as_float;
 } eeprom_var;
 
 bool conf_general_read_eeprom_var_custom(eeprom_var *v, int address);
