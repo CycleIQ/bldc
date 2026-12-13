@@ -1,2 +1,6 @@
 CompileFlags:
-  Remove: [-m*, -f*]
+  Remove:
+    - -specs=*
+    - -Wa,*
+    - -mthumb-interwork
+    - -mno-thumb-interwork

@@ -25,6 +25,7 @@
 #include "mcpwm_foc.h"
 #include "hw.h"
 #include "encoder/encoder.h"
+#include "applications/cycleIQ/pas.h"
 #include "main.h"
 
 CH_IRQ_HANDLER(ADC1_2_3_IRQHandler) {
@@ -72,6 +73,23 @@ CH_IRQ_HANDLER(PVD_IRQHandler) {
 		EXTI_ClearITPendingBit(EXTI_Line16);
 		EXTI_ClearFlag(EXTI_Line16);
 	}
+}
+
+// cycleIQ: PAS sensor inputs on EXTI lines 10 and 11
+CH_IRQ_HANDLER(EXTI15_10_IRQHandler) {
+	CH_IRQ_PROLOGUE();
+
+	if (EXTI_GetITStatus(EXTI_Line10) != RESET) {
+		cycleiq_pas_isr_handler();
+		EXTI_ClearITPendingBit(EXTI_Line10);
+	}
+
+	if (EXTI_GetITStatus(EXTI_Line11) != RESET) {
+		cycleiq_pas_isr_handler();
+		EXTI_ClearITPendingBit(EXTI_Line11);
+	}
+
+	CH_IRQ_EPILOGUE();
 }
 
 CH_IRQ_HANDLER(NMI_Handler) {
