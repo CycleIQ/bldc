@@ -33,7 +33,7 @@ git fetch upstream release_7_00
 git diff --stat upstream/release_7_00 HEAD -- . \
   ':!applications/cycleIQ' ':!applications/app_cycleiq.c' \
   ':!hwconf/cycleIQ' ':!external' ':!.github' ':!scripts' \
-  ':!AGENTS.md' ':!UPSTREAM.md' ':!.gitmodules'
+  ':!AGENTS.md' ':!CLAUDE.md' ':!UPSTREAM.md' ':!.gitmodules'
 ```
 
 ## Board defaults

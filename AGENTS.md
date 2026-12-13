@@ -1,54 +1,120 @@
 # AGENTS.md
 
-## Project Scope
+Rules for agents working in `bldc`. `CLAUDE.md` is a symlink to this file. The
+org-wide workflow (issues, labels, PRs, approvals, the agent environment) is in
+[`CycleIQ/.github` CONTRIBUTING.md](https://github.com/CycleIQ/.github/blob/main/CONTRIBUTING.md);
+this file adds what is specific to this repo.
 
-This repository is a VESC firmware fork for an e-bike ESC project. The main
-custom product surface is cycleIQ: the e-bike controller application and its
-communication with a custom display built alongside this firmware.
+## What this repo is
 
-The associated display is also under our control, so protocol and data-flow
-changes between the ESC and display are allowed when they make the system
-cleaner, safer, easier to debug, or easier to extend. Do not preserve an awkward
-wire protocol only because it already exists; preserve compatibility only when
-there is a concrete reason to do so.
+Firmware for the CycleIQ ESC: a fork of the [VESC firmware](https://github.com/vedderb/bldc)
+(STM32F4, ChibiOS) with an e-bike assist application, **cycleIQ**. The ESC
+talks to the Peak handlebar display
+([`CycleIQ/peak`](https://github.com/CycleIQ/peak)) over CAN, using the
+[`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol) library.
 
-Most feature work should focus on:
+The default branch is **`master`** (every other CycleIQ repo uses `main`).
 
-- `applications/cycleIQ/`
-- `applications/app_cycleiq.c`
+Almost all work belongs in the cycleIQ app:
 
-Touch the rest of the VESC firmware only when the change is better made in a
-shared layer than inside the custom app, or when integration with VESC APIs,
-hardware abstraction, build configuration, safety limits, or system behavior
-requires it.
+- `applications/app_cycleiq.c`: the VESC custom-app entry points
+  (`app_custom_start/stop/configure`)
+- `applications/cycleIQ/`: the app modules
 
-## Architecture Guidance
+Everything else is upstream VESC code (see
+[Working with upstream VESC code](#working-with-upstream-vesc-code)).
 
-This code runs on embedded motor-controller hardware, so correctness, timing,
-and safety matter more than cleverness. Prefer simple, explicit state and
-well-bounded modules over dense abstractions.
+## Layout
 
-At the same time, the current architecture is not sacred. Some parts of the
-cycleIQ implementation may be early-stage, experimental, or shaped by short-term
-needs. If a rewrite or refactor of a section would make the software safer,
-clearer, easier to maintain, easier to test, or easier to reason about, do it.
-We can afford beneficial rewrites and should not keep poor structure merely to
-minimize diff size.
+```
+AGENTS.md, CLAUDE.md          this file (CLAUDE.md is a symlink)
+README.md                     cycleIQ section on top, then the upstream VESC README
+UPSTREAM.md                   upstream VESC base, fork edits to upstream files, how to update
+applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in conf_general.h)
+applications/cycleIQ/
+  WORKING.md                  what the firmware does today (keep it accurate)
+  service.c                   10 ms CYCLEIQ thread: sensors, telemetry, current command
+  control.c                   assist control: modes, gears, current targets, limits
+  walk.c                      walk mode
+  pas.c, sensors.c            PAS / torque sensor, motor speed and temperature
+  comm.c                      CAN commands in, telemetry out (through cycleiq-protocol)
+  data.c                      runtime data, counters, EEPROM config
+  cycleIQ.mk                  adds the app sources to the firmware build
+  .clang-format, format.sh    formatting for cycleIQ code only
+  tests/                      host unit tests (plain C, fakes for ChibiOS/VESC)
+hwconf/cycleIQ/<target>/      board headers; mcconf/appconf defaults, included from hw_<target>.h
+external/cycleiq-protocol/    git submodule: CycleIQ/cycleiq-protocol, pinned to a tag
+.github/workflows/            ci.yml (builds, host tests, format), firmware.yml
+                              (release assets), pr-title.yml, add-to-project.yml
+```
 
-When refactoring:
+## Build and test
 
-- Keep behavior intentional and explain any behavior changes.
-- Prefer small modules with clear ownership and narrow interfaces.
-- Separate control policy, sensor interpretation, communication, and persistent
-  data where practical.
-- Avoid hidden coupling through global state unless it matches established VESC
-  patterns or is necessary for realtime constraints.
-- Document hardware assumptions, units, ranges, and timing assumptions close to
-  the code that depends on them.
+Run from the repo root. The protocol submodule must be checked out, and the ARM
+toolchain installed once (`make arm_sdk_install` puts it in `tools/`; the cloud
+environment's setup script already did both).
 
-## Embedded and Realtime Constraints
+```sh
+git submodule update --init external/cycleiq-protocol
+make arm_sdk_install                # once, if tools/ has no gcc-arm-none-eabi
+make cycleiq_mini                   # -> build/cycleiq_mini/cycleiq_mini.bin
+make cycleiq_75_100                 # -> build/cycleiq_75_100/cycleiq_75_100.bin
+```
 
-Be conservative around timing-sensitive code:
+CI builds both targets on every PR. Build both whenever you touch shared code;
+they differ in PAS wiring and `CYCLEIQ_HIGH_POWER` (see `README.md`).
+
+Host unit tests for the app logic (`control.c`, `data.c`, `walk.c`), also in
+CI with gcc and clang, plain and under ASan/UBSan:
+
+```sh
+make -C applications/cycleIQ/tests run
+```
+
+Any change to those files keeps the tests passing, and new behaviour gets a
+test. How they work, how to match CI and how to add one is in
+[`applications/cycleIQ/tests/README.md`](applications/cycleIQ/tests/README.md).
+`pas.c` and `sensors.c` are not host-testable yet.
+
+Formatting check (CI job `Format (cycleIQ)`):
+
+```sh
+applications/cycleIQ/format.sh --check
+```
+
+Anything that needs the controller (flashing, the motor, PAS, CAN with the
+display) is a HW test for Dawid; agents can't flash or ride.
+
+## Code style
+
+cycleIQ code (`applications/cycleIQ/**` and `applications/app_cycleiq.c`) uses
+the **same style as the upstream VESC code** in this repo, enforced by
+`applications/cycleIQ/.clang-format`: tabs for indents, braces on the same
+line, `case` at the `switch` level, 120 columns. Use clang-format 21.1.8
+(`pip install clang-format==21.1.8`), the version CI pins.
+
+```sh
+applications/cycleIQ/format.sh           # reformat cycleIQ code in place
+applications/cycleIQ/format.sh --check   # what CI runs
+```
+
+Never run clang-format on upstream VESC files (anything else in the repo):
+they stay as upstream wrote them, so upstream merges stay clean. The script
+only touches the cycleIQ paths above; there is deliberately no root
+`.clang-format`.
+
+Other conventions:
+
+- C (gnu99, as `make/fw.mk` builds it). The ESC stays C; the C++20 rewrite
+  (ADR-0004) is for the display only.
+- Units in names or comments: amps, volts, RPM/ERPM, km/h, meters, ms, ticks.
+- Follow existing VESC patterns for threads, timeouts and configuration.
+
+## Embedded and realtime constraints
+
+This code runs on motor-controller hardware, so correctness, timing and safety
+matter more than cleverness. Prefer simple, explicit state and well-bounded
+modules over dense abstractions.
 
 - Do not block in control loops, ISR paths, or timing-critical threads.
 - Keep ISR work minimal; defer processing to thread context when possible.
@@ -60,105 +126,130 @@ Be conservative around timing-sensitive code:
   speed limits, thermal behavior, or battery behavior.
 - Treat units explicitly. Prefer names or comments that make amps, volts, RPM,
   meters, kilometers, milliseconds, and ticks unambiguous.
+- Document hardware assumptions, units, ranges, and timing assumptions close
+  to the code that depends on them.
 
-Motor-control changes should fail safe. If sensor data is missing, stale,
-invalid, or contradictory, prefer reducing assist/current over continuing with
-stale assumptions.
+**Fail safe.** If sensor or display data is missing, stale, invalid, or
+contradictory, reduce assist and current rather than continuing with stale
+assumptions. Less assist, never more.
 
-## cycleIQ Development Priorities
+## Safety
 
-cycleIQ is an e-bike assist application, not a generic VESC demo app. Optimize
-for predictable assist behavior, rider safety, display clarity, and maintainable
-firmware-display communication.
+Anything that can change how the motor behaves for the rider is
+safety-related and needs Dawid's approval before code, through an issue
+labelled `safety`:
 
-Expected areas of responsibility include:
+- motor (phase) or battery current limits
+- speed limits and the assist taper
+- walk mode
+- PAS and torque thresholds, assist levels, mountain mode
+- watchdogs, timeouts and fault handling
 
-- PAS and torque-sensor interpretation.
-- Ride modes, assist levels, and current targets.
-- Speed, motor temperature, controller temperature, battery, trip, and range
-  data.
-- Communication with the custom display.
-- Configuration storage and defaults.
-- Integration with VESC motor-control APIs and safety limits.
+Keep safety changes small and explain every behaviour change in the PR. Mountain
+mode is unlocked only by the display's boot combo, never persists across power
+cycles, and the ESC is the side that enforces it (ADR-0009); check the code for
+how much of that is in place before relying on it.
 
-Because both ends of the display protocol are controlled by this project, it is
-acceptable to redesign messages, payloads, state synchronization, or command
-semantics when that improves the overall system.
+## WORKING.md
 
-## Working With Upstream VESC Code
+[`applications/cycleIQ/WORKING.md`](applications/cycleIQ/WORKING.md) describes
+what the cycleIQ firmware does today: startup, the service loop, runtime data,
+assist control, PAS and torque sensing. It is the reference Dawid and the
+display side read.
 
-Treat upstream VESC code as a stable platform unless there is a strong reason to
-change it. Before modifying shared firmware code, ask whether the change truly
-belongs there or whether cycleIQ can use an existing API.
+- **Any PR that changes ESC behaviour updates `WORKING.md` in the same PR.**
+- It describes current behaviour, not plans. Plans go in issues.
+- When `WORKING.md` disagrees with the code, the code is what runs: trust it,
+  and flag the mismatch in an issue or a note instead of silently "fixing"
+  either side.
 
-Shared-layer changes are appropriate when:
+## Protocol
 
-- cycleIQ needs a capability that is naturally part of the platform.
-- Fixing the issue only inside cycleIQ would duplicate logic or bypass existing
-  safety mechanisms.
-- The change improves integration with hardware, build configuration, or VESC
-  application lifecycle behavior.
+The CAN frames come from `external/cycleiq-protocol`, a git submodule
+(`include`d through `cycleiq_protocol.mk` from `cycleIQ.mk`).
 
-Avoid broad formatting, unrelated cleanup, or speculative rewrites in upstream
-areas. Keep shared changes narrow and easy to review.
+- Don't edit the submodule here. A wire change (new frame or field, changed
+  ID, length, scale, range, enum value or byte order) starts as a
+  `protocol-change` issue in `cycleiq-protocol`, approved by Dawid. It is
+  changed there, tagged, and only then bumped here in its own issue and PR.
+- The submodule points only at **tagged** protocol versions
+  (`vMAJOR.MINOR.PATCH`), over HTTPS. Check with `git submodule status`.
+- After a bump, update `docs/compatibility.md` in `cycleiq-protocol`.
+- Both ends of the protocol are ours, so redesigning messages is fine when it
+  makes the system cleaner or safer; it just goes through the steps above.
+  Protocol v1 (a DBC file with generated codecs, ADR-0003) is planned; don't
+  start it until its issue is `ready`.
 
-The upstream base (currently VESC 7.00, `release_7_00`), the full list of
-fork changes to upstream files, and how to update to a newer release are in
-[`UPSTREAM.md`](UPSTREAM.md). Keep that list current when you touch an
-upstream file.
+## Working with upstream VESC code
 
-## Build and Verification
+Treat upstream VESC code as a stable platform. Before changing a shared file,
+ask whether cycleIQ can use an existing API instead. A shared-layer change is
+appropriate when cycleIQ needs a capability that naturally belongs to the
+platform, when fixing it inside cycleIQ would duplicate logic or bypass
+existing safety mechanisms, or when the issue asks for build or CI wiring.
 
-Prefer verifying changes with the most relevant firmware build target available
-in this checkout. If the correct hardware target is not known, inspect the repo
-or ask before assuming one.
+- Changes to upstream files outside `applications/cycleIQ/` and
+  `applications/app_cycleiq.c` need Dawid's approval, unless the issue asks
+  for that build or CI wiring. Keep them narrow; no formatting, cleanup or
+  speculative rewrites there.
+- The fork runs on an upstream **release branch** (currently VESC 7.00,
+  `release_7_00`). [`UPSTREAM.md`](UPSTREAM.md) has the base commit, the full
+  list of the fork's edits to upstream files, and how to update to a newer
+  release. Keep that list current when you touch an upstream file.
+- The upstream VESC version is `FW_VERSION_MAJOR`/`FW_VERSION_MINOR` in
+  `conf_general.h`.
+- Update upstream by merging the next `release_*` branch, as `UPSTREAM.md`
+  describes. That PR lands as a **merge commit**, not a squash, or the
+  upstream parent is lost. Never merge upstream `master` (unreleased).
 
-For logic that can be checked without hardware, prefer small deterministic tests
-or isolated validation code where practical. For hardware-dependent behavior,
-document what could not be verified locally and what should be tested on the
-controller/display.
+## Workflow
 
-The cycleIQ app logic has host unit tests, run in CI:
+The full version is in CONTRIBUTING.md; in short:
 
-```sh
-make -C applications/cycleIQ/tests run
-```
+1. Work only from an issue labelled `ready` (Context, Goal, Acceptance,
+   Verify, Out of scope and HW test all filled). If a field is missing,
+   propose it instead of guessing.
+2. Read the issue, the [plan and ADRs](https://github.com/CycleIQ/.github/tree/main/docs),
+   this file and `WORKING.md`. When a doc disagrees with the code, trust the
+   code and flag the doc.
+3. Branch from `master`. One issue, one PR, squash-merged, so the
+   conventional-commit PR title (`feat:`, `fix:`, `docs:`...) becomes the
+   commit.
+4. If the issue has a HW test, write the checklist in the PR, use `Refs`
+   instead of `Fixes`, and add `needs-hw-test` to the issue.
+5. Only Dawid merges. Tags, releases, settings, wire-protocol changes,
+   safety changes and upstream-file changes need his approval first.
 
-Any change to `control.c`, `data.c` or `walk.c` keeps them passing, and new
-behaviour there gets a test. How they work and how to add one is in
-`applications/cycleIQ/tests/README.md`.
+## Rules
 
-Before considering work complete:
+- Stay inside the issue. Anything else you notice becomes a note or a draft
+  issue, not a drive-by fix.
+- The cycleIQ architecture isn't sacred: a rewrite or refactor that makes the
+  app safer, clearer or easier to test is welcome, but it gets its own issue
+  first. When refactoring, keep behaviour intentional, explain any change, and
+  separate control policy, sensor interpretation, communication and persistent
+  data where practical. Avoid hidden coupling through globals unless it
+  matches VESC patterns or realtime needs.
+- No Wi-Fi or BLE work here; the display owns BLE (ADR-0005).
+- The ESC sends raw running counters (distance, Wh/Ah, boot ID); the display
+  owns trips, the odometer and range (ADR-0008).
 
-- Check that the code builds, or state clearly why it was not built.
-- Review timing-sensitive paths for blocking calls and excessive work.
-- Review safety-sensitive values for bounds, stale data handling, and fail-safe
-  behavior.
-- Keep changes focused on the requested behavior.
+## Done means
 
-## Formatting
+- The PR follows the org workflow: conventional-commit title, `Fixes` (or
+  `Refs` plus `needs-hw-test` when the issue has a HW test), a Verify section
+  with real output, a HW test section.
+- `make cycleiq_mini`, `make cycleiq_75_100`, the host tests and
+  `format.sh --check` pass, and their output (or the green CI run) is in the
+  PR. CI must be green: both builds, host tests (gcc, clang), format, PR title.
+- Timing-sensitive paths were reviewed for blocking calls and excess work;
+  safety-relevant values for bounds, stale data and fail-safe behaviour.
+- `WORKING.md`, `README.md` and this file are still accurate. Update this file
+  in any PR that changes layout, commands or rules.
 
-cycleIQ code (`applications/cycleIQ/**` and `applications/app_cycleiq.c`) uses
-`applications/cycleIQ/.clang-format`, which matches the upstream VESC style:
-tabs for indents, braces on the same line, `case` at the `switch` level,
-120 columns.
-Use clang-format 21.1.8 (`pip install clang-format==21.1.8`), the version CI
-pins.
+## Communication style
 
-```sh
-applications/cycleIQ/format.sh           # reformat cycleIQ code in place
-applications/cycleIQ/format.sh --check   # what CI runs
-```
-
-Never run clang-format on upstream VESC files (anything else in the repo):
-they stay as upstream wrote them so upstream merges stay clean. The script
-only touches the cycleIQ paths above.
-
-## Communication Style for Future Agents
-
-Be direct about uncertainty. If embedded or realtime tradeoffs are involved,
-explain the risk and choose the safer design unless the user asks otherwise.
-
-The user is comfortable with beneficial refactors and rewrites. Do not hesitate
-to recommend architecture improvements, but keep them tied to concrete benefits
-for this e-bike ESC and display system.
+Be direct about uncertainty. Where embedded or realtime tradeoffs are
+involved, explain the risk and choose the safer design unless Dawid asks
+otherwise. Recommend architecture improvements when they have concrete
+benefits for the ESC and display system, through an issue.
