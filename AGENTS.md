@@ -124,7 +124,9 @@ Before considering work complete:
 ## Formatting
 
 cycleIQ code (`applications/cycleIQ/**` and `applications/app_cycleiq.c`) uses
-`applications/cycleIQ/.clang-format`: LLVM base, 2-space indents, 80 columns.
+`applications/cycleIQ/.clang-format`, which matches the upstream VESC style:
+tabs for indents, braces on the same line, `case` at the `switch` level,
+120 columns.
 Use clang-format 21.1.8 (`pip install clang-format==21.1.8`), the version CI
 pins.
 

@@ -1,11 +1,28 @@
-# Style for cycleIQ code only: LLVM base, 2-space indents, 80 columns, the
-# same as cycleiq-protocol and peak. Upstream VESC files have no style file
-# and must stay as upstream wrote them, so never run clang-format on them.
-# app_cycleiq.c sits outside this folder; format.sh points it here with
-# --style=file. CI runs `format.sh --check` with clang-format 21.1.8.
+# Style for cycleIQ code only, matching the upstream VESC code in this repo:
+# tabs (4 wide) for indents and continuations, braces on the same line,
+# `case` at the `switch` level, no column limit (line breaks stay as written).
+# Upstream has no style file and isn't fully consistent, so this is the
+# closest fit measured on mc_interface.c, mcpwm_foc.c, commands.c,
+# comm_can.c, terminal.c, conf_general.c, app_pas.c and app_adc.c.
+#
+# Upstream VESC files must stay as upstream wrote them, so never run
+# clang-format on them. app_cycleiq.c sits outside this folder; format.sh
+# points it here with --style=file. CI runs `format.sh --check` with
+# clang-format 21.1.8.
 ---
 Language: Cpp
 BasedOnStyle: LLVM
-IndentWidth: 2
-ColumnLimit: 80
+UseTab: ForContinuationAndIndentation
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 8
+ColumnLimit: 120
+IndentCaseLabels: false
+AlignAfterOpenBracket: DontAlign
+AlignOperands: DontAlign
+AllowShortFunctionsOnASingleLine: None
+AllowShortCaseLabelsOnASingleLine: true
+Cpp11BracedListStyle: false
+ReflowComments: false
+SortIncludes: Never
 ...
