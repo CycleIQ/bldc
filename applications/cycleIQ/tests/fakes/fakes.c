@@ -11,6 +11,7 @@ void fake_reset(void) {
 	memset(&fake, 0, sizeof(fake));
 	fake.mcconf.l_current_max = 100.0f;
 	fake.mcconf.lo_current_max = 100.0f;
+	fake.mcconf.foc_motor_flux_linkage = FAKE_FLUX_LINKAGE_WB;
 	fake.set_current_a = NAN;
 }
 
@@ -42,8 +43,8 @@ void mc_interface_set_current(float current) {
 float mc_interface_get_duty_cycle_now(void) {
 	return fake.duty;
 }
-float mc_interface_get_speed(void) {
-	return fake.motor_speed_mps;
+float mc_interface_get_rpm(void) {
+	return fake.erpm;
 }
 
 float mc_interface_get_input_voltage_filtered(void) {

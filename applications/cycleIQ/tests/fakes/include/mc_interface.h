@@ -9,6 +9,7 @@
 typedef struct {
 	float l_current_max;
 	float lo_current_max;
+	float foc_motor_flux_linkage;
 } mc_configuration;
 
 const volatile mc_configuration *mc_interface_get_configuration(void);
@@ -22,6 +23,6 @@ float mc_interface_get_tot_current_directional_filtered(void);
 float mc_interface_get_tot_current_in_filtered(void);
 float mc_interface_get_input_voltage_filtered(void);
 float mc_interface_temp_fet_filtered(void);
-float mc_interface_get_speed(void);
+float mc_interface_get_rpm(void);
 
 #endif

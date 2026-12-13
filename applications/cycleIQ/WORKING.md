@@ -57,10 +57,24 @@ Default configuration:
 - max speed: 25 km/h
 - battery internal resistance: 0.05 ohm
 - wheel diameter: 0.66 m
+- motor poles per wheel revolution (`motor_poles_per_wheel_rev`): 72 on
+  `cycleiq_mini`, 118 on `cycleiq_75_100`, set by
+  `CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT` in the board header
+
+Motor poles per wheel revolution uses VESC Tool's "Motor Poles" convention:
+pole pairs = value / 2, and ERPM / wheel RPM = value / 2. For a geared hub it
+is the single number that includes the reduction, so there is no gear-ratio
+setting. It must be even, 2 to 254. The board defaults equal the boards'
+mcconf `si_motor_poles`, so the speed matches VESC Tool, but cycleIQ code does
+not read the mcconf `si_motor_poles`, `si_gear_ratio` or `si_wheel_diameter`.
 
 The display protocol does not configure the ESC. Firmware validates and loads
-the three local values from custom EEPROM only when its magic/version and every
-stored value are valid; otherwise these defaults remain active.
+the local values from custom EEPROM (magic at variable 120, version at 121,
+max speed, resistance, wheel diameter and poles at 122 to 125) only when the
+magic and version are valid and every stored value is valid; otherwise these
+defaults remain active. Saving writes version 2, with all four values. A
+version 1 store (written before the poles setting) still loads its three
+values, and the poles keep the board default.
 
 Data initialization resets transient values and starts in:
 
@@ -96,6 +110,10 @@ from RPM and configured wheel diameter:
 speed_mps = rpm * wheel_diameter_m * pi / 60
 ```
 
+This wheel-sensor speed is the only speed sent to the display (the LIVE
+frame). The assist limits use motor ERPM first; see
+[Speed used by the limits](#speed-used-by-the-limits).
+
 Trip distance is integrated from the cycleIQ wheel-hall speed over elapsed
 system time. Trip time is session elapsed time, and average speed is trip
 distance divided by elapsed trip time, including stopped time.
@@ -106,6 +124,27 @@ enable commands before changing state.
 ## Assist Control
 
 `control.c` converts the active support state into a motor phase-current command.
+
+### Speed used by the limits
+
+Both application speed limits (the normal-mode taper and Walk Mode) use one
+limit speed:
+
+```text
+wheel_rpm      = |ERPM| / (motor_poles_per_wheel_rev / 2)
+erpm_speed_mps = wheel_rpm * pi * wheel_diameter_m / 60
+limit speed    = max(erpm_speed_mps, wheel-sensor speed_mps)
+```
+
+ERPM comes from `mc_interface_get_rpm()`. Taking the higher of the two means a
+freewheeling geared hub (0 ERPM while coasting) still respects the limit
+through the wheel sensor, and a stale or slow wheel sensor can only reduce
+assist. When ERPM is not finite, or the poles or wheel diameter can't give a
+speed, the wheel-sensor speed is used alone. When neither speed is valid,
+assist and Walk Mode command 0 A, in every ride mode.
+
+### Gear assist
+
 Each gear has a battery-current budget and a derived low-speed phase-current
 ceiling. The phase-current ceiling is calculated as:
 
@@ -146,25 +185,13 @@ Support modes currently behave as follows:
 
 If `motor_enabled` is false, target current is 0 A regardless of mode.
 
-In normal ride mode, assist is tapered over the final 2 km/h before
-`max_speed_kph` and reaches 0 A at or above the configured maximum speed.
+In normal ride mode, assist is tapered linearly on the limit speed over the
+final 2 km/h before `max_speed_kph` (full assist up to 23 km/h by default) and
+reaches 0 A at or above the configured maximum speed (25 km/h by default).
 Mountain ride mode bypasses this application-level speed limit.
 
-Walk Mode overrides PAS, torque, gear, and ride mode while active. It uses a
-fixed 2.0 A battery-current target and a derived phase-current ceiling of about
-6.06 A. It applies full demand below 5 km/h, linearly tapers demand from 5 to
-6 km/h, and commands 0 A at or above 6 km/h. The limit uses the greater of the
-absolute VESC motor-derived speed and valid cycleIQ wheel speed. A non-finite
-motor-derived speed fails safe to 0 A.
-
-Walk Mode starts only from a valid ON command while the motor is enabled. Every
-valid ON command refreshes a 1000 ms deadline. OFF, deadline expiry, power-off,
-or application shutdown clears the mode. OFF and expiry clear the phase-current
-accumulator and command 0 A in the next 10 ms control iteration; regular assist
-is reconsidered on the following iteration.
-
-The selected gear current is scaled by support mode and speed taper. The result
-sets both:
+The selected gear current is scaled by support mode and speed taper. The
+result sets both:
 
 - a battery-current target for the active gear
 - a phase-current target capped by the derived phase-current ceiling
@@ -178,13 +205,59 @@ phase-current target down when measured input current exceeds the active
 battery-current target. Recovery after trimming happens through the normal
 ramp-up path.
 
+### Walk Mode
+
+Walk Mode overrides PAS, torque, gear, and ride mode while active. It is a
+speed controller, not a gear:
+
+- A PI controller drives the limit speed toward 5 km/h. It works in newtons
+  of push at the wheel (Kp 10 N per km/h, Ki 10 N per km/h per second, starting
+  values to tune on the bike) and converts the force to a phase-current
+  request with the motor's torque constant. The integrator is clamped to the
+  output ceiling and stops integrating into a saturated output (anti-windup).
+- Hard stop: at a limit speed of 6 km/h or above it commands 0 A at once,
+  whatever the controller says, and clears the integrator.
+- Force cap: phase current never exceeds the current that gives a fixed push
+  of `F_walk` = 40 N at the wheel:
+
+  ```text
+  I_max = F_walk * (wheel_diameter_m / 2) / (1.5 * (motor_poles_per_wheel_rev / 2) * flux_linkage)
+  ```
+
+  `flux_linkage` is `foc_motor_flux_linkage` from the live VESC motor
+  configuration (motor detection). Because the poles are per wheel revolution,
+  this includes a geared hub's reduction. With the board defaults this is
+  about 39.1 A on `cycleiq_mini` (72 poles, 6.247 mWb) and 12.7 A on
+  `cycleiq_75_100` (118 poles, 11.736 mWb). A flux linkage that is 0,
+  negative or not finite, or an unusable poles value, makes Walk Mode command
+  0 A.
+- Battery cap: 2.0 A at the battery, through the same duty estimate
+  (phase current <= 2.0 A / duty, duty floored at 0.02) and measured
+  battery-current trim as gear assist. Walk has no budget / 0.25 phase
+  ceiling.
+- The live VESC limit (`lo_current_max`, or `l_current_max`) still caps
+  everything.
+- Stall guard: if the commanded current stays above half of `I_max` with a
+  limit speed below 0.5 km/h for 2 s, Walk Mode commands 0 A until it is
+  turned OFF or times out and is then started again.
+- The output ramps up at 40 A/s. A lower target takes effect at once, and a
+  0 A target clears the output on the same tick.
+
+Walk Mode starts only from a valid ON command while the motor is enabled. Every
+valid ON command refreshes a 1000 ms deadline. OFF, deadline expiry, power-off,
+or application shutdown clears the mode. OFF and expiry clear the phase-current
+accumulator and command 0 A in the next 10 ms control iteration; regular assist
+is reconsidered on the following iteration.
+
+### Output
+
 The output ramp is explicit:
 
-- PAS ramp up: 40 A/s
+- PAS and Walk Mode ramp up: 40 A/s
 - PAS ramp down: 40 A/s
 - PAS fast release to zero: 80 A/s
 - torque ramp up: 150 A/s
-- torque ramp down while active: 150 A/s
+- torque ramp down while active: 60 A/s
 - torque fast release to zero: 300 A/s
 
 The final command is saturated to the live positive phase-current limit, using
