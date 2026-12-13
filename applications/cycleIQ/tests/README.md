@@ -38,15 +38,15 @@ The production files are compiled unchanged. `fakes/include/` comes first on
 the include path, so the VESC and ChibiOS headers they include (`ch.h`,
 `mc_interface.h`, `conf_general.h`, `hal.h`, ...) resolve to small stand-ins.
 `fakes/fakes.c` implements those APIs on a global `fake` struct: tests set
-inputs (time, motor speed, duty, VESC current limits, PAS and torque state) and
-read outputs (the last `mc_interface_set_current()` value). The real
+inputs (time, motor ERPM, duty, VESC current limits, flux linkage, PAS and
+torque state) and read outputs (the last `mc_interface_set_current()` value). The real
 `util/utils_math.h` is used as is.
 
 | File | Covers |
 | --- | --- |
 | `test_walk.c` | `walk.c`: Walk Mode heartbeat timeout and refresh |
-| `test_data.c` | `data.c`: gear limits per ride mode, gear clamping, mode validation, wheel speed |
-| `test_control.c` | `control.c` with real `data.c` and `walk.c`: walk taper, normal-mode speed taper, mountain bypass, gear current tables, torque scaling, controller off, VESC limit saturation, ramp rate |
+| `test_data.c` | `data.c`: gear limits per ride mode, gear clamping, mode validation, wheel speed, the motor poles setting (validation, EEPROM round trip, version 1 stores) |
+| `test_control.c` | `control.c` with real `data.c` and `walk.c`: limit speed from ERPM and the wheel sensor, Walk Mode speed controller (force cap, 6 km/h stop, 2 A battery cap, stall guard, holding 5 km/h against a simulated load), normal-mode speed taper, mountain bypass, gear current tables, torque scaling, controller off, VESC limit saturation, ramp rate |
 
 The test framework is `test.h`: `CHECK`, `CHECK_NEAR` and `RUN_TEST`, no
 dependencies. A test is a `static void` function in one of the `test_*.c`

@@ -6,6 +6,7 @@
 #include "mc_interface.h"
 
 #include "ch.h"
+#include "hw.h"
 
 #include <math.h>
 
@@ -20,8 +21,22 @@
 #define CYCLEIQ_MAX_TRIP_INTEGRATION_S 1.0f
 #define CYCLEIQ_CONFIG_EEPROM_MAGIC_ADDR 120
 #define CYCLEIQ_CONFIG_EEPROM_VERSION_ADDR 121
+#define CYCLEIQ_CONFIG_EEPROM_MAX_SPEED_ADDR 122
+#define CYCLEIQ_CONFIG_EEPROM_RESISTANCE_ADDR 123
+#define CYCLEIQ_CONFIG_EEPROM_WHEEL_DIAMETER_ADDR 124
+#define CYCLEIQ_CONFIG_EEPROM_MOTOR_POLES_ADDR 125
 #define CYCLEIQ_CONFIG_MAGIC 0x43495131u
-#define CYCLEIQ_CONFIG_VERSION 1u
+// Version 1 stored the first three values; version 2 adds the motor poles.
+#define CYCLEIQ_CONFIG_VERSION_1 1u
+#define CYCLEIQ_CONFIG_VERSION 2u
+#define CYCLEIQ_MOTOR_POLES_MIN 2u
+#define CYCLEIQ_MOTOR_POLES_MAX 254u
+
+// The board header (hwconf/cycleIQ/<target>/hw_<target>.h) sets the default to
+// the board's MCCONF_SI_MOTOR_POLES, so speed matches VESC Tool.
+#ifndef CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT
+#error "CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT must be set by the board header"
+#endif
 
 static float session_watt_hours_used_start;
 static float session_watt_hours_charged_start;
@@ -35,6 +50,7 @@ cycleiq_config_t cycleiq_config = {
 	.max_speed_kph = 25.0f,
 	.battery_internal_resistance_ohm = 0.05f,
 	.wheel_diameter_m = 0.66f,
+	.motor_poles_per_wheel_rev = CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT,
 };
 
 cycleiq_data_t cycleiq_data = {
@@ -73,11 +89,16 @@ static float non_negative_delta(float current, float baseline) {
 	return delta;
 }
 
+bool cycleiq_config_motor_poles_valid(uint32_t poles) {
+	return poles >= CYCLEIQ_MOTOR_POLES_MIN && poles <= CYCLEIQ_MOTOR_POLES_MAX && (poles % 2u) == 0u;
+}
+
 static bool config_validate_all(const cycleiq_config_t *config) {
 	return config != NULL && isfinite(config->max_speed_kph) && config->max_speed_kph >= 5.0f &&
 			config->max_speed_kph <= 45.0f && isfinite(config->battery_internal_resistance_ohm) &&
 			config->battery_internal_resistance_ohm >= 0.0f && config->battery_internal_resistance_ohm <= 0.5f &&
-			isfinite(config->wheel_diameter_m) && config->wheel_diameter_m >= 0.3f && config->wheel_diameter_m <= 1.0f;
+			isfinite(config->wheel_diameter_m) && config->wheel_diameter_m >= 0.3f &&
+			config->wheel_diameter_m <= 1.0f && cycleiq_config_motor_poles_valid(config->motor_poles_per_wheel_rev);
 }
 
 static void capture_session_energy_baselines(void) {
@@ -139,23 +160,33 @@ void cycleiq_config_load(void) {
 
 	if (!conf_general_read_eeprom_var_custom(&magic, CYCLEIQ_CONFIG_EEPROM_MAGIC_ADDR) ||
 			!conf_general_read_eeprom_var_custom(&version, CYCLEIQ_CONFIG_EEPROM_VERSION_ADDR) ||
-			magic.as_u32 != CYCLEIQ_CONFIG_MAGIC || version.as_u32 != CYCLEIQ_CONFIG_VERSION) {
+			magic.as_u32 != CYCLEIQ_CONFIG_MAGIC ||
+			(version.as_u32 != CYCLEIQ_CONFIG_VERSION && version.as_u32 != CYCLEIQ_CONFIG_VERSION_1)) {
 		return;
 	}
 
 	eeprom_var value;
-	if (!conf_general_read_eeprom_var_custom(&value, 122)) {
+	if (!conf_general_read_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_MAX_SPEED_ADDR)) {
 		return;
 	}
 	loaded.max_speed_kph = (float)value.as_u32 / 100.0f;
-	if (!conf_general_read_eeprom_var_custom(&value, 123)) {
+	if (!conf_general_read_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_RESISTANCE_ADDR)) {
 		return;
 	}
 	loaded.battery_internal_resistance_ohm = (float)value.as_u32 / 1000.0f;
-	if (!conf_general_read_eeprom_var_custom(&value, 124)) {
+	if (!conf_general_read_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_WHEEL_DIAMETER_ADDR)) {
 		return;
 	}
 	loaded.wheel_diameter_m = (float)value.as_u32 / 1000.0f;
+
+	// A version 1 store has no poles value: keep the board default.
+	if (version.as_u32 == CYCLEIQ_CONFIG_VERSION) {
+		if (!conf_general_read_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_MOTOR_POLES_ADDR) ||
+				!cycleiq_config_motor_poles_valid(value.as_u32)) {
+			return;
+		}
+		loaded.motor_poles_per_wheel_rev = (uint8_t)value.as_u32;
+	}
 
 	if (!config_validate_all(&loaded)) {
 		return;
@@ -172,15 +203,19 @@ bool cycleiq_config_save(void) {
 	}
 
 	value.as_u32 = (uint32_t)(cycleiq_config.max_speed_kph * 100.0f + 0.5f);
-	if (!conf_general_store_eeprom_var_custom(&value, 122)) {
+	if (!conf_general_store_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_MAX_SPEED_ADDR)) {
 		return false;
 	}
 	value.as_u32 = (uint32_t)(cycleiq_config.battery_internal_resistance_ohm * 1000.0f + 0.5f);
-	if (!conf_general_store_eeprom_var_custom(&value, 123)) {
+	if (!conf_general_store_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_RESISTANCE_ADDR)) {
 		return false;
 	}
 	value.as_u32 = (uint32_t)(cycleiq_config.wheel_diameter_m * 1000.0f + 0.5f);
-	if (!conf_general_store_eeprom_var_custom(&value, 124)) {
+	if (!conf_general_store_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_WHEEL_DIAMETER_ADDR)) {
+		return false;
+	}
+	value.as_u32 = cycleiq_config.motor_poles_per_wheel_rev;
+	if (!conf_general_store_eeprom_var_custom(&value, CYCLEIQ_CONFIG_EEPROM_MOTOR_POLES_ADDR)) {
 		return false;
 	}
 

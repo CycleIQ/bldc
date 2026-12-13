@@ -34,6 +34,10 @@
 
 #define TS_INDEX ADC_IND_EXT2
 
+// cycleIQ speed limits: motor poles per wheel revolution (VESC Tool's "Motor
+// Poles", hub reduction included). Same as MCCONF_SI_MOTOR_POLES below.
+#define CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT 118
+
 // Board defaults exported from VESC Tool. Included last, so the hw defines
 // above win; mcconf_default.h and appconf_default.h then fill in any field
 // these exports predate.

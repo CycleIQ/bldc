@@ -10,6 +10,9 @@ typedef struct CYCLEIQ_CONFIG {
 	float max_speed_kph;
 	float battery_internal_resistance_ohm;
 	float wheel_diameter_m;
+	// Motor poles per wheel revolution, in VESC Tool's "Motor Poles" convention:
+	// ERPM / wheel RPM = poles / 2, hub reduction included. Even, 2..254.
+	uint8_t motor_poles_per_wheel_rev;
 } cycleiq_config_t;
 
 typedef struct CYCLEIQ_DATA {
@@ -46,6 +49,7 @@ void cycleiq_data_init(void);
 void cycleiq_data_reset(void);
 void cycleiq_config_load(void);
 bool cycleiq_config_save(void);
+bool cycleiq_config_motor_poles_valid(uint32_t poles);
 
 void cycleiq_data_loop(void);
 void cycleiq_data_motor_sensor_update(float rpm, int8_t temperature_c);
