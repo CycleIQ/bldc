@@ -444,6 +444,13 @@
 #define MCCONF_MAX_CURRENT_UNBALANCE_RATE	0.3
 #endif
 
+#ifndef HW_LIM_DUTY_MIN
+#define HW_LIM_DUTY_MIN			0.0, 0.1
+#endif
+#ifndef HW_LIM_DUTY_MAX
+#define HW_LIM_DUTY_MAX			0.0, 1.0
+#endif
+
 // ADC Channels
 #ifndef ADC_IND_EXT2
 #define ADC_IND_EXT2 			ADC_IND_EXT
@@ -551,6 +558,10 @@
 #define HW_EARLY_INIT()
 #endif
 
+#ifndef HW_VERY_EARLY_INIT
+#define HW_VERY_EARLY_INIT()
+#endif
+
 // Default ID
 #ifndef HW_DEFAULT_ID
 #define HW_DEFAULT_ID			(APPCONF_CONTROLLER_ID >= 0 ? APPCONF_CONTROLLER_ID : hw_id_from_uuid())
@@ -561,6 +572,20 @@
 #endif
 #ifndef HW_LIM_CURRENT_ABS
 #define HW_LIM_CURRENT_ABS		0.0, 140.0
+#endif
+
+// Limit sample rate for the LSM6DS3 IMU due to the current polling mechanism
+// causing rare unexplained MCU resets when the rate is too high
+#if defined(LSM6DS3_USE_SPI)
+#if defined(LSM6DS3_HWSPI_DEV)
+#define HW_LIM_IMU_SAMPLE_RATE_HZ 10000
+#else
+#define HW_LIM_IMU_SAMPLE_RATE_HZ 2500
+#endif
+#elif defined(LSM6DS3_SPEED_700KHZ)
+#define HW_LIM_IMU_SAMPLE_RATE_HZ	1200
+#elif defined(LSM6DS3_SDA_GPIO) || defined(LSM6DS3_NSS_GPIO)
+#define HW_LIM_IMU_SAMPLE_RATE_HZ	900
 #endif
 
 #ifndef HW_LIM_FOC_CTRL_LOOP_FREQ

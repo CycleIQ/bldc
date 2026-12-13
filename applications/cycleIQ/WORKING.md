@@ -4,6 +4,13 @@ This document describes what the cycleIQ app currently does in firmware. It is
 based on `applications/app_cycleiq.c`, the modules in this directory, and the
 shared `external/cycleiq-protocol` SDK.
 
+The app runs on upstream VESC firmware 7.00 (`release_7_00`; see
+[`UPSTREAM.md`](../../UPSTREAM.md)). The first boot after updating from a 6.05
+build resets the stored VESC motor and app configuration to the compiled board
+defaults, because 7.00 changed the configuration signatures. cycleIQ settings
+stored in the custom EEPROM variables use the same addresses and should be
+kept (the hardware test for CycleIQ/bldc#9 checks this).
+
 ## Startup and Shutdown
 
 `app_custom_start()` initializes the app in this order:

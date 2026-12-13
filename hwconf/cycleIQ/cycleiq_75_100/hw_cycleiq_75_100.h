@@ -34,4 +34,10 @@
 
 #define TS_INDEX ADC_IND_EXT2
 
+// Board defaults exported from VESC Tool. Included last, so the hw defines
+// above win; mcconf_default.h and appconf_default.h then fill in any field
+// these exports predate.
+#include "mcconf_cycleiq_75_100.h"
+#include "appconf_cycleiq_75_100.h"
+
 #endif /* HW_CYCLEIQ_75_100_H_ */

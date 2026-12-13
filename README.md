@@ -8,6 +8,8 @@ branch is `master`.
 
 - What the firmware does today: [`applications/cycleIQ/WORKING.md`](applications/cycleIQ/WORKING.md)
   (updated with every behaviour change)
+- Upstream base (VESC 7.00, `release_7_00`), fork edits to upstream files and
+  how to update: [`UPSTREAM.md`](UPSTREAM.md)
 - Rules for contributors and agents: [`AGENTS.md`](AGENTS.md)
 - Org workflow, plan and decisions: [`CycleIQ/.github`](https://github.com/CycleIQ/.github)
 
@@ -48,7 +50,7 @@ workflow artifacts. Publishing a GitHub release builds both and attaches
 
 ## Flash
 
-- **VESC Tool over USB** (normal case): connect, open Firmware → Custom file,
+- **VESC Tool over USB** (normal case, VESC Tool 7.00 or newer): connect, open Firmware → Custom file,
   pick `build/<target>/<target>.bin` (or a release asset) and upload. Don't
   disconnect power until VESC Tool says the upload is done and the controller
   has rebooted (see the upstream notes below).

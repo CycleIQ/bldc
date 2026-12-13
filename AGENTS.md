@@ -29,6 +29,7 @@ Everything else is upstream VESC code (see
 ```
 AGENTS.md, CLAUDE.md          this file (CLAUDE.md is a symlink)
 README.md                     cycleIQ section on top, then the upstream VESC README
+UPSTREAM.md                   upstream VESC base, fork edits to upstream files, how to update
 applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in conf_general.h)
 applications/cycleIQ/
   WORKING.md                  what the firmware does today (keep it accurate)
@@ -41,7 +42,7 @@ applications/cycleIQ/
   cycleIQ.mk                  adds the app sources to the firmware build
   .clang-format, format.sh    formatting for cycleIQ code only
   tests/                      host unit tests (plain C, fakes for ChibiOS/VESC)
-hwconf/cycleIQ/<target>/      board headers, mcconf/appconf defaults per target
+hwconf/cycleIQ/<target>/      board headers; mcconf/appconf defaults, included from hw_<target>.h
 external/cycleiq-protocol/    git submodule: CycleIQ/cycleiq-protocol, pinned to a tag
 .github/workflows/            ci.yml (builds, host tests, format), firmware.yml
                               (release assets), pr-title.yml, add-to-project.yml
@@ -191,16 +192,15 @@ existing safety mechanisms, or when the issue asks for build or CI wiring.
   `applications/app_cycleiq.c` need Dawid's approval, unless the issue asks
   for that build or CI wiring. Keep them narrow; no formatting, cleanup or
   speculative rewrites there.
-- The fork's own edits to upstream files are few (for example
-  `APP_CUSTOM_TO_USE` in `conf_general.h`, the `applications.mk` include and
-  the PAS interrupt handler in `irq_handlers.c`). Keep that list short.
+- The fork runs on an upstream **release branch** (currently VESC 7.00,
+  `release_7_00`). [`UPSTREAM.md`](UPSTREAM.md) has the base commit, the full
+  list of the fork's edits to upstream files, and how to update to a newer
+  release. Keep that list current when you touch an upstream file.
 - The upstream VESC version is `FW_VERSION_MAJOR`/`FW_VERSION_MINOR` in
   `conf_general.h`.
-- **Never merge upstream with a plain `git merge`.** Upstream files were once
-  copied over this tree from an upstream release branch, so git's merge base
-  with `vedderb/bldc` doesn't match the code, and a plain merge silently keeps
-  old files and conflicts everywhere. Updating the VESC base is its own issue
-  (see CycleIQ/bldc#9).
+- Update upstream by merging the next `release_*` branch, as `UPSTREAM.md`
+  describes. That PR lands as a **merge commit**, not a squash, or the
+  upstream parent is lost. Never merge upstream `master` (unreleased).
 
 ## Workflow
 
