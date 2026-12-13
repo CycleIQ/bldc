@@ -21,8 +21,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
+          # The protocol submodule is public and uses an HTTPS URL, so no
+          # key is needed.
           submodules: recursive
-          ssh-key: ${{ secrets.CYCLEIQ_PROTOCOL_DEPLOY_KEY }}
 
       - name: Install host dependencies
         run: |
