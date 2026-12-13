@@ -23,6 +23,7 @@ edits to upstream files are:
 | `Makefile` | `make lsp` target (`scripts/gen_compile_commands.py`) |
 | `README.md`, `.gitignore`, `.clangd` | fork notes and editor setup |
 | `.travis.yml`, `applications/app_custom_template.c` | deleted |
+| `lispBM/lispBM/test_reports/` | deleted: generated LispBM coverage reports (about 2.3M lines, not used by the build). Upstream only ever adds new `version_*` folders there; delete them again after an update |
 
 Keep this table current. Any other difference from the upstream base is a bug.
 Check with:
@@ -33,7 +34,8 @@ git fetch upstream release_7_00
 git diff --stat upstream/release_7_00 HEAD -- . \
   ':!applications/cycleIQ' ':!applications/app_cycleiq.c' \
   ':!hwconf/cycleIQ' ':!external' ':!.github' ':!scripts' \
-  ':!AGENTS.md' ':!CLAUDE.md' ':!UPSTREAM.md' ':!.gitmodules'
+  ':!AGENTS.md' ':!CLAUDE.md' ':!UPSTREAM.md' ':!.gitmodules' \
+  ':!lispBM/lispBM/test_reports'
 ```
 
 ## Board defaults
