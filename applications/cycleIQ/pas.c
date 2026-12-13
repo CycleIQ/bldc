@@ -181,18 +181,17 @@ static void torque_angle_history_clear(void) {
 }
 
 static float torque_percentage_from_voltage(float voltage) {
-  float percentage =
-      utils_map(voltage, TORQUE_VOLTAGE_MIN, TORQUE_VOLTAGE_FULL_SUPPORT,
-                0.0f, 1.0f);
+  float percentage = utils_map(voltage, TORQUE_VOLTAGE_MIN,
+                               TORQUE_VOLTAGE_FULL_SUPPORT, 0.0f, 1.0f);
   utils_truncate_number(&percentage, 0.0f, 1.5f);
   return percentage;
 }
 
 static uint8_t torque_low_pulse_limit(void) {
-  uint8_t limit = (uint8_t)((config.magnets *
-                             TORQUE_SENSOR_LOW_TORQUE_ANGLE_NUMERATOR +
-                             TORQUE_SENSOR_LOW_TORQUE_ANGLE_DENOMINATOR - 1U) /
-                            TORQUE_SENSOR_LOW_TORQUE_ANGLE_DENOMINATOR);
+  uint8_t limit =
+      (uint8_t)((config.magnets * TORQUE_SENSOR_LOW_TORQUE_ANGLE_NUMERATOR +
+                 TORQUE_SENSOR_LOW_TORQUE_ANGLE_DENOMINATOR - 1U) /
+                TORQUE_SENSOR_LOW_TORQUE_ANGLE_DENOMINATOR);
   return limit > 0 ? limit : 1;
 }
 
@@ -556,8 +555,8 @@ void cycleiq_pas_loop(void) {
   }
 
   float demand_percentage =
-      angle_percentage + TORQUE_SENSOR_FAST_BLEND *
-                             (fast_percentage - angle_percentage);
+      angle_percentage +
+      TORQUE_SENSOR_FAST_BLEND * (fast_percentage - angle_percentage);
   utils_truncate_number(&demand_percentage, 0.0f, 1.5f);
   torque_demand_percentage = demand_percentage;
 

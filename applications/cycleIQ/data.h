@@ -6,15 +6,13 @@
 
 #include "datatypes.h"
 
-typedef struct CYCLEIQ_CONFIG
-{
+typedef struct CYCLEIQ_CONFIG {
   float max_speed_kph;
   float battery_internal_resistance_ohm;
   float wheel_diameter_m;
 } cycleiq_config_t;
 
-typedef struct CYCLEIQ_DATA
-{
+typedef struct CYCLEIQ_DATA {
   // Battery data
   uint8_t battery_level_pct;
   float battery_voltage_v;

@@ -27,9 +27,8 @@ void cycleiq_walk_loop(void) {
   systime_t now = chVTGetSystemTimeX();
 
   chSysLock();
-  if (walk_active &&
-      (systime_t)(now - last_walk_refresh_time) >=
-          MS2ST(CYCLEIQ_WALK_COMMAND_TIMEOUT_MS)) {
+  if (walk_active && (systime_t)(now - last_walk_refresh_time) >=
+                         MS2ST(CYCLEIQ_WALK_COMMAND_TIMEOUT_MS)) {
     walk_active = false;
   }
   chSysUnlock();

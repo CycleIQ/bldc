@@ -84,10 +84,9 @@ static bool cycleiq_state_changed(bool walk_active) {
 static void cycleiq_send_state(cycleiq_frame_t *frame, bool walk_active) {
   bool controller_enabled = cycleiq_data_is_motor_enabled();
 
-  if (!cycleiq_telemetry_state(frame, cycleiq_data.current_gear,
-                               cycleiq_data.support_mode,
-                               cycleiq_data.ride_mode, walk_active,
-                               controller_enabled)) {
+  if (!cycleiq_telemetry_state(
+          frame, cycleiq_data.current_gear, cycleiq_data.support_mode,
+          cycleiq_data.ride_mode, walk_active, controller_enabled)) {
     return;
   }
 
@@ -101,7 +100,8 @@ static void cycleiq_send_state(cycleiq_frame_t *frame, bool walk_active) {
 }
 
 static void cycleiq_send_live(cycleiq_frame_t *frame) {
-  if (cycleiq_telemetry_live(frame, cycleiq_to_u16(cycleiq_data.speed_mps, 360.0f),
+  if (cycleiq_telemetry_live(frame,
+                             cycleiq_to_u16(cycleiq_data.speed_mps, 360.0f),
                              cycleiq_to_i16(cycleiq_data.motor_power_w))) {
     cycleiq_transmit_frame(frame);
   }
@@ -146,7 +146,8 @@ static bool cycleIQ_CAN_rx_callback(uint32_t id, uint8_t *data, uint8_t len) {
     break;
 
   case CYCLEIQ_COMMAND_GEAR_DOWN:
-    if (frame.len == CYCLEIQ_COMMAND_EMPTY_LEN && cycleiq_data.current_gear > 0u) {
+    if (frame.len == CYCLEIQ_COMMAND_EMPTY_LEN &&
+        cycleiq_data.current_gear > 0u) {
       (void)cycleiq_data_set_gear(cycleiq_data.current_gear - 1u);
     }
     break;
@@ -207,9 +208,7 @@ void cycleiq_comm_init(void) {
   state_sent = false;
 }
 
-void cycleiq_comm_deinit(void) {
-  comm_can_set_eid_rx_callback(NULL);
-}
+void cycleiq_comm_deinit(void) { comm_can_set_eid_rx_callback(NULL); }
 
 void cycleiq_comm_loop(void) {
   cycleiq_frame_t frame;
@@ -237,7 +236,8 @@ void cycleiq_comm_loop(void) {
 
   bool walk_active = cycleiq_walk_is_active();
   if (cycleiq_state_changed(walk_active) ||
-      cycleiq_packet_due(now, &next_state_time, MS2ST(CYCLEIQ_STATE_PERIOD_MS))) {
+      cycleiq_packet_due(now, &next_state_time,
+                         MS2ST(CYCLEIQ_STATE_PERIOD_MS))) {
     cycleiq_send_state(&frame, walk_active);
     next_state_time = now + MS2ST(CYCLEIQ_STATE_PERIOD_MS);
   }

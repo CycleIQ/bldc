@@ -1,0 +1,11 @@
+# Style for cycleIQ code only: LLVM base, 2-space indents, 80 columns, the
+# same as cycleiq-protocol and peak. Upstream VESC files have no style file
+# and must stay as upstream wrote them, so never run clang-format on them.
+# app_cycleiq.c sits outside this folder; format.sh points it here with
+# --style=file. CI runs `format.sh --check` with clang-format 21.1.8.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 80
+...

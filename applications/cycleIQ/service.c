@@ -20,8 +20,9 @@ static volatile bool is_running;
 
 void cycleiq_service_start(void) {
   stop_now = false;
-  chThdCreateStatic(cycleiq_service_thread_wa, sizeof(cycleiq_service_thread_wa),
-                    NORMALPRIO, cycleiq_service_thread, NULL);
+  chThdCreateStatic(cycleiq_service_thread_wa,
+                    sizeof(cycleiq_service_thread_wa), NORMALPRIO,
+                    cycleiq_service_thread, NULL);
 }
 
 void cycleiq_service_stop(void) {

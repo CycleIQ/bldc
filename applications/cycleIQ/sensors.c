@@ -19,23 +19,22 @@
 #define CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ 5000u
 #define CYCLEIQ_SPEED_SENSOR_TIMER_FREQ_HZ 1000000u
 #define CYCLEIQ_SPEED_SENSOR_TIMER_CLK_HZ (SYSTEM_CORE_CLOCK / 2u)
-#define CYCLEIQ_SPEED_SENSOR_TIMER_PRESCALER                                 \
-  ((CYCLEIQ_SPEED_SENSOR_TIMER_CLK_HZ / CYCLEIQ_SPEED_SENSOR_TIMER_FREQ_HZ) - \
+#define CYCLEIQ_SPEED_SENSOR_TIMER_PRESCALER                                   \
+  ((CYCLEIQ_SPEED_SENSOR_TIMER_CLK_HZ / CYCLEIQ_SPEED_SENSOR_TIMER_FREQ_HZ) -  \
    1u)
-#define CYCLEIQ_SPEED_SENSOR_TIMER_PERIOD                                     \
-  ((CYCLEIQ_SPEED_SENSOR_TIMER_FREQ_HZ /                                    \
-    CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ) -                                  \
+#define CYCLEIQ_SPEED_SENSOR_TIMER_PERIOD                                      \
+  ((CYCLEIQ_SPEED_SENSOR_TIMER_FREQ_HZ /                                       \
+    CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ) -                                     \
    1u)
 #define CYCLEIQ_SPEED_SENSOR_PUBLISH_PERIOD_MS 10u
 #define CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_MS 3u
-#define CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_TICKS                                  \
-  ((CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ * CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_MS + \
-    999u) /                                                                  \
+#define CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_TICKS                                    \
+  ((CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ * CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_MS +   \
+    999u) /                                                                    \
    1000u)
 #define CYCLEIQ_MOTOR_SPEED_STALE_MS 3000u
-#define CYCLEIQ_MOTOR_SPEED_STALE_TICKS                                      \
-  ((CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ * CYCLEIQ_MOTOR_SPEED_STALE_MS) /    \
-   1000u)
+#define CYCLEIQ_MOTOR_SPEED_STALE_TICKS                                        \
+  ((CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ * CYCLEIQ_MOTOR_SPEED_STALE_MS) / 1000u)
 #define CYCLEIQ_MOTOR_SPEED_INPUT_THRESHOLD 50
 #define CYCLEIQ_SPEED_SENSOR_LOW_DEBOUNCE_SAMPLES 2u
 #define CYCLEIQ_MAX_PLAUSIBLE_SPEED_KPH 80.0f
@@ -125,9 +124,7 @@ void cycleiq_sensors_start(void) {
   last_speed_adc_value = ADC_Value[ADC_IND_TEMP_MOTOR];
 
   terminal_register_command_callback(
-      "cycleiq_speed_diag",
-      "Print cycleIQ wheel speed sensor diagnostics",
-      0,
+      "cycleiq_speed_diag", "Print cycleIQ wheel speed sensor diagnostics", 0,
       terminal_cycleiq_speed_diag);
 
   speed_sensor_sample_timer_start();
@@ -265,9 +262,8 @@ static void cycleiq_sensor_publish_update_speed(void) {
 
   if (have_pulse) {
     // One magnet pulse is one wheel rotation.
-    float current_rpm =
-        (60.0f * (float)CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ) /
-        (float)pulse_ticks;
+    float current_rpm = (60.0f * (float)CYCLEIQ_SPEED_SENSOR_SAMPLE_RATE_HZ) /
+                        (float)pulse_ticks;
     UTILS_LP_MOVING_AVG_APPROX(motor_rpm, current_rpm, 5);
   }
 }
@@ -281,9 +277,8 @@ static void cycleiq_sensor_publish_update_temperature(void) {
    * after the line has been high for a short gap.
    */
   if (speed_sensor_low ||
-      (last_raw_low_ticks != 0 &&
-       elapsed_ticks(now, last_raw_low_ticks) <
-           CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_TICKS) ||
+      (last_raw_low_ticks != 0 && elapsed_ticks(now, last_raw_low_ticks) <
+                                      CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_TICKS) ||
       elapsed_ticks(now, last_temperature_ticks) <
           CYCLEIQ_MOTOR_TEMP_SAMPLE_GAP_TICKS) {
     return;

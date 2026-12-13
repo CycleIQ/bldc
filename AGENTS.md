@@ -121,6 +121,22 @@ Before considering work complete:
   behavior.
 - Keep changes focused on the requested behavior.
 
+## Formatting
+
+cycleIQ code (`applications/cycleIQ/**` and `applications/app_cycleiq.c`) uses
+`applications/cycleIQ/.clang-format`: LLVM base, 2-space indents, 80 columns.
+Use clang-format 21.1.8 (`pip install clang-format==21.1.8`), the version CI
+pins.
+
+```sh
+applications/cycleIQ/format.sh           # reformat cycleIQ code in place
+applications/cycleIQ/format.sh --check   # what CI runs
+```
+
+Never run clang-format on upstream VESC files (anything else in the repo):
+they stay as upstream wrote them so upstream merges stay clean. The script
+only touches the cycleIQ paths above.
+
 ## Communication Style for Future Agents
 
 Be direct about uncertainty. If embedded or realtime tradeoffs are involved,

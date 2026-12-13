@@ -43,6 +43,4 @@ void app_custom_stop(void) {
   cycleiq_pas_configure(&(cycleiq_pas_config){0});
 }
 
-void app_custom_configure(app_configuration *conf) {
-  (void)conf;
-}
+void app_custom_configure(app_configuration *conf) { (void)conf; }

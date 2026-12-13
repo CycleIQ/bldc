@@ -1,7 +1,7 @@
 #include "data.h"
 
-#include "conf_general.h"
 #include "commands.h"
+#include "conf_general.h"
 #include "datatypes.h"
 #include "mc_interface.h"
 
@@ -79,8 +79,8 @@ static bool config_validate_all(const cycleiq_config_t *config) {
          isfinite(config->battery_internal_resistance_ohm) &&
          config->battery_internal_resistance_ohm >= 0.0f &&
          config->battery_internal_resistance_ohm <= 0.5f &&
-         isfinite(config->wheel_diameter_m) && config->wheel_diameter_m >= 0.3f &&
-         config->wheel_diameter_m <= 1.0f;
+         isfinite(config->wheel_diameter_m) &&
+         config->wheel_diameter_m >= 0.3f && config->wheel_diameter_m <= 1.0f;
 }
 
 static void capture_session_energy_baselines(void) {
@@ -88,14 +88,14 @@ static void capture_session_energy_baselines(void) {
       finite_or_zero(mc_interface_get_watt_hours(false));
   session_watt_hours_charged_start =
       finite_or_zero(mc_interface_get_watt_hours_charged(false));
-  session_amp_hours_used_start = finite_or_zero(mc_interface_get_amp_hours(false));
+  session_amp_hours_used_start =
+      finite_or_zero(mc_interface_get_amp_hours(false));
   session_amp_hours_charged_start =
       finite_or_zero(mc_interface_get_amp_hours_charged(false));
 }
 
 void cycleiq_data_apply_ride_mode_limits(void) {
-  switch (cycleiq_data.ride_mode)
-  {
+  switch (cycleiq_data.ride_mode) {
   case CYCLEIQ_RIDE_MODE_MOUNTAIN:
     cycleiq_data.max_gear = MAX_GEAR_MOUNTAIN;
     break;
@@ -105,14 +105,12 @@ void cycleiq_data_apply_ride_mode_limits(void) {
     break;
   }
 
-  if (cycleiq_data.current_gear > cycleiq_data.max_gear)
-  {
+  if (cycleiq_data.current_gear > cycleiq_data.max_gear) {
     cycleiq_data.current_gear = cycleiq_data.max_gear;
   }
 }
 
-void cycleiq_data_init(void)
-{
+void cycleiq_data_init(void) {
   cycleiq_data_reset();
   capture_session_energy_baselines();
   session_start_time = chVTGetSystemTimeX();
@@ -122,8 +120,7 @@ void cycleiq_data_init(void)
   cycleiq_data_apply_ride_mode_limits();
 }
 
-void cycleiq_data_reset(void)
-{
+void cycleiq_data_reset(void) {
   cycleiq_data.battery_level_pct = 0;
   cycleiq_data.battery_voltage_v = 0.0f;
   cycleiq_data.battery_current_a = 0.0f;
@@ -134,9 +131,10 @@ void cycleiq_data_reset(void)
   cycleiq_data.motor_current_a = 0.0f;
   cycleiq_data.motor_power_w = 0;
   cycleiq_data.motor_rpm = 0.0f;
-  cycleiq_data.current_gear = 0;                     // Reset to default gear
+  cycleiq_data.current_gear = 0; // Reset to default gear
   cycleiq_data.support_mode = CYCLEIQ_SUPPORT_MODE_PAS;
-  cycleiq_data.ride_mode = CYCLEIQ_RIDE_MODE_NORMAL; // Reset to default ride mode
+  cycleiq_data.ride_mode =
+      CYCLEIQ_RIDE_MODE_NORMAL; // Reset to default ride mode
   cycleiq_data.motor_enabled = false;
   cycleiq_data.speed_mps = 0.0f;
   cycleiq_data.trip_distance_km = 0.0f;
@@ -146,8 +144,7 @@ void cycleiq_data_reset(void)
   trip_timing_initialized = false;
 }
 
-void cycleiq_config_load(void)
-{
+void cycleiq_config_load(void) {
   eeprom_var magic;
   eeprom_var version;
   cycleiq_config_t loaded = cycleiq_config;
@@ -182,8 +179,7 @@ void cycleiq_config_load(void)
   cycleiq_config = loaded;
 }
 
-bool cycleiq_config_save(void)
-{
+bool cycleiq_config_save(void) {
   eeprom_var value;
 
   if (!config_validate_all(&cycleiq_config)) {
@@ -220,38 +216,33 @@ bool cycleiq_config_save(void)
   return true;
 }
 
-void cycleiq_data_loop(void)
-{
+void cycleiq_data_loop(void) {
   systime_t now = chVTGetSystemTimeX();
 
   // Update battery data
   cycleiq_data.battery_voltage_v = mc_interface_get_input_voltage_filtered();
-  float battery_level = utils_map(cycleiq_data.battery_voltage_v,
-                                  44.0f,
-                                  54.6f,
-                                  0.0f,
-                                  100.0f);
+  float battery_level =
+      utils_map(cycleiq_data.battery_voltage_v, 44.0f, 54.6f, 0.0f, 100.0f);
   utils_truncate_number(&battery_level, 0.0f, 100.0f);
   cycleiq_data.battery_level_pct = (uint8_t)battery_level;
 
-  cycleiq_data.battery_current_a =
-      mc_interface_get_tot_current_in_filtered();
+  cycleiq_data.battery_current_a = mc_interface_get_tot_current_in_filtered();
   cycleiq_data.motor_current_a =
       mc_interface_get_tot_current_directional_filtered();
   float controller_temperature = mc_interface_temp_fet_filtered();
   utils_truncate_number(&controller_temperature, -128.0f, 127.0f);
   cycleiq_data.controller_temperature_c = (int8_t)controller_temperature;
 
-  float motor_power = cycleiq_data.battery_current_a *
-                      cycleiq_data.battery_voltage_v;
+  float motor_power =
+      cycleiq_data.battery_current_a * cycleiq_data.battery_voltage_v;
   utils_truncate_number(&motor_power, -32768.0f, 32767.0f);
   cycleiq_data.motor_power_w = (int16_t)motor_power;
 
   float watt_hours_used = non_negative_delta(mc_interface_get_watt_hours(false),
                                              session_watt_hours_used_start);
-  float watt_hours_charged = non_negative_delta(
-      mc_interface_get_watt_hours_charged(false),
-      session_watt_hours_charged_start);
+  float watt_hours_charged =
+      non_negative_delta(mc_interface_get_watt_hours_charged(false),
+                         session_watt_hours_charged_start);
   cycleiq_data.watt_hours = watt_hours_used - watt_hours_charged;
   if (cycleiq_data.watt_hours < 0.0f || !isfinite(cycleiq_data.watt_hours)) {
     cycleiq_data.watt_hours = 0.0f;
@@ -259,9 +250,9 @@ void cycleiq_data_loop(void)
 
   float amp_hours_used = non_negative_delta(mc_interface_get_amp_hours(false),
                                             session_amp_hours_used_start);
-  float amp_hours_charged = non_negative_delta(
-      mc_interface_get_amp_hours_charged(false),
-      session_amp_hours_charged_start);
+  float amp_hours_charged =
+      non_negative_delta(mc_interface_get_amp_hours_charged(false),
+                         session_amp_hours_charged_start);
   cycleiq_data.amp_hours = amp_hours_used - amp_hours_charged;
   if (cycleiq_data.amp_hours < 0.0f || !isfinite(cycleiq_data.amp_hours)) {
     cycleiq_data.amp_hours = 0.0f;
@@ -288,16 +279,14 @@ void cycleiq_data_loop(void)
   }
 
   if (cycleiq_data.trip_time_s > 0u) {
-    cycleiq_data.average_speed_mps =
-        (cycleiq_data.trip_distance_km * 1000.0f) /
-        (float)cycleiq_data.trip_time_s;
+    cycleiq_data.average_speed_mps = (cycleiq_data.trip_distance_km * 1000.0f) /
+                                     (float)cycleiq_data.trip_time_s;
   } else {
     cycleiq_data.average_speed_mps = 0.0f;
   }
 }
 
-void cycleiq_data_motor_sensor_update(float rpm, int8_t temperature_c)
-{
+void cycleiq_data_motor_sensor_update(float rpm, int8_t temperature_c) {
   if (!isfinite(rpm) || rpm < 0.0f) {
     rpm = 0.0f;
   }
@@ -306,7 +295,8 @@ void cycleiq_data_motor_sensor_update(float rpm, int8_t temperature_c)
   cycleiq_data.motor_temperature_c = temperature_c;
 
   // Update the speed based on RPM
-  cycleiq_data.speed_mps = (rpm * cycleiq_config.wheel_diameter_m * M_PI) / 60.0f;
+  cycleiq_data.speed_mps =
+      (rpm * cycleiq_config.wheel_diameter_m * M_PI) / 60.0f;
   if (!isfinite(cycleiq_data.speed_mps) || cycleiq_data.speed_mps < 0.0f) {
     cycleiq_data.speed_mps = 0.0f;
   }
@@ -322,8 +312,7 @@ bool cycleiq_data_set_gear(uint8_t gear) {
 }
 
 bool cycleiq_data_set_support_mode(cycleiq_support_mode_t mode) {
-  if (mode != CYCLEIQ_SUPPORT_MODE_PAS &&
-      mode != CYCLEIQ_SUPPORT_MODE_TORQUE) {
+  if (mode != CYCLEIQ_SUPPORT_MODE_PAS && mode != CYCLEIQ_SUPPORT_MODE_TORQUE) {
     return false;
   }
 

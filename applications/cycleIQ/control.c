@@ -36,13 +36,7 @@ static const float gear_currents_normal_a[] = {
 };
 
 static const float gear_currents_mountain_a[] = {
-    0.0f,
-    2.5f,
-    5.0f,
-    9.0f,
-    15.0f,
-    30.0f,
-    40.0f,
+    0.0f, 2.5f, 5.0f, 9.0f, 15.0f, 30.0f, 40.0f,
 };
 
 static float phase_current_output_a;
@@ -66,10 +60,10 @@ static float battery_current_for_gear(uint8_t gear,
     return gear_currents_mountain_a[index];
   }
 
-  uint8_t index = clamp_gear_index(
-      gear, (uint8_t)(sizeof(gear_currents_normal_a) /
-                          sizeof(gear_currents_normal_a[0]) -
-                      1u));
+  uint8_t index =
+      clamp_gear_index(gear, (uint8_t)(sizeof(gear_currents_normal_a) /
+                                           sizeof(gear_currents_normal_a[0]) -
+                                       1u));
   return gear_currents_normal_a[index];
 }
 
@@ -83,8 +77,8 @@ static cycleiq_gear_limits_t gear_limits_for_current(float battery_current_a) {
   return limits;
 }
 
-static cycleiq_gear_limits_t gear_limits_for_gear(uint8_t gear,
-                                                  cycleiq_ride_mode_t ride_mode) {
+static cycleiq_gear_limits_t
+gear_limits_for_gear(uint8_t gear, cycleiq_ride_mode_t ride_mode) {
   return gear_limits_for_current(battery_current_for_gear(gear, ride_mode));
 }
 
@@ -133,9 +127,8 @@ static float walk_speed_taper_factor(void) {
     return 1.0f;
   }
 
-  float factor =
-      (CYCLEIQ_WALK_MAX_SPEED_KPH - speed_kph) /
-      (CYCLEIQ_WALK_MAX_SPEED_KPH - CYCLEIQ_WALK_FULL_SPEED_KPH);
+  float factor = (CYCLEIQ_WALK_MAX_SPEED_KPH - speed_kph) /
+                 (CYCLEIQ_WALK_MAX_SPEED_KPH - CYCLEIQ_WALK_FULL_SPEED_KPH);
   utils_truncate_number(&factor, 0.0f, 1.0f);
   return factor;
 }
@@ -268,9 +261,11 @@ void cycleiq_control_loop(void) {
 
   float target_battery_current_a =
       gear_limits.battery_current_limit_a * demand_factor;
-  float target_phase_current_a = gear_limits.phase_current_limit_a * demand_factor;
+  float target_phase_current_a =
+      gear_limits.phase_current_limit_a * demand_factor;
   bool release_fast = target_battery_current_a <= 0.0f;
-  if (!walk_active && cycleiq_data.support_mode == CYCLEIQ_SUPPORT_MODE_TORQUE &&
+  if (!walk_active &&
+      cycleiq_data.support_mode == CYCLEIQ_SUPPORT_MODE_TORQUE &&
       controller_enabled && !cycleiq_ts_should_release_fast() &&
       torque_support_factor <= 0.0f && torque_speed_taper_factor > 0.0f) {
     /*
