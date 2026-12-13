@@ -6,42 +6,40 @@
 
 #include "datatypes.h"
 
-typedef struct CYCLEIQ_CONFIG
-{
-  float max_speed_kph;
-  float battery_internal_resistance_ohm;
-  float wheel_diameter_m;
+typedef struct CYCLEIQ_CONFIG {
+	float max_speed_kph;
+	float battery_internal_resistance_ohm;
+	float wheel_diameter_m;
 } cycleiq_config_t;
 
-typedef struct CYCLEIQ_DATA
-{
-  // Battery data
-  uint8_t battery_level_pct;
-  float battery_voltage_v;
-  float battery_current_a;
-  float watt_hours;
-  float amp_hours;
+typedef struct CYCLEIQ_DATA {
+	// Battery data
+	uint8_t battery_level_pct;
+	float battery_voltage_v;
+	float battery_current_a;
+	float watt_hours;
+	float amp_hours;
 
-  // Motor data
-  int8_t motor_temperature_c;
-  int8_t controller_temperature_c;
-  float motor_current_a;
-  int16_t motor_power_w;
-  float motor_rpm;
+	// Motor data
+	int8_t motor_temperature_c;
+	int8_t controller_temperature_c;
+	float motor_current_a;
+	int16_t motor_power_w;
+	float motor_rpm;
 
-  // Ride configuration
-  uint8_t current_gear;
-  uint8_t max_gear;
-  cycleiq_support_mode_t support_mode;
-  cycleiq_ride_mode_t ride_mode;
-  bool motor_enabled;
+	// Ride configuration
+	uint8_t current_gear;
+	uint8_t max_gear;
+	cycleiq_support_mode_t support_mode;
+	cycleiq_ride_mode_t ride_mode;
+	bool motor_enabled;
 
-  // Ride data
-  float speed_mps;
-  float trip_distance_km;
-  uint32_t trip_time_s;
-  float average_speed_mps;
-  float range_km;
+	// Ride data
+	float speed_mps;
+	float trip_distance_km;
+	uint32_t trip_time_s;
+	float average_speed_mps;
+	float range_km;
 } cycleiq_data_t;
 
 void cycleiq_data_init(void);

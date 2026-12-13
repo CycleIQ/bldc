@@ -11,12 +11,11 @@
 #include "hw.h"
 #include <math.h>
 
-typedef struct
-{
-  float pedal_rpm_start; // RPM at which PAS starts
-  float pedal_rpm_max;   // RPM at which PAS stops
+typedef struct {
+	float pedal_rpm_start; // RPM at which PAS starts
+	float pedal_rpm_max;   // RPM at which PAS stops
 
-  uint8_t magnets; // Number of magnets on the PAS sensor
+	uint8_t magnets; // Number of magnets on the PAS sensor
 } cycleiq_pas_config;
 
 void cycleiq_pas_init(void);

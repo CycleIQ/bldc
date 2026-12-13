@@ -4,6 +4,9 @@ name: CI
 # uploads one .bin per target. Upstream VESC targets are not built here.
 # Releases are built by firmware.yml. See CycleIQ/bldc#1.
 #
+# The format job checks cycleIQ code only; upstream VESC files are never
+# formatted (CycleIQ/bldc#3).
+#
 # Also runs the cycleIQ host unit tests (applications/cycleIQ/tests) with gcc
 # and clang, under AddressSanitizer and UBSan. See CycleIQ/bldc#2.
 
@@ -69,6 +72,20 @@ jobs:
           name: ${{ matrix.target }}
           if-no-files-found: error
           path: build/${{ matrix.target }}/${{ matrix.target }}.bin
+
+  format:
+    name: Format (cycleIQ)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install clang-format
+        # Pinned so local and CI output match. Bump together with the cloud
+        # environment setup script and the other CycleIQ repos.
+        run: pipx install clang-format==21.1.8
+      - name: Check formatting
+        # Covers applications/cycleIQ/** and applications/app_cycleiq.c only.
+        run: applications/cycleIQ/format.sh --check
 
   host-tests:
     name: Host tests (${{ matrix.cc }})
