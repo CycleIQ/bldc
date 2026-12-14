@@ -30,18 +30,13 @@ Everything else is upstream VESC code (see
 AGENTS.md, CLAUDE.md          this file (CLAUDE.md is a symlink)
 UPSTREAM.md                   upstream VESC base, the paths the fork owns, how to update
 .ignore                       keeps lispBM/lispBM/test_reports/ out of searches
-applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in hw_<target>.h)
+applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in hw_<target>.h);
+                              a starter for now: one idle thread
 applications/cycleIQ/
   WORKING.md                  what the firmware does today (keep it accurate)
-  service.c                   10 ms CYCLEIQ thread: sensors, telemetry, current command
-  control.c                   assist control: modes, gears, current targets, limits
-  walk.c                      walk mode
-  pas.c, sensors.c            PAS / torque sensor, motor speed and temperature
-  comm.c                      CAN commands in, telemetry out (through cycleiq-protocol)
-  data.c                      runtime data, counters, EEPROM config
-  cycleIQ.mk                  adds the app sources to the firmware build
+  cycleIQ.mk                  the app's sources and the protocol library, for the firmware build
   .clang-format, format.sh    formatting for cycleIQ code only
-  tests/                      host unit tests (plain C, fakes for ChibiOS/VESC)
+  tests/                      host unit tests (plain C, pure modules only); none yet
 hwconf/cycleIQ/<target>/      board headers; mcconf/appconf defaults, included from hw_<target>.h
 external/cycleiq-protocol/    git submodule: CycleIQ/cycleiq-protocol, pinned to a tag
 .github/README.md             the fork README (GitHub shows it; README.md is upstream's)
@@ -66,19 +61,22 @@ make cycleiq_75_100                 # -> build/cycleiq_75_100/cycleiq_75_100.bin
 ```
 
 CI builds both targets on every PR. Build both whenever you touch shared code;
-they differ in PAS wiring and `CYCLEIQ_HIGH_POWER` (see `.github/README.md`).
+they differ in PAS wiring (see `.github/README.md`).
 
-Host unit tests for the app logic (`control.c`, `data.c`, `walk.c`), also in
-CI with gcc and clang, plain and under ASan/UBSan:
+Host unit tests for the app logic, also in CI with gcc and clang, plain and
+under ASan/UBSan:
 
 ```sh
 make -C applications/cycleIQ/tests run
 ```
 
-Any change to those files keeps the tests passing, and new behaviour gets a
-test. How they work, how to match CI and how to add one is in
+New app logic goes in pure C modules (no ChibiOS, VESC or STM32 headers)
+with tests; the code that touches the hardware and VESC stays thin. How the
+tests work, how to match CI and how to add one is in
 [`applications/cycleIQ/tests/README.md`](applications/cycleIQ/tests/README.md).
-`pas.c` and `sensors.c` are not host-testable yet.
+
+The app is being rewritten from scratch (CycleIQ/bldc#19). The previous app is
+in the tag `v1.0.0`; don't copy its structure or patterns into new code.
 
 Formatting check (CI job `Format (cycleIQ)`):
 

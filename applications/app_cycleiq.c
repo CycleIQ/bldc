@@ -1,48 +1,50 @@
-#pragma GCC optimize("Os")
+/*
+ * cycleIQ: the CycleIQ e-bike assist application (VESC custom app).
+ *
+ * Starter only. VESC calls app_custom_start() when the app configuration
+ * selects the custom app (APPCONF_APP_TO_USE 8 in the cycleIQ boards), and
+ * app_custom_stop() before a new configuration is applied. The thread below
+ * does nothing yet: it never commands the motor and never resets the VESC
+ * timeout, so the motor stays off.
+ */
 
 #include "app.h"
+#include "ch.h"
 
-#include "cycleIQ/comm.h"
-#include "cycleIQ/control.h"
-#include "cycleIQ/data.h"
-#include "cycleIQ/pas.h"
-#include "cycleIQ/sensors.h"
-#include "cycleIQ/service.h"
-#include "cycleIQ/walk.h"
+#include <stdbool.h>
+
+#define CYCLEIQ_THREAD_PERIOD_MS 10
+
+static THD_FUNCTION(cycleiq_thread, arg);
+static THD_WORKING_AREA(cycleiq_thread_wa, 1024);
+
+static volatile bool stop_now = true;
+static volatile bool is_running = false;
 
 void app_custom_start(void) {
-	cycleiq_config_load();
-	cycleiq_data_init();
-	cycleiq_walk_init();
-	cycleiq_comm_init();
-	cycleiq_control_init();
-
-	cycleiq_pas_init();
-	cycleiq_pas_configure(&(cycleiq_pas_config){
-			.pedal_rpm_start = 15.0f,
-			.pedal_rpm_max = 240.0f,
-#ifdef CYCLEIQ_HAS_2_WIRE_PAS
-			.magnets = 18,
-#else
-			.magnets = 36,
-#endif
-	});
-
-	cycleiq_sensors_start();
-	cycleiq_service_start();
+	stop_now = false;
+	is_running = true;
+	chThdCreateStatic(cycleiq_thread_wa, sizeof(cycleiq_thread_wa), NORMALPRIO, cycleiq_thread, NULL);
 }
 
 void app_custom_stop(void) {
-	cycleiq_service_stop();
-	cycleiq_sensors_stop();
-
-	cycleiq_comm_deinit();
-	cycleiq_walk_set_enabled(false);
-	cycleiq_control_stop();
-	cycleiq_pas_deinit();
-	cycleiq_pas_configure(&(cycleiq_pas_config){ 0 });
+	stop_now = true;
+	while (is_running) {
+		chThdSleepMilliseconds(1);
+	}
 }
 
 void app_custom_configure(app_configuration *conf) {
 	(void)conf;
+}
+
+static THD_FUNCTION(cycleiq_thread, arg) {
+	(void)arg;
+	chRegSetThreadName("CYCLEIQ");
+
+	while (!stop_now) {
+		chThdSleepMilliseconds(CYCLEIQ_THREAD_PERIOD_MS);
+	}
+
+	is_running = false;
 }

@@ -1,10 +1,9 @@
-APPSRC += applications/cycleIQ/pas.c \
-					applications/cycleIQ/data.c \
-					applications/cycleIQ/comm.c \
-					applications/cycleIQ/control.c \
-					applications/cycleIQ/walk.c \
-					applications/cycleIQ/sensors.c \
-					applications/cycleIQ/service.c
+# The cycleIQ app's sources, included from applications/applications.mk (the
+# one line the fork adds to an upstream file). The entry point,
+# applications/app_cycleiq.c, is built through APP_CUSTOM_TO_USE (set in
+# hwconf/cycleIQ/<target>/hw_<target>.h); list the app's other .c files here.
+
+APPSRC +=
 
 APPINC += applications/cycleIQ
 

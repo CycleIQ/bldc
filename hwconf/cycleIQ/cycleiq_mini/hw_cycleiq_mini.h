@@ -26,16 +26,13 @@
 // in conf_general.h, so the fork edits no upstream file.
 #define APP_CUSTOM_TO_USE "app_cycleiq.c"
 
+// Board wiring for the cycleIQ app: a 1-wire PAS sensor on PB11 and the torque
+// sensor on the ADC_IND_EXT input.
 #define CYCLEIQ_HAS_1_WIRE_PAS
 #define PAS_BANK GPIOB
 #define PAS_PIN 11
-#define PAS_EXTI_LINE EXTI_Line11
 
 #define TS_INDEX ADC_IND_EXT
-
-// cycleIQ speed limits: motor poles per wheel revolution (VESC Tool's "Motor
-// Poles", hub reduction included). Same as MCCONF_SI_MOTOR_POLES below.
-#define CYCLEIQ_MOTOR_POLES_PER_WHEEL_REV_DEFAULT 72
 
 // Board defaults exported from VESC Tool. Included last, so the hw defines
 // above win; mcconf_default.h and appconf_default.h then fill in any field

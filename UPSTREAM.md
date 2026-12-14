@@ -35,8 +35,7 @@ silently drop it. Keep it that way:
 - Put new things in the paths above. If the app needs a hook in upstream code,
   first look for an existing one (board headers, `APP_CUSTOM_TO_USE`,
   `app_custom_*`, CAN and terminal callbacks); interrupt handlers for
-  peripherals upstream doesn't use (such as `TIM6`/`TIM7` in `pas.c` and
-  `sensors.c`) live in the app.
+  peripherals upstream doesn't use (such as `TIM6`/`TIM7`) live in the app.
 - If an upstream edit is truly unavoidable, it needs Dawid's approval, and
   `scripts/update-upstream.sh` must learn to reapply it, as it does for the
   `applications.mk` line.
