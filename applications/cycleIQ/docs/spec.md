@@ -39,8 +39,9 @@ Each mode is a function that returns a value `f` from 0 to 1:
 | --- | --- | --- |
 | PAS | 0 when not pedalling, 1 when pedalling | cadence |
 | TORQUE | `clamp((T − deadband) / T_full, 0, 1) ^ exponent` | torque |
-| HYBRID | a 2D map `M(torque, cadence)` | torque and cadence |
+| HYBRID (post-v1) | a 2D map `M(torque, cadence)` | torque and cadence |
 
+- v1 ships PAS and TORQUE. HYBRID comes after v1.
 - The ESC works out which modes the bike offers from the configured inputs and
   advertises them; the display offers only those. A bike with both sensors
   can switch between all three on the display.
@@ -98,7 +99,7 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
   report cadence too; without cadence it still works, but with the low-pass
   only and no rider watts.
 
-### HYBRID
+### HYBRID (post-v1)
 
 - `f = M(torque_Nm, cadence_rpm)`, a 2D map, one for Normal and one for
   Mountain. v1 ships a default map.
@@ -140,9 +141,9 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
 - The ESC advertises each free pin and what it can do (analog, digital, pulse
   counting). The user assigns each pin a role: from VESC Tool in v1, from the
   companion app later.
-- The ESC rejects assignments the hardware can't do. For example, on the mini,
-  PA6 (`ADC_EXT2`) and PB6 share external interrupt line 6, so they can't both
-  count pulses.
+- The ESC rejects assignments the hardware can't do. For example, a pin whose
+  upstream peripheral (UART, SPI, servo) is enabled in the VESC configuration
+  can't take a role ([architecture](architecture.md#pin-roles)).
 - Role changes take effect at the next OFF/ON.
 - An input that reads out of range at boot (for example, an analog brake
   sitting at a rail) raises a fault for that input, and the modes that depend
@@ -258,9 +259,10 @@ the low-voltage foldback needs the SoC.
 - **ADR 0008 amendment** (`CycleIQ/.github`): the ESC owns SoC; the display
   keeps trips and range.
 - **Protocol** (`protocol-change` issues in `cycleiq-protocol`): OFF command;
-  advertised modes and gear count; pin capability table and role config;
-  HYBRID map over the config channel; new assist-limited reasons (motor
-  temperature unknown, wheel sensor lost).
+  display heartbeat; info frame (versions, advertised modes, gear count);
+  tuning log stream; pin capability table and role config; new
+  assist-limited reasons (motor temperature unknown, wheel sensor lost). See
+  [architecture](architecture.md#needs-other-repos).
 - **Hardware** (ESC board): measure the ESC's standby current with the
   pack connected and the display off. If it's more than a few mA, a future
   revision needs a CAN-wake power latch.
