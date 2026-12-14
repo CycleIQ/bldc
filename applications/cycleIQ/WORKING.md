@@ -276,8 +276,8 @@ PAS input handling:
 
 - TIM7 samples PAS input at 10 kHz.
 - Inputs are software filtered for approximately 1.5 ms.
-- Raw EXTI handling is intentionally a compatibility no-op; decoded PAS state
-  comes from the timer sampler.
+- PAS uses no EXTI interrupt; decoded PAS state comes only from the timer
+  sampler.
 - The decoder rejects transitions that occur sooner than the filter period.
 - For two-wire PAS, quadrature direction is checked with a lookup table.
 - Invalid two-wire transitions are ignored.

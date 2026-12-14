@@ -28,9 +28,9 @@ Everything else is upstream VESC code (see
 
 ```
 AGENTS.md, CLAUDE.md          this file (CLAUDE.md is a symlink)
-README.md                     cycleIQ section on top, then the upstream VESC README
-UPSTREAM.md                   upstream VESC base, fork edits to upstream files, how to update
-applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in conf_general.h)
+UPSTREAM.md                   upstream VESC base, the paths the fork owns, how to update
+.ignore                       keeps lispBM/lispBM/test_reports/ out of searches
+applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in hw_<target>.h)
 applications/cycleIQ/
   WORKING.md                  what the firmware does today (keep it accurate)
   service.c                   10 ms CYCLEIQ thread: sensors, telemetry, current command
@@ -44,8 +44,12 @@ applications/cycleIQ/
   tests/                      host unit tests (plain C, fakes for ChibiOS/VESC)
 hwconf/cycleIQ/<target>/      board headers; mcconf/appconf defaults, included from hw_<target>.h
 external/cycleiq-protocol/    git submodule: CycleIQ/cycleiq-protocol, pinned to a tag
+.github/README.md             the fork README (GitHub shows it; README.md is upstream's)
 .github/workflows/            ci.yml (builds, host tests, format), firmware.yml
                               (release assets), pr-title.yml, add-to-project.yml
+scripts/update-upstream.sh    merges an upstream release; --check finds upstream edits
+scripts/upstream-base         the upstream branch and commit the fork is on
+scripts/gen_compile_commands.py  build/compile_commands.json for clangd
 ```
 
 ## Build and test
@@ -62,7 +66,7 @@ make cycleiq_75_100                 # -> build/cycleiq_75_100/cycleiq_75_100.bin
 ```
 
 CI builds both targets on every PR. Build both whenever you touch shared code;
-they differ in PAS wiring and `CYCLEIQ_HIGH_POWER` (see `README.md`).
+they differ in PAS wiring and `CYCLEIQ_HIGH_POWER` (see `.github/README.md`).
 
 Host unit tests for the app logic (`control.c`, `data.c`, `walk.c`), also in
 CI with gcc and clang, plain and under ASan/UBSan:
@@ -188,19 +192,21 @@ appropriate when cycleIQ needs a capability that naturally belongs to the
 platform, when fixing it inside cycleIQ would duplicate logic or bypass
 existing safety mechanisms, or when the issue asks for build or CI wiring.
 
-- Changes to upstream files outside `applications/cycleIQ/` and
-  `applications/app_cycleiq.c` need Dawid's approval, unless the issue asks
-  for that build or CI wiring. Keep them narrow; no formatting, cleanup or
-  speculative rewrites there.
+- **The fork edits no upstream file**, except one line appended to
+  `applications/applications.mk`. Everything cycleIQ goes in the paths
+  [`UPSTREAM.md`](UPSTREAM.md) lists (`applications/cycleIQ/`,
+  `hwconf/cycleIQ/`, `scripts/`, `.github/` ...). An upstream update takes
+  upstream's version of every other file, so an edit there would be silently
+  lost; `scripts/update-upstream.sh --check` (run it before a PR that touches
+  anything outside those paths) lists such edits. An unavoidable upstream edit
+  needs Dawid's approval and support in the script.
 - The fork runs on an upstream **release branch** (currently VESC 7.00,
-  `release_7_00`). [`UPSTREAM.md`](UPSTREAM.md) has the base commit, the full
-  list of the fork's edits to upstream files, and how to update to a newer
-  release. Keep that list current when you touch an upstream file.
+  `release_7_00`, recorded in `scripts/upstream-base`).
 - The upstream VESC version is `FW_VERSION_MAJOR`/`FW_VERSION_MINOR` in
   `conf_general.h`.
-- Update upstream by merging the next `release_*` branch, as `UPSTREAM.md`
-  describes. That PR lands as a **merge commit**, not a squash, or the
-  upstream parent is lost. Never merge upstream `master` (unreleased).
+- Update upstream with `scripts/update-upstream.sh release_X_YY`, as
+  `UPSTREAM.md` describes. That PR lands as a **merge commit**, not a squash,
+  or the upstream parent is lost. Never merge upstream `master` (unreleased).
 
 ## Workflow
 
@@ -244,8 +250,8 @@ The full version is in CONTRIBUTING.md; in short:
   PR. CI must be green: both builds, host tests (gcc, clang), format, PR title.
 - Timing-sensitive paths were reviewed for blocking calls and excess work;
   safety-relevant values for bounds, stale data and fail-safe behaviour.
-- `WORKING.md`, `README.md` and this file are still accurate. Update this file
-  in any PR that changes layout, commands or rules.
+- `WORKING.md`, `.github/README.md` and this file are still accurate. Update
+  this file in any PR that changes layout, commands or rules.
 
 ## Communication style
 
