@@ -22,7 +22,6 @@ void cycleiq_pas_init(void);
 void cycleiq_pas_deinit(void);
 void cycleiq_pas_configure(cycleiq_pas_config *conf);
 void cycleiq_pas_loop(void);
-void cycleiq_pas_isr_handler(void);
 
 bool cycleiq_pas_is_pedaling(void);
 float cycleiq_pas_get_pedal_rpm(void);

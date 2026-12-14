@@ -112,14 +112,15 @@ def main():
     )
     parser.add_argument(
         "--board",
-        default=boards[0] if boards else None,
-        help="Firmware board target to model. Defaults to the first discovered board.",
+        default="cycleiq_mini" if "cycleiq_mini" in boards else (boards[0] if boards else None),
+        help="Firmware board target to model. Defaults to cycleiq_mini.",
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=root / "compile_commands.json",
-        help="Path to write. Defaults to ./compile_commands.json.",
+        default=root / "build" / "compile_commands.json",
+        help="Path to write. Defaults to build/compile_commands.json, where clangd "
+        "looks for it.",
     )
     args = parser.parse_args()
 
@@ -145,6 +146,7 @@ def main():
         return 2
 
     output = args.output if args.output.is_absolute() else root / args.output
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(entries, indent=2) + "\n")
     print(f"wrote {len(entries)} entries to {output} for board {args.board}")
     return 0

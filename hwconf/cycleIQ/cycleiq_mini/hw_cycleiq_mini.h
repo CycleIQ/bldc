@@ -22,6 +22,10 @@
 
 #include "hw_cycleiq_mini_core.h"
 
+// The custom application (applications/app_custom.c includes it). Set here, not
+// in conf_general.h, so the fork edits no upstream file.
+#define APP_CUSTOM_TO_USE "app_cycleiq.c"
+
 #define CYCLEIQ_HAS_1_WIRE_PAS
 #define PAS_BANK GPIOB
 #define PAS_PIN 11

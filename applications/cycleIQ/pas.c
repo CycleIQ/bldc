@@ -495,14 +495,6 @@ void cycleiq_pas_configure(cycleiq_pas_config *conf) {
 	pas_sample_timer_start();
 }
 
-void cycleiq_pas_isr_handler(void) {
-	/*
-   * PAS decoding is sampled and debounced from TIM7. The board-level EXTI
-   * handler still calls this hook on some builds, so keep it as a cheap
-   * compatibility hook rather than doing duplicate raw-edge processing.
-   */
-}
-
 void cycleiq_pas_loop(void) {
 	systime_t current_time = chVTGetSystemTimeX();
 

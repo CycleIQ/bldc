@@ -22,6 +22,10 @@
 
 #include "hw_cycleiq_75_100_core.h"
 
+// The custom application (applications/app_custom.c includes it). Set here, not
+// in conf_general.h, so the fork edits no upstream file.
+#define APP_CUSTOM_TO_USE "app_cycleiq.c"
+
 #define CYCLEIQ_HIGH_POWER
 #define CYCLEIQ_HAS_2_WIRE_PAS
 
