@@ -34,6 +34,9 @@ so treat them as read-only and reach VESC through its APIs (`mc_interface_*`,
 
 ## App design
 
+What the app must do (modes, gears, limits, faults, battery, config) is in
+[`applications/cycleIQ/docs/spec.md`](applications/cycleIQ/docs/spec.md).
+
 - **Pure modules.** Logic lives in plain C modules that include no ChibiOS,
   VESC or STM32 header and take their inputs (time, speeds, sensor values) as
   arguments, so host tests cover them. The glue to hardware and VESC stays
