@@ -9,8 +9,6 @@ branch is `master`.
 > **The app is being rewritten.** `master` runs a starter app that gives no
 > assist; don't ride on it. The last working firmware is release `v1.0.0`.
 
-- What the firmware does today: [`applications/cycleIQ/WORKING.md`](../applications/cycleIQ/WORKING.md)
-  (updated with every behaviour change)
 - Upstream base (VESC 7.00, `release_7_00`), fork edits to upstream files and
   how to update: [`UPSTREAM.md`](../UPSTREAM.md)
 - The upstream VESC README: [`README.md`](../README.md)

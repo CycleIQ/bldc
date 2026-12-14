@@ -5,7 +5,8 @@
  * selects the custom app (APPCONF_APP_TO_USE 8 in the cycleIQ boards), and
  * app_custom_stop() before a new configuration is applied. The thread below
  * does nothing yet: it never commands the motor and never resets the VESC
- * timeout, so the motor stays off.
+ * timeout, so the motor stays off. Custom EEPROM variables stored by the old
+ * app (tag v1.0.0) are left in place and ignored.
  */
 
 #include "app.h"

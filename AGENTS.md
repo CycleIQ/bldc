@@ -33,7 +33,6 @@ UPSTREAM.md                   upstream VESC base, the paths the fork owns, how t
 applications/app_cycleiq.c    custom-app entry points (APP_CUSTOM_TO_USE in hw_<target>.h);
                               a starter for now: one idle thread
 applications/cycleIQ/
-  WORKING.md                  what the firmware does today (keep it accurate)
   cycleIQ.mk                  the app's sources and the protocol library, for the firmware build
   .clang-format, format.sh    formatting for cycleIQ code only
   tests/                      host unit tests (plain C, pure modules only); none yet
@@ -152,18 +151,20 @@ mode is unlocked only by the display's boot combo, never persists across power
 cycles, and the ESC is the side that enforces it (ADR-0009); check the code for
 how much of that is in place before relying on it.
 
-## WORKING.md
+## Documenting behaviour
 
-[`applications/cycleIQ/WORKING.md`](applications/cycleIQ/WORKING.md) describes
-what the cycleIQ firmware does today: startup, the service loop, runtime data,
-assist control, PAS and torque sensing. It is the reference Dawid and the
-display side read.
+The code and its tests are the reference for what the ESC does; there is no
+separate behaviour document to keep in sync.
 
-- **Any PR that changes ESC behaviour updates `WORKING.md` in the same PR.**
-- It describes current behaviour, not plans. Plans go in issues.
-- When `WORKING.md` disagrees with the code, the code is what runs: trust it,
-  and flag the mismatch in an issue or a note instead of silently "fixing"
-  either side.
+- Each module's header comment says what it does, its units, ranges and
+  timing, and what it does when its input is missing, stale or invalid.
+- Host tests pin that behaviour; a behaviour change shows up as a test change.
+- What the display relies on (frames, rates, timeouts, what the ESC does when
+  the display goes quiet) belongs in `cycleiq-protocol`'s docs, changed
+  through a `protocol-change` issue.
+- A PR that changes how the motor behaves for the rider explains the change in
+  its summary (see [Safety](#safety)).
+- Plans go in issues, not in docs.
 
 ## Protocol
 
@@ -214,8 +215,8 @@ The full version is in CONTRIBUTING.md; in short:
    Verify, Out of scope and HW test all filled). If a field is missing,
    propose it instead of guessing.
 2. Read the issue, the [plan and ADRs](https://github.com/CycleIQ/.github/tree/main/docs),
-   this file and `WORKING.md`. When a doc disagrees with the code, trust the
-   code and flag the doc.
+   and this file. When a doc disagrees with the code, trust the code and flag
+   the doc.
 3. Branch from `master`. One issue, one PR, squash-merged, so the
    conventional-commit PR title (`feat:`, `fix:`, `docs:`...) becomes the
    commit.
@@ -248,8 +249,10 @@ The full version is in CONTRIBUTING.md; in short:
   PR. CI must be green: both builds, host tests (gcc, clang), format, PR title.
 - Timing-sensitive paths were reviewed for blocking calls and excess work;
   safety-relevant values for bounds, stale data and fail-safe behaviour.
-- `WORKING.md`, `.github/README.md` and this file are still accurate. Update
-  this file in any PR that changes layout, commands or rules.
+- New or changed modules have header comments and tests that match what they
+  do (see [Documenting behaviour](#documenting-behaviour)).
+- `.github/README.md` and this file are still accurate. Update this file in any
+  PR that changes layout, commands or rules.
 
 ## Communication style
 

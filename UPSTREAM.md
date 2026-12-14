@@ -79,7 +79,7 @@ avoids that by taking upstream's version of every upstream file.
    CycleIQ/bldc#9 for the method). Only new fields may appear. Check the app's
    use of upstream APIs (`mc_interface_*`, `comm_can_*`, `conf_general_*`,
    the EEPROM and terminal calls) against upstream's changes.
-4. Update the table at the top of this file and `WORKING.md`, then commit.
+4. Update the table at the top of this file, then commit.
 5. The PR **must land as a merge commit**, not a squash, or the upstream parent
    is lost from the history. The repository is
    squash-only, so Dawid allows merge commits in the `Main` ruleset for that
