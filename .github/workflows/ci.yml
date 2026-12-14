@@ -1,0 +1,110 @@
+name: CI
+
+# Builds the cycleIQ firmware targets on every PR and on pushes to master, and
+# uploads one .bin per target. Upstream VESC targets are not built here.
+# Releases are built by firmware.yml. See CycleIQ/bldc#1.
+#
+# The format job checks cycleIQ code only; upstream VESC files are never
+# formatted (CycleIQ/bldc#3).
+#
+# Also runs the cycleIQ host unit tests (applications/cycleIQ/tests) with gcc
+# and clang, under AddressSanitizer and UBSan. See CycleIQ/bldc#2.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Must match ARM_SDK_DIR in make/tools.mk.
+  ARM_TOOLCHAIN_DIR: tools/gcc-arm-none-eabi-7-2018-q2-update
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cycleiq_mini, cycleiq_75_100]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The protocol submodule is public and uses an HTTPS URL, so no
+          # key is needed.
+          submodules: recursive
+      - name: Cache ARM GCC
+        id: cache-arm-gcc
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.ARM_TOOLCHAIN_DIR }}
+          key: ${{ runner.os }}-gcc-arm-none-eabi-7-2018-q2-update
+      - name: Install ARM GCC
+        if: steps.cache-arm-gcc.outputs.cache-hit != 'true'
+        run: make arm_sdk_install
+      - name: ARM GCC version
+        run: ${{ env.ARM_TOOLCHAIN_DIR }}/bin/arm-none-eabi-gcc --version
+      - name: Build
+        run: make -j"$(nproc)" ${{ matrix.target }}
+      - name: Size report
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          {
+            echo "### Firmware size ($TARGET)"
+            echo
+            echo '```'
+            "$ARM_TOOLCHAIN_DIR/bin/arm-none-eabi-size" \
+              "build/$TARGET/$TARGET.elf"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload firmware
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          if-no-files-found: error
+          path: build/${{ matrix.target }}/${{ matrix.target }}.bin
+
+  format:
+    name: Format (cycleIQ)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install clang-format
+        # Pinned so local and CI output match. Bump together with the cloud
+        # environment setup script and the other CycleIQ repos.
+        run: pipx install clang-format==21.1.8
+      - name: Check formatting
+        # Covers applications/cycleIQ/** and applications/app_cycleiq.c only.
+        run: applications/cycleIQ/format.sh --check
+
+  host-tests:
+    name: Host tests (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # cycleiq_protocol.h comes from the protocol submodule.
+          submodules: recursive
+      - name: Compiler version
+        run: ${{ matrix.cc }} --version
+      - name: Host tests
+        run: make -C applications/cycleIQ/tests run CC=${{ matrix.cc }}
+      - name: Host tests (sanitizers)
+        run: >-
+          make -C applications/cycleIQ/tests clean run CC=${{ matrix.cc }}
+          EXTRA_CFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"

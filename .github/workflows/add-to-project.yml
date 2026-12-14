@@ -1,0 +1,26 @@
+name: Add to project
+
+# Adds every new issue in this repo to the CycleIQ org Project board. The
+# board's own auto-add workflow covers only one repo on the Free plan, so the
+# other repos use this workflow. See CycleIQ/.github#6.
+#
+# Issues only: PRs show on the board through the issue they close, so adding
+# them as items of their own would count the same work twice.
+
+on:
+  issues:
+    types: [opened, transferred]
+
+permissions: {}
+
+jobs:
+  add-to-project:
+    name: Add to project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/add-to-project@f2c1f1fa649a891be84948ea89b5dfba1526ef05 # v2.0.1
+        with:
+          project-url: https://github.com/orgs/CycleIQ/projects/2
+          # Fine-grained token owned by CycleIQ: Projects read/write (org),
+          # Issues read-only (repos). Org Actions secret.
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
