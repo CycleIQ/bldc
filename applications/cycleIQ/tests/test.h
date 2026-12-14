@@ -1,4 +1,4 @@
-/* Minimal test harness: no framework, plain C, one binary per build. */
+/* Minimal test harness: no framework, plain C, one binary. */
 #ifndef CYCLEIQ_TEST_H
 #define CYCLEIQ_TEST_H
 
@@ -36,8 +36,6 @@ extern int test_failures;
 		printf("%s %s\n", test_failures == failures_before_ ? "ok  " : "FAIL", #fn);                                   \
 	} while (0)
 
-void run_control_tests(void);
-void run_data_tests(void);
-void run_walk_tests(void);
+// One run_<module>_tests() per test_<module>.c, called from test_main.c.
 
 #endif

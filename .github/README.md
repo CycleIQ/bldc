@@ -6,8 +6,9 @@ Firmware for the CycleIQ e-bike ESC: a fork of the VESC firmware with the
 [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The default
 branch is `master`.
 
-- What the firmware does today: [`applications/cycleIQ/WORKING.md`](../applications/cycleIQ/WORKING.md)
-  (updated with every behaviour change)
+> **The app is being rewritten.** `master` runs a starter app that gives no
+> assist; don't ride on it. The last working firmware is release `v1.0.0`.
+
 - Upstream base (VESC 7.00, `release_7_00`), fork edits to upstream files and
   how to update: [`UPSTREAM.md`](../UPSTREAM.md)
 - The upstream VESC README: [`README.md`](../README.md)
@@ -21,11 +22,10 @@ Each variant is a build target with its board files in `hwconf/cycleIQ/<target>/
 
 | Target | `HW_NAME` | PAS | cycleIQ defines |
 | --- | --- | --- | --- |
-| `cycleiq_mini` | `CYCLEIQ_MINI` | 1-wire, 36 magnets | `CYCLEIQ_HAS_1_WIRE_PAS` |
-| `cycleiq_75_100` | `CYCLEIQ_75_100` | 2-wire, 18 magnets | `CYCLEIQ_HAS_2_WIRE_PAS`, `CYCLEIQ_HIGH_POWER` |
+| `cycleiq_mini` | `CYCLEIQ_MINI` | 1-wire | `CYCLEIQ_HAS_1_WIRE_PAS` |
+| `cycleiq_75_100` | `CYCLEIQ_75_100` | 2-wire (quadrature) | `CYCLEIQ_HAS_2_WIRE_PAS` |
 
-`CYCLEIQ_HIGH_POWER` allows one more mountain-mode gear. Voltage and current
-limits are in each target's headers.
+Voltage and current limits are in each target's headers.
 
 ## Build
 
