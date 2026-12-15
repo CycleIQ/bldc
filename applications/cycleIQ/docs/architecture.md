@@ -1,0 +1,459 @@
+# cycleIQ ESC: app architecture
+
+How the cycleIQ app is built to meet [`spec.md`](spec.md): the modules, the
+threads, how data flows from a pin to the motor command, and the decisions
+behind them. Agreed with Dawid on 2026-12-14.
+
+This file gives the shape. The module header comments and host tests are the
+detailed truth about behaviour; when they and this file disagree, the code wins
+and this file gets fixed.
+
+## Principles
+
+- **Functional core, imperative shell.** All behaviour lives in pure C modules
+  under `core/`. They include no ChibiOS, VESC or STM32 header and take time
+  and every input as arguments. The glue under `hal/` only moves data in and
+  out: it reads hardware and VESC into an `inputs` snapshot, calls
+  `core_step()`, and applies the `outputs`. Glue has no decisions beyond I/O.
+- **Small, independent modules.** Each module is one `.c`/`.h` pair with its
+  own host test. `core.c` only calls modules in order and has no logic of its
+  own. A file that grows past about 600 lines gets an issue to split it.
+- **No hidden state.** Module state lives in structs passed by pointer, never
+  in file-level statics in `core/`, so a test can create fresh instances and
+  run several side by side.
+- **Fail safe by default.** Missing, stale, invalid or contradictory input
+  means less assist, down to zero. The default code path of every consumer is
+  the safe one.
+- **C, gnu99, floats.** As the firmware builds (ADR 0004 keeps the ESC in C).
+  Single-precision `float` with SI units in names (`current_a`, `speed_kph`,
+  `torque_nm`) and `f`-suffixed constants. Fixed-point only at the protocol
+  boundary (`speed_ckph`), converted in `link`.
+- **Static memory.** Everything is allocated at start. No heap.
+
+## Layout
+
+```
+applications/app_cycleiq.c       VESC entry points (app_custom_start/stop/configure)
+applications/cycleIQ/
+  core/                          pure logic, host-tested
+  hal/                           thin glue to VESC, ChibiOS and the STM32
+  params/                        parameter table source and its generator
+  docs/                          spec.md, architecture.md
+  tests/                         unit and scenario tests
+hwconf/cycleIQ/<board>/          board files, including the pin capability table
+```
+
+### Core modules (`core/`)
+
+| Module | Does |
+| --- | --- |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order. No logic. |
+| `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
+| `params` | the generated parameter struct, defaults and validation |
+| `pin_roles` | validates role assignments against the board capability table |
+| `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
+| `torque` | raw torque → Nm: slope, zero offset, smoothing |
+| `wheel` | wheel pulses → wheel speed |
+| `motor_temp` | NTC samples → motor °C, staleness |
+| `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |
+| `speed` | eRPM and wheel fusion, the learned reduction ratio |
+| `modes` | the mode registry and the mode functions (PAS, TORQUE) |
+| `assist` | gear tables, speed fade, ramp |
+| `batt_limit` | per-gear battery current: feed-forward plus a PI trim |
+| `limiters` | thermal (motor, FET), low voltage, stall, traction, and others |
+| `faults` | latched faults and the fault-log entries they produce |
+| `selftest` | the BOOT self-test |
+| `soc` | state of charge |
+| `walk` | walk mode: a speed PI loop |
+| `link` | display protocol: commands in, telemetry schedule out |
+| `power` | the top-level state machine |
+
+### Glue (`hal/`)
+
+| Module | Does |
+| --- | --- |
+| `app_cycleiq.c` | start/stop, the two threads, the 1 kHz tick |
+| `hal_inputs` | builds the `inputs` snapshot: VESC getters, the sampler's buffers, the CAN mailboxes |
+| `hal_sampler` | the TIM7 sampling ISR and its pin setup (see [Input capture](#input-capture)) |
+| `hal_can` | CAN rx callback into mailboxes, frame transmit |
+| `hal_motor` | applies the current command, `timeout_reset()`, motor-temperature override |
+| `hal_store` | EEPROM vars, custom config callbacks, the config double buffer |
+
+## Threads and timing
+
+| Context | Rate | Priority | Does |
+| --- | --- | --- | --- |
+| VESC FOC ISRs | f_sw | highest | untouched; motor control |
+| `hal_sampler` (TIM7 ISR) | 10 kHz | below FOC, above the kernel | pin sampling, integer only |
+| CAN rx callback | per frame | VESC's CAN thread | copy into a mailbox, return |
+| **Control thread** | 1 kHz | above `NORMALPRIO` | the tick: snapshot → `core_step` → apply |
+| Service thread | on request | low | blocking work: EEPROM writes, fault-log writes |
+
+- The control thread owns all app state. It runs on `chThdSleepUntilWindowed`
+  so the period doesn't drift.
+- One tick: drain the CAN mailboxes, build `inputs`, run `core_step`, apply
+  the current command, send the telemetry frames that are due (at most two per
+  tick; `link` spreads them), hand persistence requests to the service thread,
+  and finally `timeout_reset()`.
+- The service thread only works from a copied snapshot of what to store. It
+  never writes while current flows: writes happen at OFF, when a fault latches
+  (fault log), and when the learned ratio is accepted (at most once per ride).
+- In OFF the control thread drops to about 10 Hz and only watches CAN.
+
+## Data flow in one tick
+
+```
+pins ──TIM7──▶ sampler buffers ─┐
+VESC getters ───────────────────┼─▶ inputs ─▶ core_step ─▶ outputs ─▶ hal_motor
+CAN mailboxes ──────────────────┘                │                   ─▶ hal_can (telemetry)
+                                                 │                   ─▶ service thread (persist)
+                                              state (owned by the control thread)
+```
+
+Inside `core_step`, in order:
+
+1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
+   heartbeat), validated by `cycleiq-protocol`'s readers.
+2. Sensors to signals: `pas`, `torque`, `wheel`, `motor_temp`, `can_sensors`.
+3. `speed`: fused speed for the cut-off, displayed speed, ratio learning.
+4. `power`: state machine transitions; `selftest` while in SELFTEST.
+5. `faults`: detection and latching.
+6. Assist (only in READY): `modes` gives `f`, then `assist` applies gear
+   targets and the speed fade and ramps them; `walk` instead when walk is
+   active.
+7. `batt_limit`: turns the ramped phase and battery targets into one phase
+   current.
+8. `limiters`: scale the result; the lowest is the assist-limited reason.
+9. Cuts: brake, faults and OFF force 0 without the ramp and reset it.
+10. `soc`, then `link` again: telemetry due this tick, from the final state.
+11. Output check: a NaN or infinite command is a fault and gives 0.
+
+## Signals
+
+Every sensor value reaches its consumers as a signal:
+
+```c
+typedef struct {
+  float value;
+  uint32_t t_ms;   /* when value was last updated */
+  uint8_t status;  /* OK, STALE, INVALID, ABSENT */
+} signal_f32_t;
+```
+
+- Only the sensor modules write signals. Consumers never read raw values.
+- `signal_ok(&s, now_ms, max_age_ms)` is the gate every consumer uses; a stale
+  signal counts as missing.
+- The healthy-inputs mask, built from the signals and the BOOT input checks,
+  decides which modes are available.
+
+## Assist pipeline
+
+```
+f      = mode_fn(inputs)                                 // 0..1
+target = f × speed_fade × gear[g].{phase_a, battery_a}   // two targets
+ramped = ramp(target, gear[g].ramp_up, gear[g].ramp_down)
+cmd    = batt_limit(ramped.phase_a, ramped.battery_a, duty, i_in)
+cmd    = cmd × min(limiters)
+```
+
+### Modes
+
+- A `const` registry of descriptors:
+  `{ id, name, required_inputs_mask, fn(const mode_inputs *, const mode_params *) → f }`.
+- A mode is available when `required_inputs_mask ⊆ healthy_inputs_mask`. The
+  ESC advertises the available modes to the display.
+- Adding a mode means one descriptor, one function, its gear tables in the
+  parameter table, and a test. Nothing else switches on the mode.
+- v1 has PAS and TORQUE. HYBRID is post-v1; the registry keeps room for it.
+
+### Gears and ramp
+
+- Gear tables per mode, separately for Normal and Mountain: phase current,
+  battery current, ramp up, ramp down (A/s). Gear 0 is no assist.
+- Both targets ramp together, so gear and mode changes ramp too.
+
+### Battery current (`batt_limit`)
+
+VESC enforces one battery limit (`l_in_current_max`), which the app sets once
+to the global pack cap as the hard floor. Per-gear battery current and the
+battery-side limiters are the app's job:
+
+- **Feed-forward:** `phase_from_batt = battery_target / max(|duty|, 0.05)`,
+  capped by the phase target.
+- **PI trim:** a multiplier from 0.5 to 1.5 on the feed-forward, acting on
+  VESC's filtered input current. It corrects the small errors of the
+  `I_batt = I_phase × duty` model.
+- **Anti-windup:** the integrator runs only while the battery limit is the
+  binding constraint, and resets on cuts.
+- Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
+- Gains are tuner parameters. The module is tested against a plant model with
+  noise and lag.
+
+### Speed
+
+- Sources: motor eRPM through the learned reduction ratio, and the optional
+  wheel sensor.
+- **For the cut-off,** the higher of the two when both are fresh (less assist
+  is the safe side); either one alone when only one is fresh; on a mid-drive,
+  the wheel only, and "unknown" means zero assist.
+- **For the display,** the wheel speed when fresh, otherwise eRPM.
+- **Ratio learning:** accepted only when stable over several revolutions and
+  within ±15% of the configured seed; otherwise rejected.
+
+### Limiters and faults
+
+- **Limiters** are an ordered array of `{ reason_id, fn → scale 0..1 }`, each
+  with its own hysteresis state, applied after the ramp. They taper smoothly
+  and recover on their own. The lowest scale wins and its reason is reported.
+  v1: motor thermal, controller (FET) thermal, low voltage, stall, traction,
+  wheel sensor lost, motor temperature unknown.
+- **Faults** are a latched bitmask. Any set bit forces 0 without the ramp.
+  Faults clear only at OFF/ON. Each latch appends a fault-log entry.
+
+### Walk mode (`walk`)
+
+- Active while the display repeats its walk frame; dropped 300 ms after the
+  last one.
+- A speed PI loop with its own phase-current cap and ramp, bypassing the gear
+  tables. The speed cap is clamped by region (6 km/h in EU), also in Mountain.
+- Cancels on brake, pedalling (a PAS pulse or torque above the deadband), a
+  fault, or display silence. Limiters still apply.
+
+## Top-level state machine (`power`)
+
+```
+BOOT → SELFTEST → READY ⇄ HOLD → DEGRADED → OFF
+                    ▲                         │
+                    └──── next display frame ─┘ (via BOOT)
+FAULT: from any state; zero assist, telemetry runs
+OFF command: from any state, FAULT included
+```
+
+| State | Assist | Notes |
+| --- | --- | --- |
+| BOOT | 0 | new boot ID; Normal, last mode, gear 1; structural parameters applied |
+| SELFTEST | 0 | torque zero, stuck torque and brake, Hall sanity |
+| READY | yes | the only state with assist (and walk) |
+| HOLD | held | display silent up to the hold time (default 3 s) |
+| DEGRADED | 0 or limp-home | display still silent; OFF after about 60 s |
+| OFF | 0 | gate driver off, no telemetry, state saved; quiet, not MCU STOP mode |
+| FAULT | 0 | latched; only OFF/ON clears it |
+
+- The **OFF command** from the display reaches OFF from any state. It cuts
+  without the ramp and saves state.
+- An **app restart** by VESC (`app_custom_stop`/`start`) counts as BOOT, after
+  saving state as at OFF.
+- **Mountain** is accepted only in the first 5 s after BOOT and before any
+  other ride or gear command (ADR 0009). It never persists and clears at OFF.
+- The table is pure and every transition has a scenario test.
+- True MCU low power (STOP mode, wake on CAN) is a later issue, once the
+  board's standby current is measured. It would likely need upstream edits.
+
+### Torque zero at boot
+
+- The measured zero is accepted if it is steady for 200 ms and within a
+  tolerance of the stored zero.
+- Otherwise the stored zero is used, and the zero is re-measured whenever
+  cadence is 0 and the reading is steady and low; a better zero then replaces
+  it.
+- "Stuck torque" is a fault only if the reading stays implausible for the
+  self-test timeout.
+- With no stored zero (first boot), TORQUE is unavailable until a good zero is
+  measured.
+
+## Input capture
+
+### One sampling ISR (`hal_sampler`)
+
+All pin inputs are sampled by one TIM7 interrupt at 10 kHz. There are no pin
+interrupts:
+
+- Upstream owns `EXTI9_5_IRQHandler` (the encoder ISR in `irq_handlers.c`), so
+  pins on EXTI lines 5–9 (PA5, PA6, PB6) can't have an app interrupt without
+  editing upstream.
+- Sampling works on any pin, debounces for free, and can't be flooded by a
+  noisy wire.
+- The cost is 100 µs timestamp resolution: about 0.7% cadence jitter on a
+  36-magnet PAS at 120 rpm, negligible for the wheel.
+
+The ISR:
+
+- reads digital pins from GPIO `IDR` and analog pins from VESC's DMA
+  `ADC_Value[]` (refreshed at the FOC rate, faster than 10 kHz);
+- runs at a priority below the FOC interrupts, so the motor is never delayed,
+  and does integer work only (about 1% CPU);
+- uses its sample counter as the time base (100 µs ticks);
+- gets thresholds and debounce counts as precomputed integers (ADC counts,
+  sample counts) set at BOOT from the pin roles, and never reads floats or the
+  parameter table.
+
+### What it hands the control thread
+
+No rings, only counters and sums, copied and cleared by `hal_inputs` under a
+brief `chSysLock` once per tick:
+
+| Channel | Fields |
+| --- | --- |
+| pulse | `edge_count`, `last_edge_tick`, `last_period_ticks`, `direction` (quadrature) |
+| analog | `sum`, `n` since the last read: about 10 samples averaged per tick, which also anti-aliases |
+
+### Pulse detection
+
+- **Digital pulse:** a level held for the debounce count.
+- **Analog-threshold pulse:** the ADC value below a threshold for the debounce
+  count. Allowed for any pulse sensor on an ADC pin, and used for the NTC +
+  wheel pulse pin.
+- **2-wire PAS:** quadrature decoded in the ISR; backwards pedalling stops
+  assist.
+
+### NTC + wheel pulse pin
+
+- A pulse starts after the value is below the threshold (default about 5% of
+  full scale) for 3 samples (300 µs). A magnet passes in about 0.6 ms at
+  60 km/h, so this leaves margin. It ends after 3 samples above.
+- Temperature accumulates only from samples above the threshold and outside a
+  guard window (about 2 ms after a pulse ends, for settling).
+- With no guarded samples for 30 s, the temperature goes stale: "motor
+  temperature unknown" limits assist to the lowest gear's current while
+  current flows.
+- Threshold, debounce and guard window are tuner parameters.
+
+### Motor temperature ownership
+
+The app always owns motor temperature, plain NTC or NTC + pulse. `motor_temp`
+filters it, the thermal limiter derates on it, and `hal_motor` feeds it to VESC
+with `mc_interface_override_temp_motor()`, so VESC's motor limit stays as a
+hard floor on the app's clean reading.
+
+### Pin roles
+
+- Each board has a `const` capability table in
+  `hwconf/cycleIQ/<board>/cycleiq_pins_<board>.c`. Per pin: analog, digital,
+  pulse (digital), pulse (analog threshold), and the upstream peripheral that
+  can also own it (UART3 and I2C2 on PB10/PB11, SPI on PA5/PA6, the servo or
+  ICU on PB6).
+- `pin_roles` (pure, host-tested) rejects assignments the hardware can't do:
+  a missing capability, two roles on one pin, NTC + pulse anywhere but the
+  motor-temperature pin, or a pin whose upstream owner is enabled in the VESC
+  configuration. A rejected role is an input fault, and the modes that need it
+  are disabled. The app never silently takes a pin.
+- Pull-up or pull-down is part of the role. The default is the internal
+  pull-up, for open-collector Hall sensors.
+- Roles apply at BOOT.
+
+### CAN torque sensors
+
+- The CAN rx callback matches the configured sensor's ID and copies the raw
+  payload, with a timestamp, into a one-slot mailbox.
+- A pure decoder in `can_sensors` turns it into torque and cadence signals.
+- v1 defines the slot and freshness rules. Which sensor models are supported
+  is a separate issue.
+
+## Configuration
+
+### One parameter table
+
+- The source of truth is a table in `params/` (name, type, unit, min, max,
+  default, access level, apply time, fixed-size arrays allowed).
+- A Python generator produces:
+  - the C struct and defaults (X-macros, no runtime parsing),
+  - range validation,
+  - the VESC Tool custom-config XML, compressed as `conf_custom` expects,
+  - the index of rider parameters for the display's config channel.
+- The generated files are committed. CI checks they are current (as ADR 0003
+  does for the protocol).
+- Access levels: **rider** (display), **tuner** (VESC Tool), **locked**.
+- **Locked legal caps** aren't individual parameters. They come from `region`
+  (EU, US class 1, 2 or 3). `region` changes only at standstill, applies at
+  the next OFF/ON, and the change is logged.
+
+### Applying changes
+
+- VESC Tool's `set_cfg` callback runs in VESC's comm thread. It validates into
+  a staging copy, rejecting the whole write if any value is out of range or a
+  locked value changed, and raises a flag.
+- The control thread swaps the staging copy in at a tick boundary.
+- **Tuning parameters** apply on the next tick, smoothed by the ramps.
+- **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,
+  motor parameters) are copied into the active structural set only at BOOT.
+
+### Persistent runtime state
+
+- Stored in VESC's custom EEPROM vars, separate from configuration. Holds:
+  last mode, learned ratio, SoC and the time of OFF, the torque zero, and the
+  fault log.
+- Starts with a layout magic and version, so the old v1.0.0 app's leftover
+  vars are detected and ignored.
+- **Fault log:** a ring of 16 entries `{code, boot_id, uptime_s, speed_kph,
+  current_a}`, 2 vars each. VESC Tool reads it with the terminal command
+  `cycleiq_faults`.
+
+## Battery (`soc`)
+
+- Integrates deltas of VESC's amp-hour counters (`mc_interface_get_amp_hours`
+  and `_charged`), which VESC integrates in its ISR.
+- Resyncs from the rested voltage at OFF→ON after enough rest (the time of OFF
+  is stored), through the chemistry's open-circuit voltage table. At or above
+  the full threshold, SoC is 100%.
+- The low-voltage foldback is a limiter that reads loaded cell voltage. VESC's
+  battery cut-off stays below it as the hard floor.
+
+## Display link (`link`)
+
+- **Commands in:** gear, mode, ride mode (Mountain within the window), walk
+  (repeated while held), OFF, sync request, heartbeat.
+- **Heartbeat:** a periodic display frame at about 10 Hz with a sequence
+  counter and the display's view of the boot ID. It feeds HOLD, DEGRADED and
+  OFF. Hold time and OFF time are tuner parameters.
+- **Telemetry out:**
+
+| Frame | Rate |
+| --- | --- |
+| live (speed, power, current) | 20 Hz |
+| state (gear, mode, ride mode, assist-limited reason, faults) | on change, plus 2 Hz |
+| battery, thermals | 1 Hz |
+| counters (ADR 0008) | as that ADR defines |
+| info (versions, available modes, gear count) | after BOOT and on a sync request |
+| tuning log (opt-in) | about 50 Hz |
+
+- No telemetry in OFF.
+
+## Backstops
+
+- **VESC timeout** of about 50 ms. `timeout_reset()` is called only at the end
+  of a completed tick, so a stalled or crashed control thread stops the motor.
+- **VESC's own limits** (FET temperature, motor temperature on the app's
+  reading, battery cut-off, `l_in_current_max` at the pack cap, current limits)
+  stay configured beneath the app's softer limiters.
+- **Output check:** a NaN or infinite command is a fault.
+
+## Testing
+
+| Layer | What | Where |
+| --- | --- | --- |
+| Unit | each `core/` module | `tests/test_<module>.c` |
+| Scenario | `core_step` with scripted input timelines and asserts on outputs and reasons ("pedal at 60 rpm, brake at 3 s, display silent at 5 s") | `tests/` |
+| Replay (later) | `core_step` over logged rides, from the tuning log | `tests/` |
+| HW | `hal/` and anything on the controller | the issue's HW test checklist |
+
+## Needs other repos
+
+These come from this design. Each goes through its own issue in its own repo.
+
+- **`cycleiq-protocol`** (`protocol-change` issues): the display heartbeat
+  frame, the OFF command, the info frame (app, protocol and parameter-layout
+  versions, available modes, gear count), the tuning log stream, the pin
+  capability table and role config, and the new assist-limited reasons (motor
+  temperature unknown, wheel sensor lost).
+- **`peak`**: send the heartbeat, repeat the walk frame while held, and send
+  the Mountain request in the boot window.
+- **`CycleIQ/.github`**: [ADR 0011](https://github.com/CycleIQ/.github/blob/main/docs/adr/0011-esc-display-liveness-handshake-and-power.md)
+  records what the display relies on (heartbeat, info frame, OFF, the
+  Mountain window) and amends ADR 0008: the ESC owns SoC.
+
+## Later
+
+- HYBRID mode: grid, breakpoints, interpolation and editing are still open.
+- MCU STOP mode in OFF, after the standby-current measurement.
+- Supported CAN torque-sensor models.
+- Ride replay tests, once there are logs.

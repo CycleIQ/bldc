@@ -36,6 +36,9 @@ so treat them as read-only and reach VESC through its APIs (`mc_interface_*`,
 
 What the app must do (modes, gears, limits, faults, battery, config) is in
 [`applications/cycleIQ/docs/spec.md`](applications/cycleIQ/docs/spec.md).
+How it is built (modules in `core/` and `hal/`, threads, data flow, input
+capture, configuration) is in
+[`applications/cycleIQ/docs/architecture.md`](applications/cycleIQ/docs/architecture.md).
 
 - **Pure modules.** Logic lives in plain C modules that include no ChibiOS,
   VESC or STM32 header and take their inputs (time, speeds, sensor values) as
