@@ -79,6 +79,23 @@ applications/cycleIQ/format.sh --check   # format check; without --check it form
 - Agents can't flash or ride: anything that needs the controller goes in the
   issue's HW test checklist.
 
+## Issues and PR size
+
+- App work is grouped under epics in this repo:
+  [skeleton](https://github.com/CycleIQ/bldc/issues/23),
+  [inputs and sensors](https://github.com/CycleIQ/bldc/issues/24),
+  [assist pipeline and safety](https://github.com/CycleIQ/bldc/issues/25),
+  [battery, storage and configuration](https://github.com/CycleIQ/bldc/issues/26),
+  [display link on protocol v1](https://github.com/CycleIQ/bldc/issues/27).
+  New app issues go under one of them as sub-issues, with GitHub "blocked by"
+  relations to the issues they depend on (CONTRIBUTING has the REST calls).
+- **One issue, one PR, about 400 lines of feature code at most.** Feature code
+  is our C in `applications/cycleIQ/`, `applications/app_cycleiq.c` and
+  `hwconf/cycleIQ/`. Tests, generated files, tooling (scripts, generators,
+  Makefiles, CI) and docs don't count.
+- Each issue states its expected size. If the work heads past 400 lines, stop
+  and propose a split in the issue before going on.
+
 ## Needs Dawid's approval first
 
 On top of CONTRIBUTING's list:
@@ -97,6 +114,8 @@ On top of CONTRIBUTING's list:
 
 - Both builds, the host tests and the format check pass, with their output (or
   the green CI run) in the PR.
+- The PR stays within about 400 lines of feature code, or the issue records
+  the split Dawid agreed to.
 - New or changed modules have header comments and tests that match what they
   do.
 - This file and `.github/README.md` still match the code; update them when
