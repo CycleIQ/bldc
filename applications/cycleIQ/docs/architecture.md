@@ -447,9 +447,9 @@ These come from this design. Each goes through its own issue in its own repo.
   temperature unknown, wheel sensor lost).
 - **`peak`**: send the heartbeat, repeat the walk frame while held, and send
   the Mountain request in the boot window.
-- **`CycleIQ/.github`**: an ADR for what the display relies on (heartbeat,
-  info frame, OFF, the Mountain window), alongside the pending ADR 0008
-  amendment (the ESC owns SoC).
+- **`CycleIQ/.github`**: [ADR 0011](https://github.com/CycleIQ/.github/blob/main/docs/adr/0011-esc-display-liveness-handshake-and-power.md)
+  records what the display relies on (heartbeat, info frame, OFF, the
+  Mountain window) and amends ADR 0008: the ESC owns SoC.
 
 ## Later
 
