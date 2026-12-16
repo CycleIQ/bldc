@@ -1,6 +1,7 @@
 # Host unit tests for the cycleIQ app.
 #
-#   make -C applications/cycleIQ/tests run
+#   make -C applications/cycleIQ/tests run     core/ purity check, then the tests
+#   make -C applications/cycleIQ/tests check   core/ purity check only
 #   make -C applications/cycleIQ/tests clean run CC=clang
 #   make -C applications/cycleIQ/tests clean run \
 #     EXTRA_CFLAGS=-fsanitize=address,undefined
@@ -8,12 +9,12 @@
 ROOT := ../../..
 APP := ..
 
-# App modules under test: pure C only (see README.md). For example
-# APP_SRCS := $(APP)/assist.c
-APP_SRCS :=
-TEST_SRCS := $(wildcard test_*.c)
+# Every pure module in core/ is built; hal/ (glue to VESC, ChibiOS and the
+# STM32) never is. check_core.py keeps core/ pure (see README.md).
+APP_SRCS := $(sort $(wildcard $(APP)/core/*.c))
+TEST_SRCS := $(sort $(wildcard test_*.c)) scenario.c
 SRCS := $(APP_SRCS) $(TEST_SRCS)
-HDRS := $(wildcard *.h $(APP)/*.h)
+HDRS := $(wildcard *.h $(APP)/core/*.h)
 
 # Same language mode and warnings as the firmware build (make/fw.mk), as
 # errors.
@@ -32,12 +33,18 @@ LDLIBS := -lm
 
 BIN := build/cycleiq_tests
 
-.PHONY: all run clean
+PYTHON ?= python3
+
+.PHONY: all run check clean
 
 all: $(BIN)
 
-run: $(BIN)
+run: check $(BIN)
 	./$(BIN)
+
+check:
+	$(PYTHON) check_core.py --self-test
+	$(PYTHON) check_core.py $(APP)/core
 
 clean:
 	rm -rf build

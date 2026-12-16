@@ -1,0 +1,50 @@
+/*
+ * core: one control tick of the cycleIQ app.
+ *
+ * The control thread (hal/) fills a core_inputs_t snapshot, calls core_step()
+ * once per tick (1 kHz, so now_ms advances by about 1 per call) and applies
+ * the core_outputs_t it gets back. core_step() calls the core/ modules in the
+ * order docs/architecture.md gives ("Data flow in one tick") and has no logic
+ * of its own beyond the final output check. Nothing here touches hardware,
+ * VESC or ChibiOS; all state lives in core_state_t, owned by the caller.
+ *
+ * Today no assist module exists, so the command is always 0 A and only the
+ * output check runs.
+ *
+ * Output check (core_check_output(), the last step of every tick): a NaN or
+ * infinite phase current command is replaced by 0 A and output_fault is set
+ * for that tick. A finite command passes unchanged. output_fault is not
+ * latched here; latching and logging belong to the faults module.
+ */
+#ifndef CYCLEIQ_CORE_CORE_H
+#define CYCLEIQ_CORE_CORE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+	uint32_t now_ms; // core millisecond clock, wraps (see signal.h)
+} core_inputs_t;
+
+typedef struct {
+	float phase_current_a; // motor phase current command; always finite
+	bool output_fault;     // this tick's command was NaN or infinite and became 0
+} core_outputs_t;
+
+typedef struct {
+	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
+} core_state_t;
+
+// Resets state to its start-up value. Call before the first core_step().
+void core_init(core_state_t *state);
+
+// One tick: reads inputs, updates state, overwrites every field of outputs.
+// With any NULL argument it does nothing.
+void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs);
+
+// The output check: a non-finite outputs->phase_current_a becomes 0 and sets
+// outputs->output_fault (and counts in state); a finite one is kept and
+// output_fault is cleared. Returns outputs->output_fault.
+bool core_check_output(core_state_t *state, core_outputs_t *outputs);
+
+#endif

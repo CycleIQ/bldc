@@ -1,14 +1,14 @@
 # cycleIQ host tests
 
-Unit tests that build cycleIQ app logic for the host (Linux or macOS) and run
-it without a controller. There are none yet: the app is a starter, and its
-modules come with the rewrite.
+Unit and scenario tests that build the cycleIQ app's pure logic, `core/`, for
+the host (Linux or macOS) and run it without a controller.
 
 ```sh
 make -C applications/cycleIQ/tests run
 ```
 
-Needs a C compiler (`cc`, gcc or clang) and `make`. The flags follow the
+`run` first runs the core purity check (below), then builds and runs one test
+binary. Needs a C compiler (`cc`, gcc or clang), `make` and `python3`. The flags follow the
 firmware build (`make/fw.mk`): `-std=gnu99`, the same warnings, all as errors.
 With gcc, unsuffixed float constants are single precision as on the STM32. To
 match CI:
@@ -22,18 +22,64 @@ make -C applications/cycleIQ/tests clean run \
 
 Use `clean` when switching compiler or flags.
 
-## What gets tested
+## Layout
 
-Only pure modules: plain C that includes no ChibiOS, VESC or STM32 header and
-gets its inputs (time, speed, sensor values) as arguments. Keep the code that
-talks to the hardware and to VESC thin, and put the logic where these tests can
-reach it, instead of faking ChibiOS and VESC for the host.
+```
+applications/cycleIQ/
+  core/        pure logic: every .c is built here and into the firmware
+  hal/         glue to VESC, ChibiOS and the STM32: firmware only, never here
+  tests/
+    test_<module>.c   one per core/ module
+    scenario.{h,c}    steps core_step() at 1 ms over a scripted timeline
+    check_core.py     the core purity check
+    test.h            CHECK, CHECK_NEAR, RUN_TEST
+```
 
-## Adding a test
+The `Makefile` builds every `core/*.c`, every `test_*.c` and `scenario.c` into
+`build/cycleiq_tests`. Tests include core headers as `"core/<module>.h"`.
 
-1. Add the module's `.c` to `APP_SRCS` in the `Makefile`.
-2. Write `test_<module>.c` with `static void` test functions using `CHECK` and
-   `CHECK_NEAR` from `test.h`, and a `run_<module>_tests()` that calls each
-   with `RUN_TEST`. The `Makefile` picks up every `test_*.c`.
+## The core purity check
+
+Only pure modules are tested: plain C that includes no ChibiOS, VESC or STM32
+header and gets its inputs (time, speeds, sensor values) as arguments. Keep the
+code that talks to the hardware and to VESC thin, in `hal/`, and put the logic
+where these tests can reach it, instead of faking ChibiOS and VESC for the
+host.
+
+`check_core.py` enforces that on every `.c` and `.h` in `core/`
+(`make -C applications/cycleIQ/tests check` runs it alone):
+
+- **Includes:** only the standard C headers in its `ALLOWED_SYSTEM_HEADERS`
+  (`stdint.h`, `stdbool.h`, `math.h`, ...) and headers that sit in `core/`.
+  Anything else (`ch.h`, `hal.h`, `mc_interface.h`, `stm32*`, `hal/`, the
+  protocol library) fails.
+- **No hidden state:** a file-level variable that isn't `const`, `static` or
+  not, fails. State goes in a struct the caller owns and passes by pointer.
+  `static const` tables are fine; `static const char *p` is not (the pointer
+  can change).
+
+It is a small parser, not a compiler, and errs on the strict side. It also
+runs its own cases first (`--self-test`); add a case there when you change a
+rule.
+
+## Adding a module and its test
+
+1. Put `<module>.{h,c}` in `core/`, with a header comment that says what it
+   does, its units, ranges and timing, and what it does on missing, stale or
+   invalid input. Both makefiles pick it up. Object files share one flat
+   directory in the firmware build, so the file name must be unique in the
+   whole firmware (`signal.c` and `core.c` are; check before you add one).
+2. Write `tests/test_<module>.c` with `static void` test functions using
+   `CHECK` and `CHECK_NEAR` from `test.h`, and a `run_<module>_tests()` that
+   calls each with `RUN_TEST`.
 3. Declare `run_<module>_tests()` in `test.h` and call it from `main()` in
    `test_main.c`.
+
+## Scenario tests
+
+`scenario.h` runs `core_step()` the way the control thread will, one tick per
+millisecond. A test gives it two callbacks: `set_inputs` changes inputs at the
+ticks it wants (inputs persist between ticks), and `check_outputs` asserts on
+the outputs and state after each tick. `scenario_init()` takes the start time,
+so a scenario can cross the `uint32_t` millisecond wrap. `test_core.c` has an
+example.

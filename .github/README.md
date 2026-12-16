@@ -41,7 +41,7 @@ make cycleiq_75_100         # -> build/cycleiq_75_100/cycleiq_75_100.bin
 Host unit tests and the format check (both run in CI):
 
 ```sh
-make -C applications/cycleIQ/tests run
+make -C applications/cycleIQ/tests run    # core purity check, then the tests
 applications/cycleIQ/format.sh --check    # clang-format 21.1.8
 ```
 
