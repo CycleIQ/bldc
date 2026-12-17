@@ -32,6 +32,9 @@ typedef enum {
 	PARAMS_ID_BATTERY_CURRENT_MAX_A,
 	PARAMS_ID_PIN_ROLE,
 	PARAMS_ID_PIN_PULL,
+	PARAMS_ID_TORQUE_FULL_NM,
+	PARAMS_ID_TORQUE_DEADBAND_NM,
+	PARAMS_ID_TORQUE_EXPONENT,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -114,6 +117,18 @@ typedef struct {
 	// Internal pull of each board pin; ignored on pins read through the ADC
 	// range up..none, default up, access tuner, apply boot, enum params_pin_pull_t
 	uint8_t pin_pull[12];
+
+	// TORQUE: pedal torque above the deadband that gives full assist [Normal, Mountain] [Nm]
+	// range 5..200, default 40, access tuner, apply live
+	float torque_full_nm[2];
+
+	// TORQUE: pedal torque below which assist is 0 [Normal, Mountain] [Nm]
+	// range 0..30, default 2, access tuner, apply live
+	float torque_deadband_nm[2];
+
+	// TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]
+	// range 0.5..3, default 1, access tuner, apply live
+	float torque_exponent[2];
 } params_t;
 
 typedef struct {

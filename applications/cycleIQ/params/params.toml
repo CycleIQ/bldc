@@ -75,3 +75,41 @@ default = "up"
 access = "tuner"
 apply = "boot"
 description = "Internal pull of each board pin; ignored on pins read through the ADC"
+
+# TORQUE mode (docs/spec.md, "TORQUE"): f = clamp((T - deadband) / T_full, 0, 1) ^ exponent.
+# One element per ride mode: [Normal, Mountain]. core/modes.h reads them.
+[[param]]
+name = "torque_full_nm"
+type = "f32"
+unit = "Nm"
+count = 2
+min = 5.0
+max = 200.0
+default = 40.0
+access = "tuner"
+apply = "live"
+description = "TORQUE: pedal torque above the deadband that gives full assist [Normal, Mountain]"
+
+[[param]]
+name = "torque_deadband_nm"
+type = "f32"
+unit = "Nm"
+count = 2
+min = 0.0
+max = 30.0
+default = 2.0
+access = "tuner"
+apply = "live"
+description = "TORQUE: pedal torque below which assist is 0 [Normal, Mountain]"
+
+[[param]]
+name = "torque_exponent"
+type = "f32"
+unit = ""
+count = 2
+min = 0.5
+max = 3.0
+default = 1.0
+access = "tuner"
+apply = "live"
+description = "TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]"
