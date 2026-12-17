@@ -51,6 +51,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
+| `sampler` | the per-sample step of each input channel kind for the TIM7 ISR, and the hand-off struct (see [Input capture](#input-capture)) |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing |
 | `wheel` | wheel pulses → wheel speed |
@@ -75,7 +76,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `app_cycleiq.c` | start/stop, the control thread and its 1 kHz tick, `cycleiq_status` |
 | `hal_service` | the low-priority service thread and its queue of work items, posted by value |
 | `hal_inputs` | builds the `inputs` snapshot: VESC getters, the sampler's buffers, the CAN mailboxes |
-| `hal_sampler` | the TIM7 sampling ISR and its pin setup (see [Input capture](#input-capture)) |
+| `hal_sampler` | the TIM7 sampling ISR and its pin setup; calls `sampler` per pin (see [Input capture](#input-capture)) |
 | `hal_can` | CAN rx callback into mailboxes, frame transmit |
 | `hal_motor` | applies the current command (released only once, when driving stops), `timeout_reset()`, motor-temperature override |
 | `hal_store` | EEPROM vars, custom config callbacks, the config double buffer |
@@ -299,8 +300,14 @@ brief `chSysLock` once per tick:
 
 | Channel | Fields |
 | --- | --- |
-| pulse | `edge_count`, `last_edge_tick`, `last_period_ticks`, `direction` (quadrature) |
+| pulse | `edge_count`, `reverse_edge_count` (quadrature), `last_edge_tick`, `has_edge`, `last_period_ticks`, `direction` (quadrature) |
 | analog | `sum`, `n` since the last read: about 10 samples averaged per tick, which also anti-aliases |
+
+A read clears the edge counts and `sum` and `n`; the last edge, period and
+direction stay. A period spans two edges in the same direction (0 until there
+are two). An edge older than 2^30 ticks (about 30 h) is dropped (`has_edge`
+false), so the 100 µs tick wrapping after about 5 days can't fake a fresh edge
+or a period.
 
 ### Pulse detection
 
@@ -308,8 +315,13 @@ brief `chSysLock` once per tick:
 - **Analog-threshold pulse:** the ADC value below a threshold for the debounce
   count. Allowed for any pulse sensor on an ADC pin, and used for the NTC +
   wheel pulse pin.
-- **2-wire PAS:** quadrature decoded in the ISR; backwards pedalling stops
-  assist.
+- **2-wire PAS:** quadrature decoded in the ISR from the two debounced lines;
+  backwards pedalling stops assist. An edge is a full cycle (4 net quarter
+  steps) since the last one, forward or backward, so rocking the pedals or a
+  glitch on one line is no edge, and both lines changing in the same sample
+  moves nothing.
+- The first level after start is adopted without an edge, so a sensor that is
+  already active isn't a pulse.
 
 ### NTC + wheel pulse pin
 

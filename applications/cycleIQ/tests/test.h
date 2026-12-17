@@ -40,6 +40,7 @@ extern int test_failures;
 void run_signal_tests(void);
 void run_core_tests(void);
 void run_params_tests(void);
+void run_sampler_tests(void);
 void run_pin_roles_tests(void);
 
 #endif
