@@ -54,8 +54,10 @@ A review should take one or two rounds, not a stream of new nits:
   concern, a finding outside the diff, or a request for changes with no
   blocking finding).
 - Only the first three nits of a full review are posted.
-- Comments and docs are never more than `nit` (comments stay minimal), and
-  risks in code the PR doesn't run yet go in the summary, not in findings.
+- Comments and docs are never more than `nit` (comments stay minimal).
+  Risks that depend on how later code might use this code go in the
+  summary, not in findings; a defect in a function the PR adds is still a
+  finding.
 
 ### Who decides the verdict
 
