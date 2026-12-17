@@ -40,10 +40,21 @@ How it is built (modules in `core/` and `hal/`, threads, data flow, input
 capture, configuration) is in
 [`applications/cycleIQ/docs/architecture.md`](applications/cycleIQ/docs/architecture.md).
 
-- **Pure modules.** Logic lives in plain C modules that include no ChibiOS,
-  VESC or STM32 header and take their inputs (time, speeds, sensor values) as
-  arguments, so host tests cover them. The glue to hardware and VESC stays
-  thin.
+- **Layout.** `applications/cycleIQ/core/` holds the pure modules and
+  `core_step()`, one control tick; `applications/cycleIQ/hal/` holds the
+  glue. `cycleIQ.mk` builds every `.c` in both into the firmware; the host
+  tests build every `core/*.c` and never `hal/`. Objects share one flat
+  directory in the firmware build, so every `.c` name must be unique in the
+  whole firmware.
+- **Pure modules.** Logic lives in plain C modules in `core/` that include no
+  ChibiOS, VESC or STM32 header and take their inputs (time, speeds, sensor
+  values) as arguments, so host tests cover them. `core/` has no file-level
+  variable that isn't `const`: state lives in structs the caller passes in.
+  `tests/check_core.py` enforces both and runs first in
+  `make -C applications/cycleIQ/tests run`, so CI fails on a violation. The
+  glue to hardware and VESC stays thin.
+- **Signals.** Sensor values reach consumers as `signal_f32_t`
+  (`core/signal.h`), gated by `signal_ok()` with a maximum age.
 - **Header comments** say what a module does, its units, ranges and timing,
   and what it does on missing, stale or invalid input. They and the tests are
   the documentation of ESC behaviour. What the display relies on (frames,
@@ -67,7 +78,7 @@ git submodule update --init external/cycleiq-protocol
 make arm_sdk_install                     # once, if tools/ has no gcc-arm-none-eabi
 make cycleiq_mini                        # -> build/cycleiq_mini/cycleiq_mini.bin
 make cycleiq_75_100                      # -> build/cycleiq_75_100/cycleiq_75_100.bin
-make -C applications/cycleIQ/tests run   # host tests
+make -C applications/cycleIQ/tests run   # core purity check + host tests
 applications/cycleIQ/format.sh --check   # format check; without --check it formats
 ```
 
