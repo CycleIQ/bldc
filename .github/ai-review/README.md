@@ -40,7 +40,8 @@ no secrets) or its own PRs.
 A review should take one or two rounds, not a stream of new nits:
 
 - Every review sees all its earlier threads, resolved ones included, and
-  never raises a settled point again. A finding the author defers to a later
+  never raises a settled point again. Only a thread the reviewer resolved
+  counts as settled; one resolved by someone else still counts as open. A finding the author defers to a later
   PR is accepted and resolved, unless it blocks.
 - A follow-up review gets `since.patch`, the PR's files from the last
   reviewed head to the new one. The script drops its nits, and its
@@ -48,7 +49,9 @@ A review should take one or two rounds, not a stream of new nits:
   `blocking` findings can land on older code. A force-push that drops the
   reviewed commit gets a full review, and so does a PR whose last completed
   review ran in the other mode (for example normal mode, before the `safety`
-  label was added).
+  label was added) or that blocked for a reason not in a thread (a general
+  concern, a finding outside the diff, or a request for changes with no
+  blocking finding).
 - Only the first three nits of a full review are posted.
 - Comments and docs are never more than `nit` (comments stay minimal), and
   risks in code the PR doesn't run yet go in the summary, not in findings.

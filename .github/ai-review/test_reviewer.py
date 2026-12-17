@@ -185,6 +185,14 @@ class ScopeTests(unittest.TestCase):
                                                True), "b" * 40)
         self.assertIsNone(rv.last_reviewed_head([normal, capped], True))
 
+    def test_body_only_blockers_force_a_full_review(self):
+        for extra in ({"outside_blocking": 1}, {"general_concern": True},
+                      {"bare_request": True}):
+            meta = {"head": "a" * 40, "capped": False, "safety": False}
+            meta.update(extra)
+            self.assertIsNone(rv.last_reviewed_head([self.rev(meta)], False),
+                              extra)
+
     @staticmethod
     def rev(meta):
         return {"body": "x " + rv.marker(rv.REVIEW_MARK, meta)}
@@ -392,10 +400,12 @@ class FakeGitHub(rv.GitHub):
 
 
 def thread(tid, root_id, blocks=True, resolved=False,
-           author="cycleiq-reviewer"):
+           author="cycleiq-reviewer", resolved_by=None):
     body = rv.finding_body(finding(severity="blocking" if blocks else "nit"),
                            False)
+    by = resolved_by or author
     return {"id": tid, "isResolved": resolved, "isOutdated": False,
+            "resolvedBy": {"login": by} if resolved else None,
             "path": "a.c", "line": 1,
             "comments": {"nodes": [{"databaseId": root_id,
                                     "author": {"login": author},
@@ -442,6 +452,33 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(meta["outside_blocking"], 1)
         self.assertNotIn("/pulls/5/requested_reviewers",
                          [w[1] for w in gh.writes])
+
+    def test_bare_request_is_marked(self):
+        for findings, verdict, bare in (([], "request_changes", True),
+                                        ([finding()], "request_changes",
+                                         False),
+                                        ([], "approve", False)):
+            gh = FakeGitHub()
+            rv.post_review(gh, PR, self.review_out(findings=findings,
+                                                   verdict=verdict),
+                           DIFF, [], False, BOT, [])
+            body = next(w for w in gh.writes
+                        if w[1] == "/pulls/5/reviews")[2]["body"]
+            self.assertIs(rv.read_marker(rv.REVIEW_MARK, body)
+                          ["bare_request"], bare)
+
+    def test_thread_resolved_by_someone_else_stays_open(self):
+        gh = FakeGitHub(threads=[thread("T1", 11, resolved=True),
+                                 thread("T2", 12, resolved=True,
+                                        resolved_by="cycleiq-spoke")])
+        threads = {t["id"]: t["isResolved"]
+                   for t in rv.bot_threads(gh, 5, BOT)}
+        self.assertEqual(threads, {"T1": True, "T2": False})
+        gh = FakeGitHub(reads={"/pulls/5/reviews": [self.last_review()]},
+                        threads=[thread("T2", 12, resolved=True,
+                                        resolved_by="cycleiq-spoke")])
+        rv.maybe_approve(gh, PR, BOT)
+        self.assertEqual(gh.writes, [])
 
     def test_follow_up_approves_past_old_should_fix_on_safety_pr(self):
         gh = FakeGitHub()

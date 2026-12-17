@@ -278,6 +278,10 @@ def last_reviewed_head(reviews: list[dict], safety: bool) -> str | None:
         meta = read_marker(REVIEW_MARK, r.get("body"))
         if (meta and meta.get("head") and not meta.get("capped")
                 and bool(meta.get("safety")) == safety):
+            # Reasons to block that aren't in threads would be forgotten.
+            if (meta.get("general_concern") or meta.get("outside_blocking")
+                    or meta.get("bare_request")):
+                return None
             return meta["head"]
     return None
 
@@ -385,7 +389,9 @@ def review_body(out: dict, outside: list[dict], event: str, safety: bool,
         "head": head_sha,
         "general_concern": bool(out.get("general_concern")),
         "outside_blocking": sum(blocks(f, safety) for f in outside),
-        "capped": False, "safety": safety}))
+        "capped": False, "safety": safety,
+        "bare_request": out["verdict"] != "approve"
+        and not any(blocks(f, safety) for f in out["findings"])}))
     return "\n".join(parts)
 
 
@@ -638,7 +644,7 @@ query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
       reviewThreads(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line
+          id isResolved isOutdated path line resolvedBy { login }
           comments(first: 100) {
             nodes { databaseId author { login } body createdAt }
           }
@@ -675,6 +681,9 @@ def bot_threads(gh: GitHub, pr: int, bot_login: str) -> list[dict]:
             continue
         t["blocks"] = bool((read_marker(FINDING_MARK, comments[0]["body"])
                             or {}).get("blocks"))
+        # Settled only if the reviewer resolved it, not someone else by hand.
+        by = norm_login((t.get("resolvedBy") or {}).get("login", ""))
+        t["isResolved"] = bool(t["isResolved"]) and by == slug
         out.append(t)
     return out
 
