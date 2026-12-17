@@ -30,7 +30,8 @@ bool core_check_output(core_state_t *state, core_outputs_t *outputs) {
 		return true;
 	}
 
-	outputs->output_fault = !isfinite(outputs->phase_current_a);
+	// Written so that NaN fails too; -0.0f >= 0 holds and passes.
+	outputs->output_fault = !(isfinite(outputs->phase_current_a) && outputs->phase_current_a >= 0.0f);
 	if (outputs->output_fault) {
 		outputs->phase_current_a = 0.0f;
 		if (state != 0 && state->output_fault_ticks < UINT32_MAX) {

@@ -6,8 +6,8 @@
 #include <float.h>
 #include <stdint.h>
 
-static void test_output_check_zeroes_non_finite(void) {
-	const float bad[] = { NAN, INFINITY, -INFINITY };
+static void test_output_check_zeroes_non_finite_and_negative(void) {
+	const float bad[] = { NAN, INFINITY, -INFINITY, -3.0f, -FLT_MIN, -FLT_MAX };
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
@@ -21,7 +21,7 @@ static void test_output_check_zeroes_non_finite(void) {
 }
 
 static void test_output_check_keeps_finite(void) {
-	const float good[] = { 0.0f, 12.5f, -3.0f, FLT_MAX, -FLT_MAX, FLT_MIN };
+	const float good[] = { 0.0f, -0.0f, 12.5f, FLT_MAX, FLT_MIN };
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
@@ -102,7 +102,7 @@ static void test_scenario_idle_across_wrap(void) {
 }
 
 void run_core_tests(void) {
-	RUN_TEST(test_output_check_zeroes_non_finite);
+	RUN_TEST(test_output_check_zeroes_non_finite_and_negative);
 	RUN_TEST(test_output_check_keeps_finite);
 	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);

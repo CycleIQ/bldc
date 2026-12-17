@@ -72,11 +72,12 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `app_cycleiq.c` | start/stop, the two threads, the 1 kHz tick |
+| `app_cycleiq.c` | start/stop, the control thread and its 1 kHz tick, `cycleiq_status` |
+| `hal_service` | the low-priority service thread and its queue of work items, posted by value |
 | `hal_inputs` | builds the `inputs` snapshot: VESC getters, the sampler's buffers, the CAN mailboxes |
 | `hal_sampler` | the TIM7 sampling ISR and its pin setup (see [Input capture](#input-capture)) |
 | `hal_can` | CAN rx callback into mailboxes, frame transmit |
-| `hal_motor` | applies the current command, `timeout_reset()`, motor-temperature override |
+| `hal_motor` | applies the current command (released only once, when driving stops), `timeout_reset()`, motor-temperature override |
 | `hal_store` | EEPROM vars, custom config callbacks, the config double buffer |
 
 ## Threads and timing
@@ -126,7 +127,7 @@ Inside `core_step`, in order:
 8. `limiters`: scale the result; the lowest is the assist-limited reason.
 9. Cuts: brake, faults and OFF force 0 without the ramp and reset it.
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
-11. Output check: a NaN or infinite command is a fault and gives 0.
+11. Output check: a NaN, infinite or negative command is a fault and gives 0.
 
 ## Signals
 
@@ -422,10 +423,18 @@ hard floor on the app's clean reading.
 
 - **VESC timeout** of about 50 ms. `timeout_reset()` is called only at the end
   of a completed tick, so a stalled or crashed control thread stops the motor.
+  **Limit:** VESC keeps one shared timestamp, and other command sources reset
+  it too: VESC Tool's keep-alive (`COMM_ALIVE`, sent while it is connected
+  over USB or BLE), every `COMM_SET_*` command, VESC CAN `SET_*` frames, and
+  LispBM. While any of those keep arriving, a stalled control thread doesn't
+  trip the timeout and its last command stays applied. The backstop holds
+  only with no VESC Tool connection and no VESC CAN commands on the bus.
+  Whether assist needs an app-side check for this is open.
 - **VESC's own limits** (FET temperature, motor temperature on the app's
   reading, battery cut-off, `l_in_current_max` at the pack cap, current limits)
   stay configured beneath the app's softer limiters.
-- **Output check:** a NaN or infinite command is a fault.
+- **Output check:** a NaN, infinite or negative command is a fault (v1 has
+  no regen).
 
 ## Testing
 

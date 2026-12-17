@@ -11,9 +11,11 @@
  * Today no assist module exists, so the command is always 0 A and only the
  * output check runs.
  *
- * Output check (core_check_output(), the last step of every tick): a NaN or
- * infinite phase current command is replaced by 0 A and output_fault is set
- * for that tick. A finite command passes unchanged. output_fault is not
+ * Output check (core_check_output(), the last step of every tick): a NaN,
+ * infinite or negative phase current command is replaced by 0 A and
+ * output_fault is set for that tick. v1 has no regen (spec.md), so a negative
+ * command is a contradictory output, not a brake request. A finite command
+ * of 0 A or more (-0.0f counts as 0) passes unchanged. output_fault is not
  * latched here; latching and logging belong to the faults module.
  */
 #ifndef CYCLEIQ_CORE_CORE_H
@@ -41,8 +43,8 @@ typedef struct {
 } core_inputs_t;
 
 typedef struct {
-	float phase_current_a; // motor phase current command; always finite
-	bool output_fault;     // this tick's command was NaN or infinite and became 0
+	float phase_current_a; // motor phase current command; always finite and >= 0
+	bool output_fault;     // this tick's command was NaN, infinite or negative and became 0
 } core_outputs_t;
 
 typedef struct {
@@ -56,9 +58,9 @@ void core_init(core_state_t *state);
 // With any NULL argument it does nothing.
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs);
 
-// The output check: a non-finite outputs->phase_current_a becomes 0 and sets
-// outputs->output_fault (and counts in state); a finite one is kept and
-// output_fault is cleared. Returns outputs->output_fault.
+// The output check: a non-finite or negative outputs->phase_current_a becomes
+// 0 and sets outputs->output_fault (and counts in state); a finite one of 0 or
+// more is kept and output_fault is cleared. Returns outputs->output_fault.
 bool core_check_output(core_state_t *state, core_outputs_t *outputs);
 
 #endif

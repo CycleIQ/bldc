@@ -11,7 +11,8 @@
  *   snapshot, core_step() runs the core, hal_motor_apply() applies the command
  *   and, last, hal_motor_feed_timeout() resets the VESC timeout. A tick that
  *   stalls stops resetting it, and VESC's timeout (about 50 ms, 0 A brake
- *   current) stops the motor. A tick that ends past its deadline counts as an
+ *   current) stops the motor, as long as no other source (VESC Tool, VESC
+ *   CAN commands) resets the timeout too (hal/hal_motor.h). A tick that ends past its deadline counts as an
  *   overrun and the schedule restarts from now instead of catching up.
  * - The service thread (hal/hal_service.c, LOWPRIO) runs blocking work the
  *   control thread posts to it.
@@ -44,10 +45,10 @@
 #define CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A 0.0f
 
 typedef struct {
-	uint32_t ticks;       // completed ticks since start
-	uint32_t max_tick_us; // longest tick, from snapshot to the timeout reset
-	uint32_t overruns;    // ticks that ended past their deadline
-	systime_t started;    // system time at start
+	uint32_t ticks;          // completed ticks since start
+	uint32_t max_tick_timer; // longest tick in TIM5 counts (timer.h), converted only for printing
+	uint32_t overruns;       // ticks that ended past their deadline
+	uint32_t uptime_ms;      // core now_ms of the last tick: ms since start, wraps at 2^32
 } tick_stats_t;
 
 static THD_FUNCTION(control_thread, arg);
@@ -73,7 +74,7 @@ void app_custom_start(void) {
 	check_timeout_config();
 
 	chSysLock();
-	stats = (tick_stats_t){ .started = chVTGetSystemTimeX() };
+	stats = (tick_stats_t){ 0 };
 	chSysUnlock();
 
 	hal_service_start();
@@ -114,11 +115,12 @@ static void check_timeout_config(void) {
 	}
 }
 
-static void record_tick(uint32_t tick_us, bool overrun) {
+static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	chSysLock();
 	stats.ticks++;
-	if (tick_us > stats.max_tick_us) {
-		stats.max_tick_us = tick_us;
+	stats.uptime_ms = now_ms;
+	if (tick_timer > stats.max_tick_timer) {
+		stats.max_tick_timer = tick_timer;
 	}
 	if (overrun) {
 		stats.overruns++;
@@ -132,6 +134,7 @@ static THD_FUNCTION(control_thread, arg) {
 
 	core_init(&core_state);
 	hal_inputs_init();
+	hal_motor_init();
 
 	const systime_t period = MS2ST(CYCLEIQ_TICK_PERIOD_MS);
 	systime_t prev = chVTGetSystemTimeX();
@@ -144,10 +147,10 @@ static THD_FUNCTION(control_thread, arg) {
 		core_step(&core_state, &core_inputs, &core_outputs);
 		hal_motor_apply(&core_outputs);
 
-		uint32_t tick_us = (uint32_t)(timer_seconds_elapsed_since(tick_start) * 1e6f);
+		uint32_t tick_timer = timer_time_now() - tick_start;
 		systime_t now = chVTGetSystemTimeX();
 		bool overrun = !chVTIsTimeWithinX(now, prev, next);
-		record_tick(tick_us, overrun);
+		record_tick(tick_timer, core_inputs.now_ms, overrun);
 
 		// Last: only a completed tick keeps the motor enabled.
 		hal_motor_feed_timeout();
@@ -168,15 +171,15 @@ static void terminal_status(int argc, const char **argv) {
 
 	chSysLock();
 	tick_stats_t s = stats;
-	systime_t now = chVTGetSystemTimeX();
 	chSysUnlock();
 
-	float up_s = (float)(systime_t)(now - s.started) / (float)CH_CFG_ST_FREQUENCY;
+	float up_s = (float)s.uptime_ms / 1000.0f;
+	uint32_t max_tick_us = (uint32_t)(timer_calc_diff(0, s.max_tick_timer) * 1e6f);
 	commands_printf("cycleIQ control tick");
 	commands_printf("  uptime:     %.1f s", (double)up_s);
 	commands_printf(
 			"  ticks:      %u (%.0f /s)", (unsigned)s.ticks, (double)(up_s > 0.0f ? (float)s.ticks / up_s : 0.0f));
-	commands_printf("  max tick:   %u us", (unsigned)s.max_tick_us);
+	commands_printf("  max tick:   %u us", (unsigned)max_tick_us);
 	commands_printf("  overruns:   %u", (unsigned)s.overruns);
 	commands_printf("  timeout:    %u ms, %.1f A brake (expected %u ms, %.1f A)", (unsigned)timeout_get_timeout_msec(),
 			(double)timeout_get_brake_current(), (unsigned)CYCLEIQ_TIMEOUT_MS, (double)CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A);
