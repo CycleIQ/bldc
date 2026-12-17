@@ -13,6 +13,8 @@ branch is `master`.
   how to update: [`UPSTREAM.md`](../UPSTREAM.md)
 - The upstream VESC README: [`README.md`](../README.md)
 - Rules for contributors and agents: [`AGENTS.md`](../AGENTS.md)
+- The AI PR reviewer, what it checks and how to set it up:
+  [`ai-review/`](ai-review/README.md)
 - Org workflow, plan and decisions: [`CycleIQ/.github`](https://github.com/CycleIQ/.github)
 
 ## Hardware variants

@@ -9,6 +9,9 @@ name: CI
 #
 # Also runs the cycleIQ host unit tests (applications/cycleIQ/tests) with gcc
 # and clang, under AddressSanitizer and UBSan. See CycleIQ/bldc#2.
+#
+# Also runs the AI reviewer's unit tests (.github/ai-review). See
+# CycleIQ/bldc#72.
 
 on:
   pull_request:
@@ -108,3 +111,12 @@ jobs:
         run: >-
           make -C applications/cycleIQ/tests clean run CC=${{ matrix.cc }}
           EXTRA_CFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+
+  ai-review-tests:
+    name: AI reviewer tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Unit tests
+        run: python3 -m unittest discover -s .github/ai-review -v
