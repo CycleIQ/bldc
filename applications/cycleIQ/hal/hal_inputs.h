@@ -1,0 +1,16 @@
+/*
+ * hal_inputs: builds the core_inputs_t snapshot, from the control thread only.
+ *
+ * now_ms accumulates ChibiOS ticks instead of converting the system time,
+ * which wraps after about 5 days at 10 kHz; core/signal.h needs a clock that
+ * wraps only at 2^32 ms.
+ */
+#ifndef CYCLEIQ_HAL_INPUTS_H
+#define CYCLEIQ_HAL_INPUTS_H
+
+#include "core/core.h"
+
+void hal_inputs_init(void);
+void hal_inputs_read(core_inputs_t *inputs);
+
+#endif

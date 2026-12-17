@@ -13,8 +13,9 @@ Firmware for the CycleIQ ESC: upstream VESC firmware (STM32F4, ChibiOS) plus
 through [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The
 default branch is `master`.
 
-The app starts from scratch: `applications/app_cycleiq.c` is a starter that
-leaves the motor off. Build it up as [App design](#app-design) describes; the
+The app starts from scratch: `applications/app_cycleiq.c` runs the 1 kHz
+control tick, but no assist module exists yet, so the command is always 0 A
+and the motor stays off. Build it up as [App design](#app-design) describes; the
 previous app (tag `v1.0.0`) is history, not a template.
 
 ## Where code goes
@@ -66,6 +67,14 @@ capture, configuration) is in
   Threads and ISRs share state through an explicit hand-off (a lock or a
   queue). Memory is static after start. Values are clamped before they reach
   motor current, duty cycle or speed.
+- **Threads.** The control thread (`app_cycleiq.c`, `NORMALPRIO + 2`, 1 ms
+  on `chThdSleepUntilWindowed()`) owns all app state: `hal_inputs_read()` →
+  `core_step()` → `hal_motor_apply()` → `hal_motor_feed_timeout()`, which is
+  the only place `timeout_reset()` is called, always last and only on a tick
+  that drove the motor (an idle app must not keep other sources' commands
+  alive). Never block in it;
+  post blocking work by value to the service thread (`hal/hal_service.h`). Add
+  no other thread without an issue that asks for it.
 - **Units in names:** `current_a`, `voltage_v`, `speed_kph`, `rpm`/`erpm`,
   `period_ms`.
 

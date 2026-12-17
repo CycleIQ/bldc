@@ -16,8 +16,8 @@ and this file gets fixed.
   out: it reads hardware and VESC into an `inputs` snapshot, calls
   `core_step()`, and applies the `outputs`. Glue has no decisions beyond I/O.
 - **Small, independent modules.** Each module is one `.c`/`.h` pair with its
-  own host test. `core.c` only calls modules in order and has no logic of its
-  own. A file that grows past about 600 lines gets an issue to split it.
+  own host test. `core.c` only calls modules in order; its own logic is the drive
+  gate and the output check. A file that grows past about 600 lines gets an issue to split it.
 - **No hidden state.** Module state lives in structs passed by pointer, never
   in file-level statics in `core/`, so a test can create fresh instances and
   run several side by side.
@@ -47,7 +47,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order. No logic. |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; the drive gate (step 9) and the output check (step 11). |
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
@@ -72,11 +72,12 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `app_cycleiq.c` | start/stop, the two threads, the 1 kHz tick |
+| `app_cycleiq.c` | start/stop, the control thread and its 1 kHz tick, `cycleiq_status` |
+| `hal_service` | the low-priority service thread and its queue of work items, posted by value |
 | `hal_inputs` | builds the `inputs` snapshot: VESC getters, the sampler's buffers, the CAN mailboxes |
 | `hal_sampler` | the TIM7 sampling ISR and its pin setup (see [Input capture](#input-capture)) |
 | `hal_can` | CAN rx callback into mailboxes, frame transmit |
-| `hal_motor` | applies the current command, `timeout_reset()`, motor-temperature override |
+| `hal_motor` | applies the current command (released only once, when driving stops), `timeout_reset()`, motor-temperature override |
 | `hal_store` | EEPROM vars, custom config callbacks, the config double buffer |
 
 ## Threads and timing
@@ -94,7 +95,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 - One tick: drain the CAN mailboxes, build `inputs`, run `core_step`, apply
   the current command, send the telemetry frames that are due (at most two per
   tick; `link` spreads them), hand persistence requests to the service thread,
-  and finally `timeout_reset()`.
+  and finally `timeout_reset()`, only on ticks that drove the motor.
 - The service thread only works from a copied snapshot of what to store. It
   never writes while current flows: writes happen at OFF, when a fault latches
   (fault log), and when the learned ratio is accepted (at most once per ride).
@@ -124,9 +125,12 @@ Inside `core_step`, in order:
 7. `batt_limit`: turns the ramped phase and battery targets into one phase
    current.
 8. `limiters`: scale the result; the lowest is the assist-limited reason.
-9. Cuts: brake, faults and OFF force 0 without the ramp and reset it.
+9. Cuts: brake, faults, OFF, VESC's app-output disable and a timeout that
+   isn't armed (not 1–50 ms with 0 A brake) force 0 without the ramp and
+   reset it.
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
-11. Output check: a NaN or infinite command is a fault and gives 0.
+11. Output check: a NaN, infinite or negative command, or one above VESC's
+    configured motor current, is a fault and gives 0.
 
 ## Signals
 
@@ -181,7 +185,8 @@ battery-side limiters are the app's job:
 - **Feed-forward:** `phase_from_batt = battery_target / max(|duty|, 0.05)`,
   capped by the phase target.
 - **PI trim:** a multiplier from 0.5 to 1.5 on the feed-forward, acting on
-  VESC's filtered input current. It corrects the small errors of the
+  VESC's input current, low-passed in `core` (on FOC, VESC's "filtered"
+  getter returns one unfiltered per-cycle sample). It corrects the small errors of the
   `I_batt = I_phase × duty` model.
 - **Anti-windup:** the integrator runs only while the battery limit is the
   binding constraint, and resets on cuts.
@@ -421,11 +426,22 @@ hard floor on the app's clean reading.
 ## Backstops
 
 - **VESC timeout** of about 50 ms. `timeout_reset()` is called only at the end
-  of a completed tick, so a stalled or crashed control thread stops the motor.
+  of a completed tick that drove the motor, so a stalled or crashed control
+  thread stops the motor. An idle app doesn't call it, so a command from
+  another source still times out when that source goes silent.
+  **Limit:** VESC keeps one shared timestamp, and other command sources reset
+  it too: VESC Tool's keep-alive (`COMM_ALIVE`, sent while it is connected
+  over USB or BLE), every `COMM_SET_*` command, VESC CAN `SET_*` frames, and
+  LispBM. While any of those keep arriving, a stalled control thread doesn't
+  trip the timeout and its last command stays applied. The backstop holds
+  only with no VESC Tool connection and no VESC CAN commands on the bus.
+  Whether assist needs an app-side check for this is open.
 - **VESC's own limits** (FET temperature, motor temperature on the app's
   reading, battery cut-off, `l_in_current_max` at the pack cap, current limits)
   stay configured beneath the app's softer limiters.
-- **Output check:** a NaN or infinite command is a fault.
+- **Output check:** a NaN, infinite or negative command (v1 has no regen),
+  or one above VESC's configured motor current (`l_current_max`), is a fault
+  and gives 0.
 
 ## Testing
 

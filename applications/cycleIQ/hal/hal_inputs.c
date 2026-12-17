@@ -1,0 +1,46 @@
+#include "hal_inputs.h"
+
+#include "ch.h"
+#include "app.h"
+#include "mc_interface.h"
+#include "timeout.h"
+
+#define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
+
+static systime_t last_system_ticks;
+static uint32_t pending_ticks;
+static uint32_t now_ms;
+
+void hal_inputs_init(void) {
+	last_system_ticks = chVTGetSystemTimeX();
+	pending_ticks = 0;
+	now_ms = 0;
+}
+
+static uint32_t clock_ms(void) {
+	systime_t ticks = chVTGetSystemTimeX();
+	pending_ticks += (uint32_t)(systime_t)(ticks - last_system_ticks);
+	last_system_ticks = ticks;
+	now_ms += pending_ticks / SYSTEM_TICKS_PER_MS;
+	pending_ticks %= SYSTEM_TICKS_PER_MS;
+	return now_ms;
+}
+
+void hal_inputs_read(core_inputs_t *inputs) {
+	inputs->now_ms = clock_ms();
+	inputs->erpm = mc_interface_get_rpm();
+	inputs->duty = mc_interface_get_duty_cycle_now();
+	inputs->battery_current_a = mc_interface_get_tot_current_in_filtered();
+	inputs->motor_current_a = mc_interface_get_tot_current_directional_filtered();
+	inputs->battery_voltage_v = mc_interface_get_input_voltage_filtered();
+	inputs->fet_temp_c = mc_interface_temp_fet_filtered();
+	inputs->drawn_ah = mc_interface_get_amp_hours(false);
+	inputs->charged_ah = mc_interface_get_amp_hours_charged(false);
+	inputs->drawn_wh = mc_interface_get_watt_hours(false);
+	inputs->charged_wh = mc_interface_get_watt_hours_charged(false);
+	inputs->vesc_fault = (uint8_t)mc_interface_get_fault();
+	inputs->motor_current_max_a = mc_interface_get_configuration()->l_current_max;
+	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
+	inputs->timeout_brake_current_a = timeout_get_brake_current();
+	inputs->app_output_disabled = app_is_output_disabled();
+}

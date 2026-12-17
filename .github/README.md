@@ -6,8 +6,8 @@ Firmware for the CycleIQ e-bike ESC: a fork of the VESC firmware with the
 [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The default
 branch is `master`.
 
-> **The app is being rewritten.** `master` runs a starter app that gives no
-> assist; don't ride on it. The last working firmware is release `v1.0.0`.
+> **The app is being rewritten.** `master` runs the app's control loop but
+> gives no assist yet; don't ride on it. The last working firmware is release `v1.0.0`.
 
 - Upstream base (VESC 7.00, `release_7_00`), fork edits to upstream files and
   how to update: [`UPSTREAM.md`](../UPSTREAM.md)
@@ -64,3 +64,26 @@ workflow artifacts. Publishing a GitHub release builds both and attaches
 
 Flashing the wrong target's `.bin` mismatches the hardware; check `HW_NAME`
 in VESC Tool before uploading.
+
+## On the controller
+
+- **Threads.** The app runs a control thread at 1 kHz (`NORMALPRIO + 2`) that
+  reads VESC, runs the app logic and applies the motor command, and a
+  low-priority service thread for blocking work. Design:
+  [`architecture.md`](../applications/cycleIQ/docs/architecture.md#threads-and-timing).
+- **VESC timeout as backstop.** Both boards' `appconf` set the app timeout
+  to 50 ms with 0 A brake current. The control thread resets it only at the
+  end of a completed tick that drove the motor, so a stalled app stops the
+  motor without braking. While the app is idle it doesn't reset it, so a
+  command from VESC Tool or VESC CAN still times out when its source goes
+  silent.
+  VESC Tool's keep-alive and VESC CAN commands reset the same timeout, so the
+  backstop only holds while neither is active
+  ([Backstops](../applications/cycleIQ/docs/architecture.md#backstops)).
+  The app gives no assist unless the live timeout is 1–50 ms with 0 A brake
+  current, and none while VESC has disabled app output (detection, VESC Tool).
+- **`cycleiq_status`** (VESC Tool terminal) prints the tick statistics: ticks
+  and ticks per second since start, the longest tick in µs, overruns, and the
+  live timeout settings. Expect about 1000 ticks/s and 0 overruns.
+- The app restarts (and its statistics reset) only when VESC starts it again:
+  at boot, or when the app configuration switches to another app and back.

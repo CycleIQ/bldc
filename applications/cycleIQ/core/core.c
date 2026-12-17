@@ -21,16 +21,30 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	// steps 1-10) goes here as its modules land. Until then the command is 0.
 	outputs->phase_current_a = 0.0f;
 
+	// Step 9 cut.
+	if (!core_drive_allowed(inputs)) {
+		outputs->phase_current_a = 0.0f;
+	}
+
 	// Step 11: always last.
-	core_check_output(state, outputs);
+	core_check_output(state, outputs, inputs->motor_current_max_a);
 }
 
-bool core_check_output(core_state_t *state, core_outputs_t *outputs) {
+bool core_drive_allowed(const core_inputs_t *inputs) {
+	return inputs != 0 && !inputs->app_output_disabled && inputs->timeout_ms > 0 &&
+			inputs->timeout_ms <= CORE_TIMEOUT_MAX_MS && inputs->timeout_brake_current_a == 0.0f;
+}
+
+bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_current_a) {
 	if (outputs == 0) {
 		return true;
 	}
 
-	outputs->output_fault = !isfinite(outputs->phase_current_a);
+	// Written so a NaN command or limit fails. 0 passes whatever the limit.
+	float current_a = outputs->phase_current_a;
+	bool ok = isfinite(current_a) && current_a >= 0.0f &&
+			(current_a == 0.0f || (isfinite(max_current_a) && current_a <= max_current_a));
+	outputs->output_fault = !ok;
 	if (outputs->output_fault) {
 		outputs->phase_current_a = 0.0f;
 		if (state != 0 && state->output_fault_ticks < UINT32_MAX) {
