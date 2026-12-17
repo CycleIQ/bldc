@@ -69,7 +69,9 @@ capture, configuration) is in
 - **Threads.** The control thread (`app_cycleiq.c`, `NORMALPRIO + 2`, 1 ms
   on `chThdSleepUntilWindowed()`) owns all app state: `hal_inputs_read()` →
   `core_step()` → `hal_motor_apply()` → `hal_motor_feed_timeout()`, which is
-  the only place `timeout_reset()` is called, always last. Never block in it;
+  the only place `timeout_reset()` is called, always last and only on a tick
+  that drove the motor (an idle app must not keep other sources' commands
+  alive). Never block in it;
   post blocking work by value to the service thread (`hal/hal_service.h`). Add
   no other thread without an issue that asks for it.
 - **Units in names:** `current_a`, `voltage_v`, `speed_kph`, `rpm`/`erpm`,

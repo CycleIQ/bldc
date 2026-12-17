@@ -13,15 +13,18 @@ void hal_motor_init(void) {
 	released = false;
 }
 
-void hal_motor_apply(const core_outputs_t *outputs) {
+bool hal_motor_apply(const core_outputs_t *outputs) {
 	float current_a = outputs->phase_current_a;
 	if (!outputs->output_fault && isfinite(current_a) && current_a > 0.0f) {
 		mc_interface_set_current(current_a);
 		released = false;
-	} else if (!released) {
+		return true;
+	}
+	if (!released) {
 		mc_interface_release_motor();
 		released = true;
 	}
+	return false;
 }
 
 void hal_motor_feed_timeout(void) {

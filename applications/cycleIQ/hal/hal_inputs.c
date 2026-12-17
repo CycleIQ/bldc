@@ -38,4 +38,5 @@ void hal_inputs_read(core_inputs_t *inputs) {
 	inputs->drawn_wh = mc_interface_get_watt_hours(false);
 	inputs->charged_wh = mc_interface_get_watt_hours_charged(false);
 	inputs->vesc_fault = (uint8_t)mc_interface_get_fault();
+	inputs->motor_current_max_a = mc_interface_get_configuration()->l_current_max;
 }

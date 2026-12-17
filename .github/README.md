@@ -73,7 +73,10 @@ in VESC Tool before uploading.
   [`architecture.md`](../applications/cycleIQ/docs/architecture.md#threads-and-timing).
 - **VESC timeout as backstop.** Both boards' `appconf` set the app timeout
   to 50 ms with 0 A brake current. The control thread resets it only at the
-  end of a completed tick, so a stalled app stops the motor without braking.
+  end of a completed tick that drove the motor, so a stalled app stops the
+  motor without braking. While the app is idle it doesn't reset it, so a
+  command from VESC Tool or VESC CAN still times out when its source goes
+  silent.
   VESC Tool's keep-alive and VESC CAN commands reset the same timeout, so the
   backstop only holds while neither is active
   ([Backstops](../applications/cycleIQ/docs/architecture.md#backstops)).

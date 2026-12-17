@@ -6,13 +6,15 @@
 #include <float.h>
 #include <stdint.h>
 
-static void test_output_check_zeroes_non_finite_and_negative(void) {
-	const float bad[] = { NAN, INFINITY, -INFINITY, -3.0f, -FLT_MIN, -FLT_MAX };
+#define TEST_MAX_A 60.0f
+
+static void test_output_check_zeroes_non_finite_negative_and_over_max(void) {
+	const float bad[] = { NAN, INFINITY, -INFINITY, -3.0f, -FLT_MIN, -FLT_MAX, 60.001f, 1e30f, FLT_MAX };
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
 		core_outputs_t out = { .phase_current_a = bad[i], .output_fault = false };
-		CHECK(core_check_output(&state, &out));
+		CHECK(core_check_output(&state, &out, TEST_MAX_A));
 		CHECK(out.output_fault);
 		CHECK(isfinite(out.phase_current_a));
 		CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
@@ -20,13 +22,13 @@ static void test_output_check_zeroes_non_finite_and_negative(void) {
 	}
 }
 
-static void test_output_check_keeps_finite(void) {
-	const float good[] = { 0.0f, -0.0f, 12.5f, FLT_MAX, FLT_MIN };
+static void test_output_check_keeps_zero_up_to_max(void) {
+	const float good[] = { 0.0f, -0.0f, 12.5f, TEST_MAX_A, FLT_MIN };
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
 		core_outputs_t out = { .phase_current_a = good[i], .output_fault = true };
-		CHECK(!core_check_output(&state, &out));
+		CHECK(!core_check_output(&state, &out, TEST_MAX_A));
 		CHECK(!out.output_fault); // per tick, not latched
 		CHECK(out.phase_current_a == good[i]);
 	}
@@ -38,8 +40,22 @@ static void test_output_fault_count_saturates(void) {
 	core_init(&state);
 	state.output_fault_ticks = UINT32_MAX;
 	core_outputs_t out = { .phase_current_a = NAN, .output_fault = false };
-	CHECK(core_check_output(&state, &out));
+	CHECK(core_check_output(&state, &out, TEST_MAX_A));
 	CHECK(state.output_fault_ticks == UINT32_MAX);
+}
+
+// A missing or broken limit makes every positive command a fault; 0 A passes.
+static void test_output_check_bad_limit(void) {
+	const float limits[] = { NAN, INFINITY, -INFINITY, 0.0f, -5.0f };
+	for (unsigned i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
+		core_state_t state;
+		core_init(&state);
+		core_outputs_t out = { .phase_current_a = 1.0f, .output_fault = false };
+		CHECK(core_check_output(&state, &out, limits[i]));
+		CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
+		core_outputs_t zero = { .phase_current_a = 0.0f, .output_fault = true };
+		CHECK(!core_check_output(&state, &zero, limits[i]));
+	}
 }
 
 static void test_step_overwrites_outputs(void) {
@@ -62,8 +78,8 @@ static void test_null_arguments(void) {
 	core_step(NULL, &in, &out);
 	core_step(&state, NULL, &out);
 	core_step(&state, &in, NULL);
-	CHECK_NEAR(out.phase_current_a, 7.0, 0.0);     // untouched
-	CHECK(core_check_output(NULL, &out) == false); // works without state
+	CHECK_NEAR(out.phase_current_a, 7.0, 0.0);                 // untouched
+	CHECK(core_check_output(NULL, &out, TEST_MAX_A) == false); // works without state
 }
 
 // Scenario: two seconds across the millisecond wrap with no assist module.
@@ -102,8 +118,9 @@ static void test_scenario_idle_across_wrap(void) {
 }
 
 void run_core_tests(void) {
-	RUN_TEST(test_output_check_zeroes_non_finite_and_negative);
-	RUN_TEST(test_output_check_keeps_finite);
+	RUN_TEST(test_output_check_zeroes_non_finite_negative_and_over_max);
+	RUN_TEST(test_output_check_keeps_zero_up_to_max);
+	RUN_TEST(test_output_check_bad_limit);
 	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);
 	RUN_TEST(test_null_arguments);

@@ -9,11 +9,13 @@
  * - The control thread (NORMALPRIO + 2) owns all app state and runs one tick
  *   every 1 ms on chThdSleepUntilWindowed(): hal_inputs_read() builds the
  *   snapshot, core_step() runs the core, hal_motor_apply() applies the command
- *   and, last, hal_motor_feed_timeout() resets the VESC timeout. A tick that
- *   stalls stops resetting it, and VESC's timeout (about 50 ms, 0 A brake
- *   current) stops the motor, as long as no other source (VESC Tool, VESC
- *   CAN commands) resets the timeout too (hal/hal_motor.h). A tick that ends past its deadline counts as an
- *   overrun and the schedule restarts from now instead of catching up.
+ *   and, last and only on a tick that drove the motor,
+ *   hal_motor_feed_timeout() resets the VESC timeout. A tick that stalls
+ *   stops resetting it, and VESC's timeout (about 50 ms, 0 A brake current)
+ *   stops the motor, as long as no other source (VESC Tool, VESC CAN
+ *   commands) resets the timeout too (hal/hal_motor.h). An idle app doesn't
+ *   feed it, so other sources' commands still time out. A tick that ends past
+ *   its deadline counts as an overrun and the schedule restarts from now instead of catching up.
  * - The service thread (hal/hal_service.c, LOWPRIO) runs blocking work the
  *   control thread posts to it.
  *
@@ -145,15 +147,18 @@ static THD_FUNCTION(control_thread, arg) {
 
 		hal_inputs_read(&core_inputs);
 		core_step(&core_state, &core_inputs, &core_outputs);
-		hal_motor_apply(&core_outputs);
+		bool driving = hal_motor_apply(&core_outputs);
 
 		uint32_t tick_timer = timer_time_now() - tick_start;
 		systime_t now = chVTGetSystemTimeX();
 		bool overrun = !chVTIsTimeWithinX(now, prev, next);
 		record_tick(tick_timer, core_inputs.now_ms, overrun);
 
-		// Last: only a completed tick keeps the motor enabled.
-		hal_motor_feed_timeout();
+		// Last, and only while the app drives: a completed driving tick keeps
+		// the motor enabled; an idle app leaves the timeout to other sources.
+		if (driving) {
+			hal_motor_feed_timeout();
+		}
 
 		if (overrun) {
 			prev = now;
