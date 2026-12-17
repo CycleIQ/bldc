@@ -916,7 +916,7 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
               for s in SEVERITIES}
     if still_blocking:
         counts["earlier blocking threads still open"] = still_blocking
-    overridden = verdict != data["verdict"]
+    overridden = verdict != data["verdict"] and event == "APPROVE"
     body = redact(review_body(data, outside, event, safety, head, counts,
                               noted, overridden), secrets)
     comments = []

@@ -528,6 +528,18 @@ class PostingTests(unittest.TestCase):
         meta = rv.read_marker(rv.REVIEW_MARK, payload["body"])
         self.assertEqual(meta["outside_blocking"], 0)
 
+    def test_override_text_only_on_approval(self):
+        gh = FakeGitHub(threads=[thread("T1", 11)])  # still blocks
+        threads = rv.bot_threads(gh, 5, BOT)
+        out = self.review_out(findings=[finding(severity="should-fix",
+                                                line=500)],
+                              verdict="request_changes")
+        rv.post_review(gh, PR, out, DIFF, threads, True, BOT, [],
+                       since_lines={})
+        payload = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        self.assertEqual(payload["event"], "REQUEST_CHANGES")
+        self.assertNotIn("asked only for code outside", payload["body"])
+
     def test_follow_up_keeps_other_reasons_to_block(self):
         dropped = finding(severity="should-fix", line=500)
         for extra in ({"general_concern": True},
