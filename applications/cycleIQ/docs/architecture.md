@@ -52,6 +52,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
 | `sampler` | the per-sample step of each input channel kind for the TIM7 ISR, and the hand-off struct (see [Input capture](#input-capture)) |
+| `input_plan` | validated pin roles → one sampler channel per pin, with the parameters as integer sample and ADC counts |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing |
 | `wheel` | wheel pulses → wheel speed |
@@ -348,7 +349,7 @@ hard floor on the app's clean reading.
   `hwconf/cycleIQ/<board>/cycleiq_pins_<board>.c`. Per pin: analog, digital,
   pulse (digital), pulse (analog threshold), and the upstream peripheral that
   can also own it (UART3 and I2C2 on PB10/PB11, SPI on PA5/PA6, the servo or
-  ICU on PB6).
+  ICU on PB6, the ADC2 kill switch on PA6).
 - The parameters `pin_role` and `pin_pull` hold one element per pin, in the
   table's order, for up to 12 pins; elements past the board's pins stay
   `none`. The defaults are 1-wire PAS on PB11, torque on PA5 (`ADC_IND_EXT`)

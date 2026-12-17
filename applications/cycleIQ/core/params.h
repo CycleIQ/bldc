@@ -32,6 +32,9 @@ typedef enum {
 	PARAMS_ID_BATTERY_CURRENT_MAX_A,
 	PARAMS_ID_PIN_ROLE,
 	PARAMS_ID_PIN_PULL,
+	PARAMS_ID_INPUT_DEBOUNCE_US,
+	PARAMS_ID_PULSE_THRESHOLD_V,
+	PARAMS_ID_NTC_PULSE_GUARD_MS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -114,6 +117,18 @@ typedef struct {
 	// Internal pull of each board pin; ignored on pins read through the ADC
 	// range up..none, default up, access tuner, apply boot, enum params_pin_pull_t
 	uint8_t pin_pull[12];
+
+	// Time a pin level must hold before it counts, for every pulse and digital input [us]
+	// range 100..25000, default 300, access tuner, apply boot
+	uint16_t input_debounce_us;
+
+	// Analog pulse inputs (NTC + wheel pulse) are active below this pin voltage [V]
+	// range 0.05..3, default 0.165, access tuner, apply boot
+	float pulse_threshold_v;
+
+	// NTC + wheel pulse: no temperature samples this long after a pulse ends [ms]
+	// range 0..50, default 2, access tuner, apply boot
+	uint16_t ntc_pulse_guard_ms;
 } params_t;
 
 typedef struct {
