@@ -55,10 +55,11 @@ capture, configuration) is in
   glue to hardware and VESC stays thin.
 - **Signals.** Sensor values reach consumers as `signal_f32_t`
   (`core/signal.h`), gated by `signal_ok()` with a maximum age.
-- **Header comments** say what a module does, its units, ranges and timing,
-  and what it does on missing, stale or invalid input. They and the tests are
-  the documentation of ESC behaviour. What the display relies on (frames,
-  rates, timeouts) is documented in `cycleiq-protocol`.
+- **Comments are minimal.** Only the non-obvious why: a race, a safety
+  reason, a surprising API. No comment that restates the code. Behaviour
+  is documented by the tests and `docs/`; a header comment is a few lines
+  that point there. What the display relies on (frames, rates, timeouts) is
+  documented in `cycleiq-protocol`.
 - **Fail safe.** Missing, stale, invalid or contradictory input means less
   assist, down to zero.
 - **Realtime.** ISRs capture data and return; the work runs in a thread.
@@ -147,7 +148,7 @@ On top of CONTRIBUTING's list:
   the green CI run) in the PR.
 - The PR stays within about 400 lines of feature code, or the issue records
   the split Dawid agreed to.
-- New or changed modules have header comments and tests that match what they
-  do.
+- New or changed modules have tests that cover what they do, including
+  missing, stale and invalid input.
 - This file and `.github/README.md` still match the code; update them when
   commands, paths or rules change.

@@ -172,6 +172,15 @@ class ScopeTests(unittest.TestCase):
         kept, _ = rv.scope_findings(fs, {})  # push changed nothing reviewed
         self.assertEqual([f["severity"] for f in kept], ["blocking"])
 
+    def test_follow_up_drops_should_fix_on_context_lines(self):
+        since = rv.commentable_lines(DIFF, added_only=True)
+        kept, dropped = rv.scope_findings(
+            [finding(severity="should-fix", line=10),   # context line
+             finding(severity="should-fix", line=12)],  # added line
+            since)
+        self.assertEqual([f["line"] for f in kept], [12])
+        self.assertEqual([f["line"] for f in dropped], [10])
+
     def test_last_reviewed_head_skips_capped_runs(self):
         reviews = [self.rev({"head": "a" * 40, "capped": False}),
                    {"body": "reply without a marker"},

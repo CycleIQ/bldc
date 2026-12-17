@@ -39,7 +39,9 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 
 On a PR labelled `safety`, `should-fix` findings also block, so keep that
 severity for code. Comments, header comments, docs and PR text are never
-more than `nit`, in any mode. Only the first three nits of a full review are
+more than `nit`, in any mode, with one exception: on a `safety` PR, a
+behaviour change the PR body doesn't explain is a `should-fix` (Safety
+mode). Only the first three nits of a full review are
 posted, and a follow-up review posts none.
 
 Categories: `bug`, `safety`, `quality`, `perf`.
@@ -60,10 +62,11 @@ Categories: `bug`, `safety`, `quality`, `perf`.
   an ISR and a thread needs a critical section.
 - Array sizes, `sizeof` on pointers vs arrays, string termination, `memcpy`
   lengths, enum values used as indices without a range check.
-- Comments are minimal (Dawid's rule): only the non-obvious why, such as a
-  race, a safety reason or a surprising API. Never ask for a comment that
-  restates the code; flag one that does as a nit. A comment that is wrong
-  about behaviour is a nit too; the code is what you review.
+- Comments are minimal (AGENTS.md "Comments are minimal"): only the
+  non-obvious why, such as a race, a safety reason or a surprising API.
+  Never ask for a comment that restates the code; flag one that does as a
+  nit. A comment that is wrong about behaviour is a nit too; the code is
+  what you review.
 
 ## ChibiOS (3.0.5 RT)
 
