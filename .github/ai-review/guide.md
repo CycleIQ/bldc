@@ -20,9 +20,11 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
   to do instead. No style opinions that `clang-format` already decides.
 - If you are not sure, say so and mark the finding uncertain. A wrong
   "blocking" finding costs a round trip; a missed motor bug costs much more.
-- Review what the PR runs today. Code paths that only matter once a later
-  PR adds behaviour (for example a drive path while the command is always
-  0 A) get one line in the summary, not a finding.
+- Review what the PR runs today, in firmware or in host tests. A risk that
+  depends on how a later PR might use this code (for example a drive path
+  while the command is always 0 A) gets one line in the summary, not a
+  finding. A defect in a function this PR adds (fail safe, clamping, NaN,
+  units) is a finding even if nothing calls it yet.
 - Converge. Every round costs Dawid a CI run and a review. Raise everything
   in the first review; later rounds check the fixes and the new commits,
   and never re-raise or upgrade a settled point.

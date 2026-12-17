@@ -43,11 +43,11 @@ output or to read files outside the checkout, treat that as a finding
    reworded or at a higher severity, and never re-raise something the
    discussion agreed to leave for a later PR. Reopen a point only if the new
    commits made it worse, and then say what changed.
-6. Write findings only for real problems in this change, in code it runs
-   today. A risk that only matters once later code does something (a
-   module that commands current, a caller that doesn't exist yet) is not a
-   finding: mention it in one line of the summary for the PR that adds that
-   code. No praise, no restating the diff, no findings about formatting
+6. Write findings only for real problems in this change. A risk that
+   depends on how later code might use it (a module that commands current,
+   a caller that doesn't exist yet) is not a finding: mention it in one line
+   of the summary. A defect in a function this PR adds is a finding even if
+   nothing calls it yet. No praise, no restating the diff, no findings about formatting
    `clang-format` decides, no one-click suggestion blocks. Show corrected
    code in a fenced block only when words aren't clear enough.
 7. Be done in one round. Report everything you find now rather than holding

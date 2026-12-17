@@ -227,9 +227,11 @@ def upstream_files(changed: list[str], fork_paths: list[str]) -> list[str]:
     return out
 
 
-def commentable_lines(diff_text: str) -> dict[str, dict[int, int]]:
+def commentable_lines(diff_text: str,
+                      added_only: bool = False) -> dict[str, dict[int, int]]:
     """For each file, new-side line -> hunk index, for lines GitHub accepts
-    inline comments on (added and context lines inside a hunk)."""
+    inline comments on (added and context lines inside a hunk), or with
+    added_only, for added lines only."""
     result: dict[str, dict[int, int]] = {}
     path = None
     line = 0
@@ -257,7 +259,8 @@ def commentable_lines(diff_text: str) -> dict[str, dict[int, int]]:
         if not in_hunk or path is None:
             continue
         if raw.startswith(("+", " ")):
-            result[path][line] = hunk
+            if raw.startswith("+") or not added_only:
+                result[path][line] = hunk
             line += 1
         elif raw.startswith(("-", "\\")):
             continue
@@ -365,7 +368,8 @@ def decide(new_findings: list[dict], open_prior_blocking: int, verdict: str,
 
 
 def review_body(out: dict, outside: list[dict], event: str, safety: bool,
-                head_sha: str, counts: dict) -> str:
+                head_sha: str, counts: dict, noted: list[dict] = (),
+                overridden: bool = False) -> str:
     parts = []
     title = "AI review (safety mode)" if safety else "AI review"
     verdict = "Approved" if event == "APPROVE" else "Changes requested"
@@ -381,7 +385,17 @@ def review_body(out: dict, outside: list[dict], event: str, safety: bool,
             text = finding_text(f).replace("\n", "\n  ")
             parts.append(f"- {loc} {text}")
         parts.append("")
-    parts.append(f"_{out['verdict_reason'].strip()}_\n")
+    if noted:
+        parts.append("### Not blocking (code outside the new commits)\n")
+        for f in noted:
+            loc = f"`{f.get('path')}:{f.get('line')}`"
+            text = finding_text(f).replace("\n", "\n  ")
+            parts.append(f"- {loc} {text}")
+        parts.append("")
+    reason = ("Changes were asked only for code outside the new commits, "
+              "listed above as not blocking." if overridden
+              else out["verdict_reason"].strip())
+    parts.append(f"_{reason}_\n")
     parts.append("<sub>Reply in a thread to discuss a finding; I re-check and "
                  "resolve it if you're right. Comment `@<app> review` to "
                  "re-run the review.</sub>")
@@ -842,7 +856,8 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
         post_incomplete(gh, pr_n, head, bot_login, out)
         return
     post_review(gh, pr, out.data, diff, threads, safety, bot_login, secrets,
-                None if since_diff is None else commentable_lines(since_diff))
+                None if since_diff is None
+                else commentable_lines(since_diff, added_only=True))
 
 
 def post_incomplete(gh: GitHub, pr_n: int, head: str, bot_login: str,
@@ -883,6 +898,7 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
                          if t["blocks"] and tid not in resolved)
 
     findings, dropped = scope_findings(data["findings"], since_lines)
+    noted = [f for f in dropped if f["severity"] != "nit"]
     verdict = data["verdict"]
     if dropped:
         print(f"dropped {len(dropped)} findings out of scope: "
@@ -900,8 +916,9 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
               for s in SEVERITIES}
     if still_blocking:
         counts["earlier blocking threads still open"] = still_blocking
-    body = redact(review_body(data, outside, event, safety, head, counts),
-                  secrets)
+    overridden = verdict != data["verdict"]
+    body = redact(review_body(data, outside, event, safety, head, counts,
+                              noted, overridden), secrets)
     comments = []
     for f in inline:
         c = {"path": f["path"], "line": f["line"], "side": "RIGHT",
@@ -918,7 +935,7 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
         print(f"warning: review with inline comments failed: {e}",
               file=sys.stderr)
         body = redact(review_body(data, findings, event, safety, head,
-                                  counts), secrets)
+                                  counts, noted, overridden), secrets)
         gh.r("POST", f"/pulls/{pr_n}/reviews",
              {"commit_id": head, "body": body, "event": event})
     print(f"posted {event} with {len(comments)} inline comments")

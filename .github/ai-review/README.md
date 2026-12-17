@@ -44,9 +44,10 @@ A review should take one or two rounds, not a stream of new nits:
   counts as settled; one resolved by someone else still counts as open. A finding the author defers to a later
   PR is accepted and resolved, unless it blocks.
 - A follow-up review gets `since.patch`, the PR's files from the last
-  reviewed head to the new one. The script drops its nits, and its
-  `should-fix` findings on code that didn't change since then; only
-  `blocking` findings can land on older code. A force-push that drops the
+  reviewed head to the new one. The script drops its nits. Its `should-fix`
+  findings on lines not added since then don't block: they are listed in
+  the review body as "Not blocking". Only `blocking` findings can block on
+  older code. A force-push that drops the
   reviewed commit gets a full review, and so does a PR whose last completed
   review ran in the other mode (for example normal mode, before the `safety`
   label was added) or that blocked for a reason not in a thread (a general

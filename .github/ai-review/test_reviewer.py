@@ -94,6 +94,12 @@ class DiffTests(unittest.TestCase):
         self.assertNotIn("start_line", inline[1])  # range dropped, kept
         self.assertEqual(out, [outside, other_file])
 
+    def test_added_lines_only(self):
+        added = rv.commentable_lines(DIFF, added_only=True)
+        walk = "applications/cycleIQ/core/walk.c"
+        self.assertEqual(sorted(added[walk]), [11, 12, 42])
+        self.assertEqual(sorted(added["applications/cycleIQ/new.h"]), [1, 2])
+
     def test_upstream_files(self):
         script = (ROOT / "scripts/update-upstream.sh").read_text()
         fork = rv.parse_fork_paths(script)
@@ -506,6 +512,12 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(payload["event"], "APPROVE")
         self.assertEqual(payload["comments"], [])
         self.assertNotIn("Findings outside the diff", payload["body"])
+        self.assertIn("Not blocking (code outside the new commits)",
+                      payload["body"])
+        self.assertIn("asked only for code outside", payload["body"])
+        self.assertNotIn("_r_", payload["body"])  # Claude's reason replaced
+        meta = rv.read_marker(rv.REVIEW_MARK, payload["body"])
+        self.assertEqual(meta["outside_blocking"], 0)
 
     def test_follow_up_keeps_other_reasons_to_block(self):
         dropped = finding(severity="should-fix", line=500)
