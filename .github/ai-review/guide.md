@@ -20,16 +20,25 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
   to do instead. No style opinions that `clang-format` already decides.
 - If you are not sure, say so and mark the finding uncertain. A wrong
   "blocking" finding costs a round trip; a missed motor bug costs much more.
+- Review what the PR runs today. Code paths that only matter once a later
+  PR adds behaviour (for example a drive path while the command is always
+  0 A) get one line in the summary, not a finding.
+- Converge. Every round costs Dawid a CI run and a review. Raise everything
+  in the first review; later rounds check the fixes and the new commits,
+  and never re-raise or upgrade a settled point.
 
 ## Severity
 
 | Severity | Means | Examples |
 | --- | --- | --- |
-| `blocking` | must change before merge | UB, a race on shared state, blocking in an ISR, a pin or timer conflict, more assist on bad input, an edit to an upstream file, a missing test for new behaviour |
-| `should-fix` | real problem, not dangerous today | a missing header comment on units or stale input, avoidable per-tick work, a misleading name |
-| `nit` | small, optional | wording, a tidier expression |
+| `blocking` | a defect in what this PR runs, must change before merge | UB, a race on shared state, blocking in an ISR, a pin or timer conflict, more assist on bad input, an edit to an upstream file, a missing test for new behaviour |
+| `should-fix` | a real code problem in this PR, not dangerous today | a missing input check, avoidable per-tick work, a wrong unit in a name, a test that misses an edge of new behaviour |
+| `nit` | small, optional | comments, docs and wording, a tidier expression |
 
-On a PR labelled `safety`, `should-fix` findings also block.
+On a PR labelled `safety`, `should-fix` findings also block, so keep that
+severity for code. Comments, header comments, docs and PR text are never
+more than `nit`, in any mode. Only the first few nits are posted, and only
+on the first review.
 
 Categories: `bug`, `safety`, `quality`, `perf`.
 
@@ -49,8 +58,10 @@ Categories: `bug`, `safety`, `quality`, `perf`.
   an ISR and a thread needs a critical section.
 - Array sizes, `sizeof` on pointers vs arrays, string termination, `memcpy`
   lengths, enum values used as indices without a range check.
-- Header comments on every module: units, ranges, timing, and what happens on
-  missing, stale or invalid input (AGENTS.md "Header comments").
+- Comments are minimal (Dawid's rule): only the non-obvious why, such as a
+  race, a safety reason or a surprising API. Never ask for a comment that
+  restates the code; flag one that does as a nit. A comment that is wrong
+  about behaviour is a nit too; the code is what you review.
 
 ## ChibiOS (3.0.5 RT)
 

@@ -140,6 +140,86 @@ class DecisionTests(unittest.TestCase):
         self.assertIsNone(rv.read_marker(rv.FINDING_MARK, "no marker"))
 
 
+class ScopeTests(unittest.TestCase):
+    def test_full_review_caps_nits(self):
+        fs = [finding(severity="nit", title=str(i)) for i in range(5)]
+        fs.append(finding(severity="should-fix"))
+        kept, dropped = rv.scope_findings(fs, None)
+        self.assertEqual([f["title"] for f in kept
+                          if f["severity"] == "nit"], ["0", "1", "2"])
+        self.assertEqual(len(dropped), 2)
+        self.assertIn("should-fix", [f["severity"] for f in kept])
+
+    def test_follow_up_keeps_blocking_and_new_should_fix_only(self):
+        since = rv.commentable_lines(DIFF)
+        walk = "applications/cycleIQ/core/walk.c"
+        fs = [finding(severity="blocking", line=500),      # old code: kept
+              finding(severity="should-fix", line=11),     # changed: kept
+              finding(severity="should-fix", line=500),    # old code
+              finding(severity="should-fix", path="x.c"),  # old file
+              finding(severity="nit", line=11)]            # never
+        kept, dropped = rv.scope_findings(fs, since)
+        self.assertEqual([(f["severity"], f["path"], f["line"])
+                          for f in kept],
+                         [("blocking", walk, 500), ("should-fix", walk, 11)])
+        self.assertEqual(len(dropped), 3)
+        kept, _ = rv.scope_findings(fs, {})  # push changed nothing reviewed
+        self.assertEqual([f["severity"] for f in kept], ["blocking"])
+
+    def test_last_reviewed_head_skips_capped_runs(self):
+        def rev(meta):
+            return {"body": "x " + rv.marker(rv.REVIEW_MARK, meta)}
+        reviews = [rev({"head": "a" * 40, "capped": False}),
+                   {"body": "reply without a marker"},
+                   rev({"head": "b" * 40, "capped": True})]
+        self.assertEqual(rv.last_reviewed_head(reviews), "a" * 40)
+        self.assertIsNone(rv.last_reviewed_head(reviews[1:]))
+
+
+class ContextTests(unittest.TestCase):
+    def test_follow_up_context(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            repo, ctx = Path(d) / "r", Path(d) / "ctx"
+            repo.mkdir()
+
+            def g(*a):
+                return subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=t",
+                     "-c", "user.email=t@t", *a], check=True,
+                    capture_output=True, text=True).stdout.strip()
+            g("init", "-q")
+            (repo / "a.c").write_text("int a;\n")
+            (repo / "other.c").write_text("int o;\n")
+            g("add", "."), g("commit", "-qm", "base")
+            base = g("rev-parse", "HEAD")
+            (repo / "a.c").write_text("int a;\nint b;\n")
+            g("commit", "-qam", "first")
+            first = g("rev-parse", "HEAD")
+            (repo / "a.c").write_text("int a;\nint b;\nint c;\n")
+            (repo / "other.c").write_text("int o2;\n")  # e.g. a master merge
+            g("commit", "-qam", "second")
+            head = g("rev-parse", "HEAD")
+            self.assertTrue(rv.is_ancestor(repo, first, head))
+            self.assertFalse(rv.is_ancestor(repo, head, first))
+            (repo / "other.c").write_text("int o;\n")
+            g("commit", "-qam", "revert other")
+            head = g("rev-parse", "HEAD")
+            t = thread("T1", 11, resolved=True)
+            t.update(path="a.c", line=2)
+            diff, since = rv.build_context(ctx, repo, repo, base, head, {},
+                                           [t], first)
+            self.assertIn("+int b;", diff)
+            self.assertIn("+int c;", since)
+            self.assertNotIn("other.c", since)
+            self.assertEqual(rv.commentable_lines(since)["a.c"].keys(),
+                             {1, 2, 3})
+            threads = json.loads((ctx / "threads.json").read_text())
+            self.assertEqual([(x["thread_id"], x["resolved"])
+                              for x in threads], [("T1", True)])
+            self.assertIn("int c", (ctx / "since.patch").read_text())
+
+
 class PlanTests(unittest.TestCase):
     def test_pull_request(self):
         self.assertEqual(rv.plan("pull_request", pr_event(), BOT).mode,
@@ -161,6 +241,16 @@ class PlanTests(unittest.TestCase):
                                  BOT).mode, "skip")
         self.assertEqual(rv.plan("pull_request", pr_event("closed"),
                                  BOT).mode, "skip")
+
+    def test_only_a_push_gets_a_follow_up_review(self):
+        for action in ("opened", "reopened", "ready_for_review"):
+            self.assertTrue(rv.plan("pull_request", pr_event(action),
+                                    BOT).full, action)
+        self.assertTrue(rv.plan("pull_request",
+                                pr_event("labeled", label="safety"),
+                                BOT).full)
+        self.assertFalse(rv.plan("pull_request", pr_event("synchronize"),
+                                 BOT).full)
 
     def review_comment(self, body="fixed", reply_to=99, login="dkomeza",
                        assoc="OWNER", utype="User"):
@@ -255,7 +345,7 @@ class TextTests(unittest.TestCase):
 
     def test_prompts_have_no_unfilled_placeholders(self):
         guide = (ROOT / rv.GUIDE_PATH).read_text()
-        for name, extra in (("review.md", {"MODE": "m"}),
+        for name, extra in (("review.md", {"MODE": "m", "SCOPE": "s"}),
                             ("reply.md", {"LEARNING": "l"})):
             text = rv.fill((rv.HERE / "prompts" / name).read_text(),
                            CONTEXT_DIR="/ctx", GUIDE=guide, **extra)
@@ -336,6 +426,37 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(meta["outside_blocking"], 1)
         self.assertNotIn("/pulls/5/requested_reviewers",
                          [w[1] for w in gh.writes])
+
+    def test_follow_up_approves_past_old_should_fix_on_safety_pr(self):
+        gh = FakeGitHub()
+        out = self.review_out(findings=[finding(severity="should-fix",
+                                                line=500)],
+                              verdict="request_changes")
+        rv.post_review(gh, PR, out, DIFF, [], True, BOT, [], since_lines={})
+        payload = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        # The request rested only on the dropped finding.
+        self.assertEqual(payload["event"], "APPROVE")
+        self.assertEqual(payload["comments"], [])
+        self.assertNotIn("Findings outside the diff", payload["body"])
+
+    def test_follow_up_keeps_other_reasons_to_block(self):
+        dropped = finding(severity="should-fix", line=500)
+        for extra in ({"general_concern": True},
+                      {"findings": [dropped, finding(line=500)]}):
+            gh = FakeGitHub()
+            out = self.review_out(findings=[dropped],
+                                  verdict="request_changes")
+            out.update(extra)
+            rv.post_review(gh, PR, out, DIFF, [], True, BOT, [],
+                           since_lines={})
+            payload = next(w for w in gh.writes
+                           if w[1] == "/pulls/5/reviews")[2]
+            self.assertEqual(payload["event"], "REQUEST_CHANGES", extra)
+        gh = FakeGitHub()  # a bare request, nothing dropped, still stands
+        rv.post_review(gh, PR, self.review_out(verdict="request_changes"),
+                       DIFF, [], True, BOT, [], since_lines={})
+        payload = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        self.assertEqual(payload["event"], "REQUEST_CHANGES")
 
     def test_resolves_fixed_threads_and_counts_open_ones(self):
         gh = FakeGitHub(threads=[thread("T1", 11), thread("T2", 12),

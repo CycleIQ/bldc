@@ -51,6 +51,9 @@ REVIEW_MARK = "ai-review:review"
 SEVERITIES = ["blocking", "should-fix", "nit"]
 CATEGORIES = ["bug", "safety", "quality", "perf"]
 TRUSTED_FOR_LEARNING = {"OWNER", "MEMBER"}
+# Nits are optional, so a review shows only the first few, and only the first
+# review of a PR shows any.
+MAX_NITS = 3
 # Who the reviewer answers: people with write access, and bots (an App can
 # only comment where it is installed, so a bot here is one Dawid added).
 TRUSTED_TO_TALK = {"OWNER", "MEMBER", "COLLABORATOR"}
@@ -147,14 +150,37 @@ SAFETY_MODE = """## Mode: safety review
 
 This PR is labelled `safety`: it changes how the motor behaves for the rider.
 Follow the guide's "Safety mode" section in full. `should-fix` findings block
-too. Take the time to trace every path to the motor command; approve only if
-you would ride on it."""
+too, so use that severity only for what the guide lists under it, never for
+comments or wording. Take the time to trace every path to the motor
+command; approve only if you would ride on it."""
 
 NORMAL_MODE = """## Mode: normal review
 
 If the change alters how the motor behaves for the rider (limits, assist,
 walk, timeouts, faults) and the PR isn't labelled `safety`, raise a
 `blocking` `safety` finding saying it needs the label and a safety review."""
+
+FULL_REVIEW = """## Scope: full review
+
+This is the first review of this PR (or a full re-review someone asked for).
+Review the whole diff. Earlier threads in `threads.json`, resolved or not,
+still count: don't raise a resolved one again."""
+
+FOLLOW_UP = """## Scope: follow-up review
+
+You reviewed this PR before, at {prev}. `since.patch` holds only what changed
+since then (`git diff {prev}..head` on the PR's files). This round:
+
+- Check each open thread in `threads.json` against the current code.
+- Review the changes in `since.patch`, using the full diff and the code for
+  context.
+- Raise a finding on code that `since.patch` doesn't change only if it is
+  `blocking` and earlier rounds missed it. Everything else there was already
+  reviewed: leave it.
+- Don't raise nits. The script drops them, and drops `should-fix` findings
+  outside `since.patch`.
+
+If the new commits fix what was asked and break nothing, approve."""
 
 LEARNING_ON = """## Learning
 
@@ -241,6 +267,38 @@ def commentable_lines(diff_text: str) -> dict[str, dict[int, int]]:
 def blocks(finding: dict, safety: bool) -> bool:
     sev = finding.get("severity")
     return sev == "blocking" or (safety and sev == "should-fix")
+
+
+def last_reviewed_head(reviews: list[dict]) -> str | None:
+    """Head of the reviewer's last completed review, from its markers."""
+    for r in reversed(reviews):
+        meta = read_marker(REVIEW_MARK, r.get("body"))
+        if meta and meta.get("head") and not meta.get("capped"):
+            return meta["head"]
+    return None
+
+
+def scope_findings(findings: list[dict],
+                   since_lines: dict[str, dict[int, int]] | None):
+    """Applies the scope rules; returns (kept, dropped).
+
+    A full review (since_lines None) keeps everything but the nits past
+    MAX_NITS. A follow-up keeps blocking findings anywhere, should-fix
+    findings only on code changed since the last review, and no nits."""
+    kept, dropped, nits = [], [], 0
+    for f in findings:
+        sev = f.get("severity")
+        if since_lines is None:
+            ok = sev != "nit" or nits < MAX_NITS
+            nits += sev == "nit"
+        elif sev == "blocking":
+            ok = True
+        elif sev == "should-fix":
+            ok = f.get("line") in since_lines.get(f.get("path", ""), {})
+        else:
+            ok = False
+        (kept if ok else dropped).append(f)
+    return kept, dropped
 
 
 def place_findings(findings: list[dict], lines: dict[str, dict[int, int]]):
@@ -362,6 +420,7 @@ class Plan:
     comment_id: int = 0  # the comment we answer
     root_id: int = 0  # inline thread root, for review comment replies
     learn: bool = False
+    full: bool = True  # review the whole diff, not only the new commits
 
 
 def plan(event_name: str, event: dict, bot_login: str) -> Plan:
@@ -383,7 +442,7 @@ def plan(event_name: str, event: dict, bot_login: str) -> Plan:
             return Plan("review", "safety label added", n)
         if action in ("opened", "reopened", "synchronize",
                       "ready_for_review"):
-            return Plan("review", action, n)
+            return Plan("review", action, n, full=action != "synchronize")
         return Plan("skip", f"action {action}", n)
 
     if event_name == "pull_request_review_comment":
@@ -658,8 +717,10 @@ def git(repo: Path, *args: str) -> str:
 
 
 def build_context(ctx: Path, repo: Path, trusted: Path, base: str, head: str,
-                  pr_info: dict, threads: list[dict]) -> str:
-    """Writes the context files; returns the diff."""
+                  pr_info: dict, threads: list[dict],
+                  since: str | None = None) -> tuple[str, str | None]:
+    """Writes the context files; returns the diff and, with `since`, the
+    diff of the PR's files from `since` to head."""
     ctx.mkdir(parents=True, exist_ok=True)
     diff = git(repo, "diff", "--no-color", "-M", f"{base}...{head}")
     status = git(repo, "diff", "--name-status", "-M", f"{base}...{head}")
@@ -677,12 +738,18 @@ def build_context(ctx: Path, repo: Path, trusted: Path, base: str, head: str,
     (ctx / "upstream.txt").write_text(up_text or "(none)\n")
     (ctx / "pr.json").write_text(json.dumps(pr_info, indent=2))
     (ctx / "threads.json").write_text(json.dumps([
-        {"thread_id": t["id"], "path": t["path"], "line": t["line"],
+        {"thread_id": t["id"], "resolved": t["isResolved"],
+         "path": t["path"], "line": t["line"],
          "outdated": t.get("isOutdated"),
          "comments": [{"author": (c["author"] or {}).get("login"),
                        "body": c["body"]} for c in t["comments"]["nodes"]]}
-        for t in threads if not t["isResolved"]], indent=2))
-    return diff
+        for t in threads], indent=2))
+    since_diff = None
+    if since:
+        since_diff = git(repo, "diff", "--no-color", "-M", f"{since}..{head}",
+                         "--", *changed) if changed else ""
+        (ctx / "since.patch").write_text(since_diff or "(no changes)\n")
+    return diff, since_diff
 
 
 def pr_info(pr: dict, safety: bool) -> dict:
@@ -693,10 +760,19 @@ def pr_info(pr: dict, safety: bool) -> dict:
             "head_sha": pr["head"]["sha"]}
 
 
-def review_prompt(trusted: Path, ctx: Path, safety: bool) -> str:
+def review_prompt(trusted: Path, ctx: Path, safety: bool,
+                  since: str | None = None) -> str:
+    scope = FOLLOW_UP.replace("{prev}", since[:12]) if since else FULL_REVIEW
     return fill((HERE / "prompts/review.md").read_text(),
                 CONTEXT_DIR=str(ctx), MODE=SAFETY_MODE if safety
-                else NORMAL_MODE, GUIDE=(trusted / GUIDE_PATH).read_text())
+                else NORMAL_MODE, SCOPE=scope,
+                GUIDE=(trusted / GUIDE_PATH).read_text())
+
+
+def is_ancestor(repo: Path, old: str, new: str) -> bool:
+    return subprocess.run(["git", "-C", str(repo), "merge-base",
+                           "--is-ancestor", old, new],
+                          capture_output=True).returncode == 0
 
 
 # --------------------------------------------------------------------------
@@ -704,7 +780,8 @@ def review_prompt(trusted: Path, ctx: Path, safety: bool) -> str:
 
 
 def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
-              trusted: Path, ctx: Path, secrets: list[str]):
+              trusted: Path, ctx: Path, secrets: list[str],
+              full: bool = True):
     pr = gh.r("GET", f"/pulls/{pr_n}")
     if pr.get("draft") or pr["state"] != "open":
         print("skip: draft or closed")
@@ -718,9 +795,18 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
     safety = any(lb["name"] == "safety" for lb in pr["labels"])
     head = pr["head"]["sha"]
     threads = bot_threads(gh, pr_n, bot_login)
-    diff = build_context(ctx, repo, trusted, pr["base"]["sha"], head,
-                         pr_info(pr, safety), threads)
-    out = run_claude(review_prompt(trusted, ctx, safety), REVIEW_SCHEMA,
+    since = None
+    if not full:
+        prev = last_reviewed_head(bot_reviews(gh, pr_n, bot_login))
+        # A force-push that dropped the reviewed commit gets a full review.
+        if prev and prev != head and is_ancestor(repo, prev, head):
+            since = prev
+    diff, since_diff = build_context(ctx, repo, trusted, pr["base"]["sha"],
+                                     head, pr_info(pr, safety), threads,
+                                     since)
+    print(f"scope: {'follow-up since ' + since if since else 'full'}")
+    out = run_claude(review_prompt(trusted, ctx, safety, since),
+                     REVIEW_SCHEMA,
                      repo, ctx,
                      SAFETY_MAX_TURNS if safety else REVIEW_MAX_TURNS,
                      SAFETY_TIMEOUT_MIN if safety else REVIEW_TIMEOUT_MIN,
@@ -728,7 +814,8 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
     if not out.ok:
         post_incomplete(gh, pr_n, head, bot_login, out)
         return
-    post_review(gh, pr, out.data, diff, threads, safety, bot_login, secrets)
+    post_review(gh, pr, out.data, diff, threads, safety, bot_login, secrets,
+                None if since_diff is None else commentable_lines(since_diff))
 
 
 def post_incomplete(gh: GitHub, pr_n: int, head: str, bot_login: str,
@@ -749,7 +836,8 @@ def post_incomplete(gh: GitHub, pr_n: int, head: str, bot_login: str,
 
 def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
                 threads: list[dict], safety: bool, bot_login: str,
-                secrets: list[str]):
+                secrets: list[str],
+                since_lines: dict[str, dict[int, int]] | None = None):
     pr_n, head = pr["number"], pr["head"]["sha"]
     open_threads = {t["id"]: t for t in threads if not t["isResolved"]}
     resolved = {r["thread_id"]: r["reason"]
@@ -767,9 +855,19 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
     still_blocking = sum(1 for tid, t in open_threads.items()
                          if t["blocks"] and tid not in resolved)
 
-    findings = data["findings"]
+    findings, dropped = scope_findings(data["findings"], since_lines)
+    verdict = data["verdict"]
+    if dropped:
+        print(f"dropped {len(dropped)} findings out of scope: "
+              + "; ".join(f"{f['severity']} {f['title']}" for f in dropped))
+        # A request for changes that rested only on dropped findings has
+        # nothing left to fix.
+        if (verdict != "approve" and not data["general_concern"]
+                and any(blocks(f, safety) for f in dropped)
+                and not any(blocks(f, safety) for f in findings)):
+            verdict = "approve"
     inline, outside = place_findings(findings, commentable_lines(diff))
-    event = decide(findings, still_blocking, data["verdict"],
+    event = decide(findings, still_blocking, verdict,
                    data["general_concern"], safety)
     counts = {s: sum(f["severity"] == s for f in findings)
               for s in SEVERITIES}
@@ -959,7 +1057,7 @@ def cmd_run(args):
         / "ai-review-context"
     repo, trusted = Path(args.repo).resolve(), Path(args.trusted).resolve()
     if p.mode == "review":
-        do_review(gh, p.pr, bot_login, repo, trusted, ctx, secrets)
+        do_review(gh, p.pr, bot_login, repo, trusted, ctx, secrets, p.full)
     else:
         do_reply(gh, p, bot_login, repo, trusted, ctx, secrets)
 
@@ -975,7 +1073,7 @@ def cmd_local(args):
     info = {"number": 0, "title": args.title, "body": "", "author": "local",
             "labels": ["safety"] if args.safety else [],
             "safety_mode": args.safety, "base_sha": base, "head_sha": head}
-    diff = build_context(ctx, repo, trusted, base, head, info, [])
+    diff, _ = build_context(ctx, repo, trusted, base, head, info, [])
     out = run_claude(review_prompt(trusted, ctx, args.safety), REVIEW_SCHEMA,
                      repo, ctx,
                      SAFETY_MAX_TURNS if args.safety else REVIEW_MAX_TURNS,
@@ -988,6 +1086,7 @@ def cmd_local(args):
               f"{out.reason}. Would post a COMMENT review and not approve.")
         return
     data = out.data
+    data["findings"], _ = scope_findings(data["findings"], None)
     inline, outside = place_findings(data["findings"],
                                      commentable_lines(diff))
     event = decide(data["findings"], 0, data["verdict"],
