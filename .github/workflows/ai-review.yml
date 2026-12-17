@@ -26,7 +26,9 @@ jobs:
     # Cheap filters first; reviewer.py decides the rest. Drafts, fork PRs
     # (no secrets), labels other than `safety`, top-level review comments
     # and comments from people without write access don't start a runner.
+    # Skipped until the App is set up (README.md "Setup"), so CI stays green.
     if: >-
+      vars.AI_REVIEW_APP_CLIENT_ID != '' && (
       (github.event_name == 'pull_request'
         && !github.event.pull_request.draft
         && github.event.pull_request.head.repo.full_name == github.repository
@@ -43,7 +45,7 @@ jobs:
         && contains(github.event.comment.body, '@')
         && (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
                      github.event.comment.author_association)
-            || github.event.comment.user.type == 'Bot'))
+            || github.event.comment.user.type == 'Bot')))
     runs-on: ubuntu-24.04
     # Above the reviewer's own caps (50 min for a safety review), which
     # report themselves; this only catches a hung runner.
