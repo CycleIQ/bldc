@@ -11,9 +11,15 @@ static float pas_f(const mode_inputs_t *in, const mode_params_t *p) {
 	return in->pedalling.value > 0.5f ? 1.0f : 0.0f;
 }
 
+static bool in_range(float v, params_id_t id) {
+	return v >= params_meta[id].min_f32 && v <= params_meta[id].max_f32;
+}
+
 static float torque_f(const mode_inputs_t *in, const mode_params_t *p) {
-	// Guards params that skipped params_validate(): T_full near 0 would blow up x.
-	if (!(p->torque_full_nm > 0.0f) || !(p->torque_exponent > 0.0f)) {
+	// Out-of-range params (a negative deadband, a tiny T_full or exponent) would mean more assist.
+	if (!in_range(p->torque_full_nm, PARAMS_ID_TORQUE_FULL_NM) ||
+			!in_range(p->torque_deadband_nm, PARAMS_ID_TORQUE_DEADBAND_NM) ||
+			!in_range(p->torque_exponent, PARAMS_ID_TORQUE_EXPONENT)) {
 		return 0.0f;
 	}
 	float x = (in->torque_nm.value - p->torque_deadband_nm) / p->torque_full_nm;

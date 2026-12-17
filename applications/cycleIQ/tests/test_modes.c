@@ -102,23 +102,41 @@ static void test_missing_cadence_gives_zero(void) {
 	CHECK_NEAR(modes_f(MODE_ID_PAS, &in, &torque_p), 0.0, 0.0);
 }
 
-static void test_bad_params_never_escape(void) {
+static void test_out_of_range_params_give_zero(void) {
 	const mode_params_t bad[] = {
 		{ .torque_full_nm = 0.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 4.9f, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 1e-6f, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
 		{ .torque_full_nm = -40.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 201.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
 		{ .torque_full_nm = NAN, .torque_deadband_nm = 2.0f, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 40.0f, .torque_deadband_nm = -100.0f, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 40.0f, .torque_deadband_nm = -INFINITY, .torque_exponent = 1.0f },
 		{ .torque_full_nm = 40.0f, .torque_deadband_nm = NAN, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 40.0f, .torque_deadband_nm = 31.0f, .torque_exponent = 1.0f },
 		{ .torque_full_nm = 40.0f, .torque_deadband_nm = 2.0f, .torque_exponent = NAN },
 		{ .torque_full_nm = 40.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 0.0f },
-		{ .torque_full_nm = 40.0f, .torque_deadband_nm = -INFINITY, .torque_exponent = 1.0f },
+		{ .torque_full_nm = 40.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 1e-6f },
+		{ .torque_full_nm = 40.0f, .torque_deadband_nm = 2.0f, .torque_exponent = 3.1f },
 	};
-	mode_inputs_t in = inputs(1000, 1.0f, 30.0f);
+	const float torques_nm[] = { -10.0f, 0.0f, 30.0f, 500.0f };
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-		float f = modes_f(MODE_ID_TORQUE, &in, &bad[i]);
-		CHECK(isfinite(f) && f >= 0.0f && f <= 1.0f);
+		for (unsigned j = 0; j < sizeof(torques_nm) / sizeof(torques_nm[0]); j++) {
+			mode_inputs_t in = inputs(1000, 1.0f, torques_nm[j]);
+			CHECK_NEAR(modes_f(MODE_ID_TORQUE, &in, &bad[i]), 0.0, 0.0);
+		}
 	}
-	CHECK_NEAR(modes_f(MODE_ID_TORQUE, &in, &bad[0]), 0.0, 0.0);
-	CHECK_NEAR(modes_f(MODE_ID_TORQUE, &in, &bad[2]), 0.0, 0.0);
+}
+
+static void test_range_bounds_are_accepted(void) {
+	const mode_params_t edge[] = {
+		{ .torque_full_nm = 5.0f, .torque_deadband_nm = 0.0f, .torque_exponent = 0.5f },
+		{ .torque_full_nm = 200.0f, .torque_deadband_nm = 30.0f, .torque_exponent = 3.0f },
+	};
+	mode_inputs_t in = inputs(1000, 0.0f, 500.0f);
+	for (unsigned i = 0; i < sizeof(edge) / sizeof(edge[0]); i++) {
+		CHECK_NEAR(modes_f(MODE_ID_TORQUE, &in, &edge[i]), 1.0, 1e-6);
+	}
 }
 
 static void test_unknown_id_and_null(void) {
@@ -195,7 +213,8 @@ void run_modes_tests(void) {
 	RUN_TEST(test_torque_f_needs_no_cadence);
 	RUN_TEST(test_missing_torque_gives_zero);
 	RUN_TEST(test_missing_cadence_gives_zero);
-	RUN_TEST(test_bad_params_never_escape);
+	RUN_TEST(test_out_of_range_params_give_zero);
+	RUN_TEST(test_range_bounds_are_accepted);
 	RUN_TEST(test_unknown_id_and_null);
 	RUN_TEST(test_healthy_inputs);
 	RUN_TEST(test_availability_and_fallback);
