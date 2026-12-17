@@ -67,8 +67,8 @@ rule.
 
 ## Adding a module and its test
 
-1. Put `<module>.{h,c}` in `core/`, with a header comment that says what it
-   does, its units, ranges and timing, and what it does on missing, stale or
+1. Put `<module>.{h,c}` in `core/`. Keep comments minimal (AGENTS.md); the
+   test is what documents its behaviour, including missing, stale and
    invalid input. Both makefiles pick it up. Object files share one flat
    directory in the firmware build, so the file name must be unique in the
    whole firmware (`signal.c` and `core.c` are; check before you add one).

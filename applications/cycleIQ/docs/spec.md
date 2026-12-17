@@ -2,8 +2,7 @@
 
 What the CycleIQ ESC does, agreed with Dawid on 2026-12-14 before the app
 architecture is designed. It is the requirement the app is built against; the
-module header comments and host tests document how each part works once it
-exists. When this file and the code disagree, the code wins and this file gets
+host tests document how each part works once it exists. When this file and the code disagree, the code wins and this file gets
 fixed.
 
 The ESC drives the motor of an e-bike built mainly for mountain biking. Assist

@@ -17,7 +17,8 @@ two the `master` ruleset requires; Dawid's is the other.
 
 | Event | Reviewer |
 | --- | --- |
-| PR opened, reopened, pushed to, or marked ready for review | full review of the new head: a summary, inline comments, then Approve or Request changes |
+| PR opened, reopened, or marked ready for review | full review: a summary, inline comments, then Approve or Request changes |
+| Push to a PR it has reviewed | follow-up review: checks its open threads and the commits since its last review (below) |
 | Draft PR | nothing; the review starts at "Ready for review" |
 | `safety` label added | full review in safety mode |
 | Reply in one of its threads | re-checks the point against the current code, answers, and resolves the thread if the reply is right; if that was the last blocking thread on the current head, it approves without a new push |
@@ -34,6 +35,28 @@ It only talks to people with write access and to bots installed on the repo,
 answers at most six times in one thread, and never reviews fork PRs (they get
 no secrets) or its own PRs.
 
+### Converging
+
+A review should take one or two rounds, not a stream of new nits:
+
+- Every review sees all its earlier threads, resolved ones included, and
+  never raises a settled point again. Only a thread the reviewer resolved
+  counts as settled; one resolved by someone else still counts as open. A finding the author defers to a later
+  PR is accepted and resolved, unless it blocks.
+- A follow-up review gets `since.patch`, the PR's files from the last
+  reviewed head to the new one. The script drops its nits. Its `should-fix`
+  findings on lines not added since then don't block: they are listed in
+  the review body as "Not blocking". Only `blocking` findings can block on
+  older code. A force-push that drops the
+  reviewed commit gets a full review, and so does a PR whose last completed
+  review ran in the other mode (for example normal mode, before the `safety`
+  label was added) or that blocked for a reason not in a thread (a general
+  concern, a finding outside the diff, or a request for changes with no
+  blocking finding).
+- Only the first three nits of a full review are posted.
+- Comments and docs are never more than `nit` (comments stay minimal), and
+  risks in code the PR doesn't run yet go in the summary, not in findings.
+
 ### Who decides the verdict
 
 Claude reads; the script decides. Claude gets Read, Grep and Glob in the PR
@@ -43,7 +66,8 @@ GitHub token, no settings or MCP servers from the checkout. It returns JSON
 
 - Approve only if Claude says approve, no new finding blocks, no earlier
   blocking thread is still open, and there's no general concern. Claude can
-  make a verdict stricter, never looser.
+  make a verdict stricter, never looser, except that a request for changes
+  that rested only on findings the scope rules dropped becomes an approval.
 - A finding blocks if it is `blocking`, or `should-fix` on a `safety` PR.
 - Each comment carries a hidden marker with its severity, so later runs know
   which open threads still block.

@@ -94,6 +94,12 @@ class DiffTests(unittest.TestCase):
         self.assertNotIn("start_line", inline[1])  # range dropped, kept
         self.assertEqual(out, [outside, other_file])
 
+    def test_added_lines_only(self):
+        added = rv.commentable_lines(DIFF, added_only=True)
+        walk = "applications/cycleIQ/core/walk.c"
+        self.assertEqual(sorted(added[walk]), [11, 12, 42])
+        self.assertEqual(sorted(added["applications/cycleIQ/new.h"]), [1, 2])
+
     def test_upstream_files(self):
         script = (ROOT / "scripts/update-upstream.sh").read_text()
         fork = rv.parse_fork_paths(script)
@@ -140,6 +146,117 @@ class DecisionTests(unittest.TestCase):
         self.assertIsNone(rv.read_marker(rv.FINDING_MARK, "no marker"))
 
 
+class ScopeTests(unittest.TestCase):
+    def test_full_review_caps_nits(self):
+        fs = [finding(severity="nit", title=str(i)) for i in range(5)]
+        fs.append(finding(severity="should-fix"))
+        kept, dropped = rv.scope_findings(fs, None)
+        self.assertEqual([f["title"] for f in kept
+                          if f["severity"] == "nit"], ["0", "1", "2"])
+        self.assertEqual(len(dropped), 2)
+        self.assertIn("should-fix", [f["severity"] for f in kept])
+
+    def test_follow_up_keeps_blocking_and_new_should_fix_only(self):
+        since = rv.commentable_lines(DIFF)
+        walk = "applications/cycleIQ/core/walk.c"
+        fs = [finding(severity="blocking", line=500),      # old code: kept
+              finding(severity="should-fix", line=11),     # changed: kept
+              finding(severity="should-fix", line=500),    # old code
+              finding(severity="should-fix", path="x.c"),  # old file
+              finding(severity="nit", line=11)]            # never
+        kept, dropped = rv.scope_findings(fs, since)
+        self.assertEqual([(f["severity"], f["path"], f["line"])
+                          for f in kept],
+                         [("blocking", walk, 500), ("should-fix", walk, 11)])
+        self.assertEqual(len(dropped), 3)
+        kept, _ = rv.scope_findings(fs, {})  # push changed nothing reviewed
+        self.assertEqual([f["severity"] for f in kept], ["blocking"])
+
+    def test_follow_up_drops_should_fix_on_context_lines(self):
+        since = rv.commentable_lines(DIFF, added_only=True)
+        kept, dropped = rv.scope_findings(
+            [finding(severity="should-fix", line=10),   # context line
+             finding(severity="should-fix", line=12)],  # added line
+            since)
+        self.assertEqual([f["line"] for f in kept], [12])
+        self.assertEqual([f["line"] for f in dropped], [10])
+
+    def test_last_reviewed_head_skips_capped_runs(self):
+        reviews = [self.rev({"head": "a" * 40, "capped": False}),
+                   {"body": "reply without a marker"},
+                   self.rev({"head": "b" * 40, "capped": True})]
+        self.assertEqual(rv.last_reviewed_head(reviews, False), "a" * 40)
+        self.assertIsNone(rv.last_reviewed_head(reviews[1:], False))
+
+    def test_safety_pr_needs_a_safety_review_before_a_follow_up(self):
+        normal = self.rev({"head": "a" * 40, "capped": False,
+                           "safety": False})
+        self.assertIsNone(rv.last_reviewed_head([normal], True))
+        safety = self.rev({"head": "b" * 40, "capped": False,
+                           "safety": True})
+        capped = self.rev({"head": "c" * 40, "capped": True,
+                           "safety": True})
+        self.assertEqual(rv.last_reviewed_head([normal, safety, capped],
+                                               True), "b" * 40)
+        self.assertIsNone(rv.last_reviewed_head([normal, capped], True))
+
+    def test_body_only_blockers_force_a_full_review(self):
+        for extra in ({"outside_blocking": 1}, {"general_concern": True},
+                      {"bare_request": True}):
+            meta = {"head": "a" * 40, "capped": False, "safety": False}
+            meta.update(extra)
+            self.assertIsNone(rv.last_reviewed_head([self.rev(meta)], False),
+                              extra)
+
+    @staticmethod
+    def rev(meta):
+        return {"body": "x " + rv.marker(rv.REVIEW_MARK, meta)}
+
+
+class ContextTests(unittest.TestCase):
+    def test_follow_up_context(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            repo, ctx = Path(d) / "r", Path(d) / "ctx"
+            repo.mkdir()
+
+            def g(*a):
+                return subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=t",
+                     "-c", "user.email=t@t", *a], check=True,
+                    capture_output=True, text=True).stdout.strip()
+            g("init", "-q")
+            (repo / "a.c").write_text("int a;\n")
+            (repo / "other.c").write_text("int o;\n")
+            g("add", "."), g("commit", "-qm", "base")
+            base = g("rev-parse", "HEAD")
+            (repo / "a.c").write_text("int a;\nint b;\n")
+            g("commit", "-qam", "first")
+            first = g("rev-parse", "HEAD")
+            (repo / "a.c").write_text("int a;\nint b;\nint c;\n")
+            (repo / "other.c").write_text("int o2;\n")  # e.g. a master merge
+            g("commit", "-qam", "second")
+            head = g("rev-parse", "HEAD")
+            self.assertTrue(rv.is_ancestor(repo, first, head))
+            self.assertFalse(rv.is_ancestor(repo, head, first))
+            (repo / "other.c").write_text("int o;\n")
+            g("commit", "-qam", "revert other")
+            head = g("rev-parse", "HEAD")
+            t = thread("T1", 11, resolved=True)
+            t.update(path="a.c", line=2)
+            diff, since = rv.build_context(ctx, repo, repo, base, head, {},
+                                           [t], first)
+            self.assertIn("+int b;", diff)
+            self.assertIn("+int c;", since)
+            self.assertNotIn("other.c", since)
+            self.assertEqual(rv.commentable_lines(since)["a.c"].keys(),
+                             {1, 2, 3})
+            threads = json.loads((ctx / "threads.json").read_text())
+            self.assertEqual([(x["thread_id"], x["resolved"])
+                              for x in threads], [("T1", True)])
+            self.assertIn("int c", (ctx / "since.patch").read_text())
+
+
 class PlanTests(unittest.TestCase):
     def test_pull_request(self):
         self.assertEqual(rv.plan("pull_request", pr_event(), BOT).mode,
@@ -161,6 +278,16 @@ class PlanTests(unittest.TestCase):
                                  BOT).mode, "skip")
         self.assertEqual(rv.plan("pull_request", pr_event("closed"),
                                  BOT).mode, "skip")
+
+    def test_only_a_push_gets_a_follow_up_review(self):
+        for action in ("opened", "reopened", "ready_for_review"):
+            self.assertTrue(rv.plan("pull_request", pr_event(action),
+                                    BOT).full, action)
+        self.assertTrue(rv.plan("pull_request",
+                                pr_event("labeled", label="safety"),
+                                BOT).full)
+        self.assertFalse(rv.plan("pull_request", pr_event("synchronize"),
+                                 BOT).full)
 
     def review_comment(self, body="fixed", reply_to=99, login="dkomeza",
                        assoc="OWNER", utype="User"):
@@ -255,7 +382,7 @@ class TextTests(unittest.TestCase):
 
     def test_prompts_have_no_unfilled_placeholders(self):
         guide = (ROOT / rv.GUIDE_PATH).read_text()
-        for name, extra in (("review.md", {"MODE": "m"}),
+        for name, extra in (("review.md", {"MODE": "m", "SCOPE": "s"}),
                             ("reply.md", {"LEARNING": "l"})):
             text = rv.fill((rv.HERE / "prompts" / name).read_text(),
                            CONTEXT_DIR="/ctx", GUIDE=guide, **extra)
@@ -273,8 +400,10 @@ class FakeGitHub(rv.GitHub):
 
     def call(self, method, path, body=None, accept=None):
         if path == "/graphql":
-            if body["query"].lstrip().startswith("mutation"):
-                self.writes.append(("RESOLVE", body["variables"]["id"]))
+            q = body["query"].lstrip()
+            if q.startswith("mutation"):
+                kind = "UNRESOLVE" if "unresolve" in q else "RESOLVE"
+                self.writes.append((kind, body["variables"]["id"]))
                 return {"data": {}}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": {
                 "pageInfo": {"hasNextPage": False, "endCursor": None},
@@ -288,10 +417,12 @@ class FakeGitHub(rv.GitHub):
 
 
 def thread(tid, root_id, blocks=True, resolved=False,
-           author="cycleiq-reviewer"):
+           author="cycleiq-reviewer", resolved_by=None):
     body = rv.finding_body(finding(severity="blocking" if blocks else "nit"),
                            False)
+    by = resolved_by or author
     return {"id": tid, "isResolved": resolved, "isOutdated": False,
+            "resolvedBy": {"login": by} if resolved else None,
             "path": "a.c", "line": 1,
             "comments": {"nodes": [{"databaseId": root_id,
                                     "author": {"login": author},
@@ -322,6 +453,8 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(posts[0][2]["commit_id"], "h" * 40)
         self.assertIn(("POST", "/pulls/5/requested_reviewers",
                        {"reviewers": ["dkomeza"]}), gh.writes)
+        meta = rv.read_marker(rv.REVIEW_MARK, posts[0][2]["body"])
+        self.assertIs(meta["safety"], False)
 
     def test_findings_inline_and_outside(self):
         gh = FakeGitHub()
@@ -336,6 +469,83 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(meta["outside_blocking"], 1)
         self.assertNotIn("/pulls/5/requested_reviewers",
                          [w[1] for w in gh.writes])
+
+    def test_bare_request_is_marked(self):
+        for findings, verdict, bare in (([], "request_changes", True),
+                                        ([finding()], "request_changes",
+                                         False),
+                                        ([], "approve", False)):
+            gh = FakeGitHub()
+            rv.post_review(gh, PR, self.review_out(findings=findings,
+                                                   verdict=verdict),
+                           DIFF, [], False, BOT, [])
+            body = next(w for w in gh.writes
+                        if w[1] == "/pulls/5/reviews")[2]["body"]
+            self.assertIs(rv.read_marker(rv.REVIEW_MARK, body)
+                          ["bare_request"], bare)
+
+    def test_thread_resolved_by_someone_else_stays_open(self):
+        gh = FakeGitHub(threads=[thread("T1", 11, resolved=True),
+                                 thread("T2", 12, resolved=True,
+                                        resolved_by="cycleiq-spoke")])
+        threads = {t["id"]: t["isResolved"]
+                   for t in rv.bot_threads(gh, 5, BOT)}
+        self.assertEqual(threads, {"T1": True, "T2": False})
+        gh = FakeGitHub(reads={"/pulls/5/reviews": [self.last_review()]},
+                        threads=[thread("T2", 12, resolved=True,
+                                        resolved_by="cycleiq-spoke")])
+        rv.maybe_approve(gh, PR, BOT)
+        self.assertEqual(gh.writes, [])
+
+    def test_reviewer_takes_over_a_hand_resolved_thread(self):
+        gh = FakeGitHub(threads=[thread("T1", 11, resolved=True,
+                                        resolved_by="cycleiq-spoke"),
+                                 thread("T2", 12)])
+        threads = rv.bot_threads(gh, 5, BOT)
+        out = self.review_out(resolved_threads=[
+            {"thread_id": "T1", "reason": "fixed"},
+            {"thread_id": "T2", "reason": "fixed"}])
+        rv.post_review(gh, PR, out, DIFF, threads, False, BOT, [])
+        marks = [w for w in gh.writes if w[0] in ("RESOLVE", "UNRESOLVE")]
+        self.assertEqual(marks, [("UNRESOLVE", "T1"), ("RESOLVE", "T1"),
+                                 ("RESOLVE", "T2")])
+
+    def test_follow_up_approves_past_old_should_fix_on_safety_pr(self):
+        gh = FakeGitHub()
+        out = self.review_out(findings=[finding(severity="should-fix",
+                                                line=500)],
+                              verdict="request_changes")
+        rv.post_review(gh, PR, out, DIFF, [], True, BOT, [], since_lines={})
+        payload = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        # The request rested only on the dropped finding.
+        self.assertEqual(payload["event"], "APPROVE")
+        self.assertEqual(payload["comments"], [])
+        self.assertNotIn("Findings outside the diff", payload["body"])
+        self.assertIn("Not blocking (code outside the new commits)",
+                      payload["body"])
+        self.assertIn("asked only for code outside", payload["body"])
+        self.assertNotIn("_r_", payload["body"])  # Claude's reason replaced
+        meta = rv.read_marker(rv.REVIEW_MARK, payload["body"])
+        self.assertEqual(meta["outside_blocking"], 0)
+
+    def test_follow_up_keeps_other_reasons_to_block(self):
+        dropped = finding(severity="should-fix", line=500)
+        for extra in ({"general_concern": True},
+                      {"findings": [dropped, finding(line=500)]}):
+            gh = FakeGitHub()
+            out = self.review_out(findings=[dropped],
+                                  verdict="request_changes")
+            out.update(extra)
+            rv.post_review(gh, PR, out, DIFF, [], True, BOT, [],
+                           since_lines={})
+            payload = next(w for w in gh.writes
+                           if w[1] == "/pulls/5/reviews")[2]
+            self.assertEqual(payload["event"], "REQUEST_CHANGES", extra)
+        gh = FakeGitHub()  # a bare request, nothing dropped, still stands
+        rv.post_review(gh, PR, self.review_out(verdict="request_changes"),
+                       DIFF, [], True, BOT, [], since_lines={})
+        payload = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        self.assertEqual(payload["event"], "REQUEST_CHANGES")
 
     def test_resolves_fixed_threads_and_counts_open_ones(self):
         gh = FakeGitHub(threads=[thread("T1", 11), thread("T2", 12),
@@ -383,6 +593,14 @@ class PostingTests(unittest.TestCase):
                   if w[1] == "/pulls/5/reviews"]
         self.assertEqual(events, ["APPROVE"])
 
+    def test_approve_after_discussion_keeps_the_mode(self):
+        gh = FakeGitHub(reads={"/pulls/5/reviews":
+                               [self.last_review(safety=True)]})
+        rv.maybe_approve(gh, PR, BOT)
+        body = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        self.assertIs(rv.read_marker(rv.REVIEW_MARK, body["body"])["safety"],
+                      True)
+
     def test_no_approve_while_blocking_thread_open(self):
         gh = FakeGitHub(reads={"/pulls/5/reviews": [self.last_review()]},
                         threads=[thread("T1", 11)])
@@ -391,7 +609,8 @@ class PostingTests(unittest.TestCase):
 
     def test_no_approve_on_old_head_cap_or_general_concern(self):
         for meta in ({"head": "o" * 40}, {"capped": True},
-                     {"general_concern": True}, {"outside_blocking": 1}):
+                     {"general_concern": True}, {"outside_blocking": 1},
+                     {"bare_request": True}):
             gh = FakeGitHub(reads={"/pulls/5/reviews":
                                    [self.last_review(**meta)]})
             rv.maybe_approve(gh, PR, BOT)

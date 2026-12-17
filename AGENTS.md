@@ -55,10 +55,11 @@ capture, configuration) is in
   glue to hardware and VESC stays thin.
 - **Signals.** Sensor values reach consumers as `signal_f32_t`
   (`core/signal.h`), gated by `signal_ok()` with a maximum age.
-- **Header comments** say what a module does, its units, ranges and timing,
-  and what it does on missing, stale or invalid input. They and the tests are
-  the documentation of ESC behaviour. What the display relies on (frames,
-  rates, timeouts) is documented in `cycleiq-protocol`.
+- **Comments are minimal.** Only the non-obvious why: a race, a safety
+  reason, a surprising API. No comment that restates the code. Behaviour
+  is documented by the tests and `docs/`; a header comment is a few lines
+  that point there. What the display relies on (frames, rates, timeouts) is
+  documented in `cycleiq-protocol`.
 - **Fail safe.** Missing, stale, invalid or contradictory input means less
   assist, down to zero.
 - **Realtime.** ISRs capture data and return; the work runs in a thread.
@@ -100,9 +101,12 @@ python3 applications/cycleIQ/params/gen_params.py   # regenerate core/params.{h,
 
 Every ready-for-review PR gets a review from an AI reviewer (a GitHub App
 running Claude), whose approval counts towards the two `master` requires.
-Mark a PR ready only when it is done: each push triggers a full review. Reply
-in its threads when you fix or disagree with a finding; it re-checks, and
-resolves the thread and approves if you're right. What it checks is
+Mark a PR ready only when it is done: the first review covers the whole PR,
+and each push gets a follow-up review of the new commits. Fix all findings
+of a round in one push, and don't push for nits alone. Reply in its threads
+when you fix, disagree with or defer a finding; it re-checks, and resolves
+the thread and approves if you're right. Don't resolve its threads yourself:
+it treats a thread someone else resolved as still open. What it checks is
 [`.github/ai-review/guide.md`](.github/ai-review/guide.md), how it works is
 [`.github/ai-review/README.md`](.github/ai-review/README.md). Its unit tests:
 `python3 -m unittest discover -s .github/ai-review`.
@@ -144,7 +148,7 @@ On top of CONTRIBUTING's list:
   the green CI run) in the PR.
 - The PR stays within about 400 lines of feature code, or the issue records
   the split Dawid agreed to.
-- New or changed modules have header comments and tests that match what they
-  do.
+- New or changed modules have tests that cover what they do, including
+  missing, stale and invalid input.
 - This file and `.github/README.md` still match the code; update them when
   commands, paths or rules change.

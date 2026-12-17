@@ -4,8 +4,8 @@ How the cycleIQ app is built to meet [`spec.md`](spec.md): the modules, the
 threads, how data flows from a pin to the motor command, and the decisions
 behind them. Agreed with Dawid on 2026-12-14.
 
-This file gives the shape. The module header comments and host tests are the
-detailed truth about behaviour; when they and this file disagree, the code wins
+This file gives the shape. The host tests are the detailed truth about
+behaviour; when they and this file disagree, the code wins
 and this file gets fixed.
 
 ## Principles
