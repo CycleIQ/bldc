@@ -385,8 +385,10 @@ class FakeGitHub(rv.GitHub):
 
     def call(self, method, path, body=None, accept=None):
         if path == "/graphql":
-            if body["query"].lstrip().startswith("mutation"):
-                self.writes.append(("RESOLVE", body["variables"]["id"]))
+            q = body["query"].lstrip()
+            if q.startswith("mutation"):
+                kind = "UNRESOLVE" if "unresolve" in q else "RESOLVE"
+                self.writes.append((kind, body["variables"]["id"]))
                 return {"data": {}}
             return {"data": {"repository": {"pullRequest": {"reviewThreads": {
                 "pageInfo": {"hasNextPage": False, "endCursor": None},
@@ -479,6 +481,19 @@ class PostingTests(unittest.TestCase):
                                         resolved_by="cycleiq-spoke")])
         rv.maybe_approve(gh, PR, BOT)
         self.assertEqual(gh.writes, [])
+
+    def test_reviewer_takes_over_a_hand_resolved_thread(self):
+        gh = FakeGitHub(threads=[thread("T1", 11, resolved=True,
+                                        resolved_by="cycleiq-spoke"),
+                                 thread("T2", 12)])
+        threads = rv.bot_threads(gh, 5, BOT)
+        out = self.review_out(resolved_threads=[
+            {"thread_id": "T1", "reason": "fixed"},
+            {"thread_id": "T2", "reason": "fixed"}])
+        rv.post_review(gh, PR, out, DIFF, threads, False, BOT, [])
+        marks = [w for w in gh.writes if w[0] in ("RESOLVE", "UNRESOLVE")]
+        self.assertEqual(marks, [("UNRESOLVE", "T1"), ("RESOLVE", "T1"),
+                                 ("RESOLVE", "T2")])
 
     def test_follow_up_approves_past_old_should_fix_on_safety_pr(self):
         gh = FakeGitHub()
@@ -573,7 +588,8 @@ class PostingTests(unittest.TestCase):
 
     def test_no_approve_on_old_head_cap_or_general_concern(self):
         for meta in ({"head": "o" * 40}, {"capped": True},
-                     {"general_concern": True}, {"outside_blocking": 1}):
+                     {"general_concern": True}, {"outside_blocking": 1},
+                     {"bare_request": True}):
             gh = FakeGitHub(reads={"/pulls/5/reviews":
                                    [self.last_review(**meta)]})
             rv.maybe_approve(gh, PR, BOT)

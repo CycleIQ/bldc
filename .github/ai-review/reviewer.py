@@ -659,6 +659,19 @@ mutation($id: ID!) {
   resolveReviewThread(input: {threadId: $id}) { thread { isResolved } }
 }"""
 
+UNRESOLVE_MUTATION = """
+mutation($id: ID!) {
+  unresolveReviewThread(input: {threadId: $id}) { thread { isResolved } }
+}"""
+
+
+def resolve_thread(gh: "GitHub", t: dict):
+    # Re-resolving keeps the first resolver, so take a hand-resolved thread
+    # back first; otherwise it would never count as settled.
+    if t.get("resolved_by_other"):
+        gh.graphql(UNRESOLVE_MUTATION, id=t["id"])
+    gh.graphql(RESOLVE_MUTATION, id=t["id"])
+
 
 def bot_threads(gh: GitHub, pr: int, bot_login: str) -> list[dict]:
     """Review threads started by the reviewer."""
@@ -683,6 +696,7 @@ def bot_threads(gh: GitHub, pr: int, bot_login: str) -> list[dict]:
                             or {}).get("blocks"))
         # Settled only if the reviewer resolved it, not someone else by hand.
         by = norm_login((t.get("resolvedBy") or {}).get("login", ""))
+        t["resolved_by_other"] = bool(t["isResolved"]) and by != slug
         t["isResolved"] = bool(t["isResolved"]) and by == slug
         out.append(t)
     return out
@@ -861,7 +875,7 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
         try:
             gh.r("POST", f"/pulls/{pr_n}/comments/{root}/replies",
                  {"body": redact(f"Resolved: {why}", secrets)})
-            gh.graphql(RESOLVE_MUTATION, id=tid)
+            resolve_thread(gh, open_threads[tid])
         except RuntimeError as e:
             print(f"warning: could not resolve {tid}: {e}", file=sys.stderr)
             resolved.pop(tid, None)
@@ -928,7 +942,7 @@ def maybe_approve(gh: GitHub, pr: dict, bot_login: str):
             or last.get("commit_id") != pr["head"]["sha"]
             or meta.get("head") != pr["head"]["sha"]
             or meta.get("capped") or meta.get("general_concern")
-            or meta.get("outside_blocking")):
+            or meta.get("outside_blocking") or meta.get("bare_request")):
         return
     open_blocking = [t for t in bot_threads(gh, pr["number"], bot_login)
                      if t["blocks"] and not t["isResolved"]]
@@ -1013,7 +1027,7 @@ def do_reply(gh: GitHub, p: Plan, bot_login: str, repo: Path, trusted: Path,
         gh.r("POST", f"/pulls/{p.pr}/comments/{p.root_id}/replies",
              {"body": reply})
         if data.get("resolve") and not thread["isResolved"]:
-            gh.graphql(RESOLVE_MUTATION, id=thread["id"])
+            resolve_thread(gh, thread)
             maybe_approve(gh, pr, bot_login)
     else:
         gh.r("POST", f"/issues/{p.pr}/comments", {"body": reply})
