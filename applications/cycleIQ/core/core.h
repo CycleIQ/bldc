@@ -28,7 +28,7 @@ typedef struct {
 	uint32_t now_ms;           // core millisecond clock, wraps (see signal.h)
 	float erpm;                // motor electrical rpm, signed
 	float duty;                // duty cycle now, -1..1
-	float battery_current_a;   // filtered input (battery) current, negative when charging
+	float battery_current_a;   // bus current, one unfiltered FOC-cycle sample (despite VESC's getter name)
 	float motor_current_a;     // filtered motor (phase) current, signed
 	float battery_voltage_v;   // filtered input voltage
 	float fet_temp_c;          // filtered FET temperature

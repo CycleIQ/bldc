@@ -31,6 +31,7 @@ typedef struct {
 	uint32_t max_tick_timer; // TIM5 counts; converted only when printed, off the hot path
 	uint32_t overruns;
 	uint32_t uptime_ms;
+	bool drive_allowed;
 } tick_stats_t;
 
 static THD_FUNCTION(control_thread, arg);
@@ -85,6 +86,7 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	chSysLock();
 	stats.ticks++;
 	stats.uptime_ms = now_ms;
+	stats.drive_allowed = core_drive_allowed(&core_inputs);
 	if (tick_timer > stats.max_tick_timer) {
 		stats.max_tick_timer = tick_timer;
 	}
@@ -148,8 +150,9 @@ static void terminal_status(int argc, const char **argv) {
 			"  ticks:      %u (%.0f /s)", (unsigned)s.ticks, (double)(up_s > 0.0f ? (float)s.ticks / up_s : 0.0f));
 	commands_printf("  max tick:   %u us", (unsigned)max_tick_us);
 	commands_printf("  overruns:   %u", (unsigned)s.overruns);
-	commands_printf("  timeout:    %u ms, %.1f A brake (drive needs 1..%u ms, 0 A)",
-			(unsigned)timeout_get_timeout_msec(), (double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
+	commands_printf("  timeout:    %u ms, %g A brake (drive needs 1..%u ms, 0 A)", (unsigned)timeout_get_timeout_msec(),
+			(double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
 	commands_printf("  app output: %s", app_is_output_disabled() ? "disabled by VESC" : "enabled");
+	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
 	commands_printf(" ");
 }

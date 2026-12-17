@@ -185,7 +185,8 @@ battery-side limiters are the app's job:
 - **Feed-forward:** `phase_from_batt = battery_target / max(|duty|, 0.05)`,
   capped by the phase target.
 - **PI trim:** a multiplier from 0.5 to 1.5 on the feed-forward, acting on
-  VESC's filtered input current. It corrects the small errors of the
+  VESC's input current, low-passed in `core` (on FOC, VESC's "filtered"
+  getter returns one unfiltered per-cycle sample). It corrects the small errors of the
   `I_batt = I_phase × duty` model.
 - **Anti-windup:** the integrator runs only while the battery limit is the
   binding constraint, and resets on cuts.
