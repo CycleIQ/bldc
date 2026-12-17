@@ -56,7 +56,7 @@ static const pin_board_t *mini = &cycleiq_pins_cycleiq_mini;
 static void test_board_tables_are_sane(void) {
 	for (size_t b = 0; b < BOARD_COUNT; b++) {
 		const pin_board_t *board = boards[b];
-		CHECK(board->count == PIN_ROLES_MAX_PINS);
+		CHECK(board->count == 6 && board->count <= PIN_ROLES_MAX_PINS);
 		int motor_temp = 0;
 		for (size_t i = 0; i < board->count; i++) {
 			const pin_desc_t *p = &board->pins[i];
@@ -84,7 +84,10 @@ static void test_defaults_validate_on_both_boards(void) {
 	assign_t a = defaults();
 	CHECK(a.role[PA5] == PARAMS_PIN_ROLE_TORQUE_ANALOG);
 	CHECK(a.role[PB11] == PARAMS_PIN_ROLE_PAS_A);
-	CHECK(a.role[PC4] == PARAMS_PIN_ROLE_MOTOR_NTC);
+	CHECK(a.role[PC4] == PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL);
+	for (size_t i = PC4 + 1; i < PIN_ROLES_MAX_PINS; i++) {
+		CHECK(a.role[i] == PARAMS_PIN_ROLE_NONE);
+	}
 	for (size_t b = 0; b < BOARD_COUNT; b++) {
 		CHECK_REJECT(boards[b], &a, 0, PIN_ROLES_OK, 0);
 		// Owners of pins the defaults leave free don't matter.
@@ -234,6 +237,11 @@ static void test_rejects_roles_past_the_board(void) {
 	CHECK_REJECT(&board, &a, 0, PIN_ROLES_OK, 0);
 	a.role[3] = PARAMS_PIN_ROLE_BRAKE_DIGITAL;
 	CHECK_REJECT(&board, &a, 0, PIN_ROLES_ERR_NO_PIN, 3);
+
+	// The v1 boards leave the last elements of pin_role unused.
+	a = defaults();
+	a.role[PIN_ROLES_MAX_PINS - 1] = PARAMS_PIN_ROLE_BRAKE_DIGITAL;
+	CHECK_REJECT(mini, &a, 0, PIN_ROLES_ERR_NO_PIN, PIN_ROLES_MAX_PINS - 1);
 }
 
 static void test_reports_the_first_rejected_pin(void) {
@@ -241,6 +249,12 @@ static void test_reports_the_first_rejected_pin(void) {
 	a.role[PA6] = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
 	a.role[PB6] = PARAMS_PIN_ROLE_TORQUE_ANALOG;
 	CHECK_REJECT(mini, &a, 0, PIN_ROLES_ERR_NOT_MOTOR_TEMP, PA6);
+
+	// The 2-wire PAS check comes after the per-pin checks.
+	a = none();
+	a.role[PB10] = PARAMS_PIN_ROLE_PAS_B;
+	a.role[PC4] = PARAMS_PIN_ROLE_BRAKE_DIGITAL;
+	CHECK_REJECT(mini, &a, 0, PIN_ROLES_ERR_CAPABILITY, PC4);
 }
 
 static void test_rejects_bad_arguments(void) {

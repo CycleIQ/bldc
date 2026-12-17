@@ -108,12 +108,12 @@ typedef struct {
 	float battery_current_max_a;
 
 	// Role of each board pin; pas_b alone is invalid (2-wire PAS needs pas_a too)
-	// range none..motor_ntc_wheel, default { torque_analog, none, none, none, pas_a, motor_ntc }, access tuner, apply boot, enum params_pin_role_t
-	uint8_t pin_role[6];
+	// range none..motor_ntc_wheel, default { torque_analog, none, none, none, pas_a, motor_ntc_wheel, none, none, none, none, none, none }, access tuner, apply boot, enum params_pin_role_t
+	uint8_t pin_role[12];
 
 	// Internal pull of each board pin; ignored on pins read through the ADC
 	// range up..none, default up, access tuner, apply boot, enum params_pin_pull_t
-	uint8_t pin_pull[6];
+	uint8_t pin_pull[12];
 } params_t;
 
 typedef struct {

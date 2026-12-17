@@ -338,8 +338,10 @@ hard floor on the app's clean reading.
   can also own it (UART3 and I2C2 on PB10/PB11, SPI on PA5/PA6, the servo or
   ICU on PB6).
 - The parameters `pin_role` and `pin_pull` hold one element per pin, in the
-  table's order. The defaults are 1-wire PAS on PB11, torque on PA5
-  (`ADC_IND_EXT`) and the motor NTC on the motor-temperature pin.
+  table's order, for up to 12 pins; elements past the board's pins stay
+  `none`. The defaults are 1-wire PAS on PB11, torque on PA5 (`ADC_IND_EXT`)
+  and NTC + wheel pulse on the motor-temperature pin, on both boards (a
+  75_100 harness with torque on PA6 and 2-wire PAS is set in VESC Tool).
 - `pin_roles` (pure, host-tested) rejects assignments the hardware can't do:
   a missing capability, two roles on one pin, a single-instance role used
   twice (all but the digital brake; NTC + pulse counts as both the wheel and

@@ -64,7 +64,8 @@ typedef struct {
 } pin_roles_result_t;
 
 // True if the whole assignment is valid. Otherwise false, and *result names
-// the first rejected pin in table order and why. Nothing is applied either way.
+// the first pin the per-pin checks reject, in table order, and why; the 2-wire
+// PAS check runs after them. Nothing is applied either way.
 bool pin_roles_validate(const pin_board_t *board, const uint8_t role[PIN_ROLES_MAX_PINS],
 		const uint8_t pull[PIN_ROLES_MAX_PINS], uint32_t enabled_upstream, pin_roles_result_t *result);
 
