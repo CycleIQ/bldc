@@ -16,8 +16,8 @@ and this file gets fixed.
   out: it reads hardware and VESC into an `inputs` snapshot, calls
   `core_step()`, and applies the `outputs`. Glue has no decisions beyond I/O.
 - **Small, independent modules.** Each module is one `.c`/`.h` pair with its
-  own host test. `core.c` only calls modules in order and has no logic of its
-  own. A file that grows past about 600 lines gets an issue to split it.
+  own host test. `core.c` only calls modules in order; its own logic is the drive
+  gate and the output check. A file that grows past about 600 lines gets an issue to split it.
 - **No hidden state.** Module state lives in structs passed by pointer, never
   in file-level statics in `core/`, so a test can create fresh instances and
   run several side by side.
@@ -47,7 +47,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order. No logic. |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; the drive gate (step 9) and the output check (step 11). |
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
