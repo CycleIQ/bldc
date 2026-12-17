@@ -79,6 +79,17 @@ applications/cycleIQ/format.sh --check   # format check; without --check it form
 - Agents can't flash or ride: anything that needs the controller goes in the
   issue's HW test checklist.
 
+## AI review
+
+Every ready-for-review PR gets a review from an AI reviewer (a GitHub App
+running Claude), whose approval counts towards the two `master` requires.
+Mark a PR ready only when it is done: each push triggers a full review. Reply
+in its threads when you fix or disagree with a finding; it re-checks, and
+resolves the thread and approves if you're right. What it checks is
+[`.github/ai-review/guide.md`](.github/ai-review/guide.md), how it works is
+[`.github/ai-review/README.md`](.github/ai-review/README.md). Its unit tests:
+`python3 -m unittest discover -s .github/ai-review`.
+
 ## Issues and PR size
 
 - App work is grouped under epics in this repo:
