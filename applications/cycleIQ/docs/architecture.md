@@ -337,13 +337,19 @@ hard floor on the app's clean reading.
   pulse (digital), pulse (analog threshold), and the upstream peripheral that
   can also own it (UART3 and I2C2 on PB10/PB11, SPI on PA5/PA6, the servo or
   ICU on PB6).
+- The parameters `pin_role` and `pin_pull` hold one element per pin, in the
+  table's order. The defaults are 1-wire PAS on PB11, torque on PA5
+  (`ADC_IND_EXT`) and the motor NTC on the motor-temperature pin.
 - `pin_roles` (pure, host-tested) rejects assignments the hardware can't do:
-  a missing capability, two roles on one pin, NTC + pulse anywhere but the
-  motor-temperature pin, or a pin whose upstream owner is enabled in the VESC
-  configuration. A rejected role is an input fault, and the modes that need it
-  are disabled. The app never silently takes a pin.
+  a missing capability, two roles on one pin, a single-instance role used
+  twice (all but the digital brake; NTC + pulse counts as both the wheel and
+  the NTC), NTC + pulse anywhere but the motor-temperature pin, 2-wire PAS
+  (`pas_b`) without `pas_a`, or a pin whose upstream owner is enabled in the
+  VESC configuration. It names the first rejected pin and applies nothing. A
+  rejected role is an input fault, and the modes that need it are disabled.
+  The app never silently takes a pin.
 - Pull-up or pull-down is part of the role. The default is the internal
-  pull-up, for open-collector Hall sensors.
+  pull-up, for open-collector Hall sensors. Pins read through the ADC ignore it.
 - Roles apply at BOOT.
 
 ### CAN torque sensors

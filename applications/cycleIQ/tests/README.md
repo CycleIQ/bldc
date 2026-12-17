@@ -36,8 +36,10 @@ applications/cycleIQ/
     test.h            CHECK, CHECK_NEAR, RUN_TEST
 ```
 
-The `Makefile` builds every `core/*.c`, every `test_*.c`, `scenario.c` and
-the generated `build/gen/tparams.c` into `build/cycleiq_tests`. `check` (run
+The `Makefile` builds every `core/*.c`, every `test_*.c`, `scenario.c`, the
+boards' pin tables (`hwconf/cycleIQ/*/cycleiq_pins_*.c`, plain data on
+`core/pin_roles.h`) and the generated `build/gen/tparams.c` into
+`build/cycleiq_tests`. `check` (run
 first by `run`) also runs the parameter generator's unit tests and
 `gen_params.py --check` (see `../params/README.md`). Tests include core headers as `"core/<module>.h"`.
 
