@@ -124,6 +124,19 @@ class Output(unittest.TestCase):
         self.assertIn("-// edited", err)  # the diff shows the edit
         os.unlink(path)
 
+    def test_long_array_defaults_wrap_one_per_line(self):
+        text = GOOD.replace("max = 9", "max = 200").replace("default = 5", "count = 30\ndefault = 100")
+        code, err, out_dir = generate(text)
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(out_dir, "p.c")) as f:
+            c = f.read()
+        self.assertIn("\t.x = {\n" + "\t\t100,\n" * 30 + "\t},\n", c)
+        self.assertTrue(all(len(line.expandtabs(4)) <= 120 for line in c.splitlines() if line.startswith("\t.")))
+
+        code, err, out_dir = generate(GOOD.replace("default = 5", "count = 3\ndefault = 5"))
+        with open(os.path.join(out_dir, "p.c")) as f:
+            self.assertIn("\t.x = { 5, 5, 5 },\n", f.read())
+
     def test_float_literals(self):
         self.assertEqual(gen_params.c_float(gen_params.f32(0.1)), "0.1f")
         self.assertEqual(gen_params.c_float(gen_params.f32(100)), "100.0f")

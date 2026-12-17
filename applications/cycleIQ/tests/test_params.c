@@ -185,14 +185,25 @@ static void test_seed_params(void) {
 	CHECK(params_rejects(&p, PARAMS_ID_BATTERY_CURRENT_MAX_A));
 	p.battery_current_max_a = 100.5f;
 	CHECK(params_rejects(&p, PARAMS_ID_BATTERY_CURRENT_MAX_A));
+	params_defaults(&p);
+
+	p.pin_role[5] = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL + 1;
+	CHECK(params_rejects(&p, PARAMS_ID_PIN_ROLE));
+	params_defaults(&p);
+	p.pin_pull[5] = PARAMS_PIN_PULL_NONE + 1;
+	CHECK(params_rejects(&p, PARAMS_ID_PIN_PULL));
 }
 
 static void test_meta(void) {
 	for (int i = 0; i < PARAMS_COUNT; i++) {
 		CHECK(params_meta[i].id == (params_id_t)i);
 		CHECK(params_meta[i].name != NULL && params_meta[i].unit != NULL);
-		CHECK(params_meta[i].count == 1);
+		CHECK(params_meta[i].count >= 1);
 	}
+	CHECK(params_meta[PARAMS_ID_PIN_ROLE].count == sizeof(((params_t *)0)->pin_role));
+	CHECK(params_meta[PARAMS_ID_PIN_PULL].count == sizeof(((params_t *)0)->pin_pull));
+	CHECK(params_meta[PARAMS_ID_PIN_ROLE].apply == PARAMS_APPLY_BOOT);
+	CHECK(params_meta[PARAMS_ID_PIN_PULL].apply == PARAMS_APPLY_BOOT);
 	const params_meta_t *m = &params_meta[PARAMS_ID_DRIVE_TYPE];
 	CHECK(strcmp(m->name, "drive_type") == 0);
 	CHECK(m->type == PARAMS_TYPE_ENUM);

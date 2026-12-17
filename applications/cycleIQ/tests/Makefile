@@ -15,13 +15,17 @@ APP := ..
 APP_SRCS := $(sort $(wildcard $(APP)/core/*.c))
 TEST_SRCS := $(sort $(wildcard test_*.c)) scenario.c
 
+# The boards' pin capability tables (test_pin_roles.c), pure data on core/pin_roles.h.
+BOARD_DIRS := $(sort $(dir $(wildcard $(ROOT)/hwconf/cycleIQ/*/cycleiq_pins_*.c)))
+BOARD_SRCS := $(sort $(wildcard $(ROOT)/hwconf/cycleIQ/*/cycleiq_pins_*.c))
+
 # A test-only parameter table with every type, generated into build/gen/ as
 # tparams.{h,c} (test_params.c). Never committed or built into the firmware.
 GEN := $(APP)/params/gen_params.py
 GEN_DIR := build/gen
 
-SRCS := $(APP_SRCS) $(TEST_SRCS) $(GEN_DIR)/tparams.c
-HDRS := $(wildcard *.h $(APP)/core/*.h) $(GEN_DIR)/tparams.h
+SRCS := $(APP_SRCS) $(TEST_SRCS) $(BOARD_SRCS) $(GEN_DIR)/tparams.c
+HDRS := $(wildcard *.h $(APP)/core/*.h $(ROOT)/hwconf/cycleIQ/*/cycleiq_pins_*.h) $(GEN_DIR)/tparams.h
 
 # Same language mode and warnings as the firmware build (make/fw.mk), as
 # errors.
@@ -35,7 +39,7 @@ CFLAGS += -fsingle-precision-constant -Wdouble-promotion
 endif
 CFLAGS += $(EXTRA_CFLAGS)
 
-CPPFLAGS := -I$(APP) -I$(GEN_DIR) -I$(ROOT)/external/cycleiq-protocol/include
+CPPFLAGS := -I$(APP) -I$(GEN_DIR) -I$(ROOT)/external/cycleiq-protocol/include $(addprefix -I,$(BOARD_DIRS))
 LDLIBS := -lm
 
 BIN := build/cycleiq_tests

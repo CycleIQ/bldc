@@ -30,6 +30,8 @@ typedef enum {
 	PARAMS_ID_DRIVE_TYPE,
 	PARAMS_ID_WHEEL_CIRCUMFERENCE_MM,
 	PARAMS_ID_BATTERY_CURRENT_MAX_A,
+	PARAMS_ID_PIN_ROLE,
+	PARAMS_ID_PIN_PULL,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -68,6 +70,26 @@ typedef enum {
 	PARAMS_DRIVE_TYPE_MID,
 } params_drive_type_t;
 
+// pin_role: values of params_t.pin_role
+typedef enum {
+	PARAMS_PIN_ROLE_NONE,
+	PARAMS_PIN_ROLE_PAS_A,
+	PARAMS_PIN_ROLE_PAS_B,
+	PARAMS_PIN_ROLE_WHEEL,
+	PARAMS_PIN_ROLE_BRAKE_DIGITAL,
+	PARAMS_PIN_ROLE_BRAKE_ANALOG,
+	PARAMS_PIN_ROLE_TORQUE_ANALOG,
+	PARAMS_PIN_ROLE_MOTOR_NTC,
+	PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL,
+} params_pin_role_t;
+
+// pin_pull: values of params_t.pin_pull
+typedef enum {
+	PARAMS_PIN_PULL_UP,
+	PARAMS_PIN_PULL_DOWN,
+	PARAMS_PIN_PULL_NONE,
+} params_pin_pull_t;
+
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
 	// range eu..us_class3, default eu, access tuner, apply boot, enum params_region_t
@@ -84,6 +106,14 @@ typedef struct {
 	// Battery current cap above all gears, set from the pack's rating [A]
 	// range 1..100, default 15, access tuner, apply live
 	float battery_current_max_a;
+
+	// Role of each board pin; pas_b alone is invalid (2-wire PAS needs pas_a too)
+	// range none..motor_ntc_wheel, default { torque_analog, none, none, none, pas_a, motor_ntc_wheel, none, none, none, none, none, none }, access tuner, apply boot, enum params_pin_role_t
+	uint8_t pin_role[12];
+
+	// Internal pull of each board pin; ignored on pins read through the ADC
+	// range up..none, default up, access tuner, apply boot, enum params_pin_pull_t
+	uint8_t pin_pull[12];
 } params_t;
 
 typedef struct {

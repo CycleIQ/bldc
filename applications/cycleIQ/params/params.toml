@@ -49,3 +49,29 @@ default = 15.0
 access = "tuner"
 apply = "live"
 description = "Battery current cap above all gears, set from the pack's rating"
+
+# One element per pin of the board's capability table, in its order (on both
+# v1 boards: PA5, PA6, PB6, PB10, PB11, PC4). count is the most pins a board
+# may have; elements past the board's pins must stay none. core/pin_roles.h
+# validates them.
+[[param]]
+name = "pin_role"
+type = "enum"
+values = ["none", "pas_a", "pas_b", "wheel", "brake_digital", "brake_analog", "torque_analog", "motor_ntc", "motor_ntc_wheel"]
+unit = ""
+count = 12
+default = ["torque_analog", "none", "none", "none", "pas_a", "motor_ntc_wheel", "none", "none", "none", "none", "none", "none"]
+access = "tuner"
+apply = "boot"
+description = "Role of each board pin; pas_b alone is invalid (2-wire PAS needs pas_a too)"
+
+[[param]]
+name = "pin_pull"
+type = "enum"
+values = ["up", "down", "none"]
+unit = ""
+count = 12
+default = "up"
+access = "tuner"
+apply = "boot"
+description = "Internal pull of each board pin; ignored on pins read through the ADC"
