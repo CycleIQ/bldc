@@ -17,7 +17,7 @@ Everything cycleIQ-specific lives in paths upstream doesn't have:
 | Path | What |
 | --- | --- |
 | `applications/cycleIQ/`, `applications/app_cycleiq.c` | the app |
-| `hwconf/cycleIQ/` | the boards; `hw_<board>.h` also sets `APP_CUSTOM_TO_USE` |
+| `hwconf/cycleIQ/` | the boards; `hw_<board>.h` also sets `APP_CUSTOM_TO_USE`, and `cycleiq_pins_<board>.{c,h}` is the app's pin capability table |
 | `external/`, `.gitmodules` | the `cycleiq-protocol` submodule |
 | `.github/` | workflows, and the fork README (`.github/README.md`, which GitHub shows instead of the upstream `README.md`) |
 | `scripts/` | `update-upstream.sh`, `upstream-base`, `gen_compile_commands.py`, `flash.sh` |

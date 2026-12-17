@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Formats the cycleIQ code, and only the cycleIQ code: every tracked .c/.h
-# under applications/cycleIQ/ plus applications/app_cycleiq.c. Upstream VESC
+# under applications/cycleIQ/, applications/app_cycleiq.c and the boards' pin
+# tables (hwconf/cycleIQ/*/cycleiq_pins_*). Upstream VESC
 # files are never touched, so upstream merges stay clean.
 #
 #   applications/cycleIQ/format.sh           reformat in place
@@ -16,7 +17,8 @@ cd "$root"
 style="file:applications/cycleIQ/.clang-format"
 mapfile -t files < <(git ls-files -- \
   'applications/cycleIQ/*.c' 'applications/cycleIQ/*.h' \
-  'applications/app_cycleiq.c')
+  'applications/app_cycleiq.c' \
+  'hwconf/cycleIQ/*/cycleiq_pins_*.c' 'hwconf/cycleIQ/*/cycleiq_pins_*.h')
 
 if [ "${#files[@]}" -eq 0 ]; then
   echo "format.sh: no cycleIQ sources found" >&2

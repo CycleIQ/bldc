@@ -11,4 +11,9 @@ APPSRC += $(sort $(wildcard applications/cycleIQ/core/*.c) $(wildcard applicatio
 
 APPINC += applications/cycleIQ
 
+# The board's pin capability table. PROJECT is the target (fw.mk); other boards
+# have none and match nothing.
+APPSRC += $(wildcard hwconf/cycleIQ/$(PROJECT)/cycleiq_pins_$(PROJECT).c)
+APPINC += $(wildcard hwconf/cycleIQ/$(PROJECT))
+
 include external/cycleiq-protocol/cycleiq_protocol.mk

@@ -37,6 +37,10 @@
 
 #define TS_INDEX ADC_IND_EXT2
 
+// The pin capability table (hal/hal_pins.c).
+#define CYCLEIQ_PINS_HEADER "cycleiq_pins_cycleiq_75_100.h"
+#define CYCLEIQ_PINS cycleiq_pins_cycleiq_75_100
+
 // Board defaults exported from VESC Tool. Included last, so the hw defines
 // above win; mcconf_default.h and appconf_default.h then fill in any field
 // these exports predate.

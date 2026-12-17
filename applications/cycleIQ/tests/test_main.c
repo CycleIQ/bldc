@@ -9,6 +9,7 @@ int main(void) {
 	run_core_tests();
 	run_params_tests();
 	run_sampler_tests();
+	run_pin_roles_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);
 	return test_failures == 0 ? 0 : 1;

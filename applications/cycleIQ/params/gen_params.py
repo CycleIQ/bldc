@@ -42,6 +42,9 @@ TYPES = {
 }
 ACCESS = ("rider", "tuner", "locked")
 APPLY = ("live", "boot")
+# applications/cycleIQ/.clang-format
+COLUMN_LIMIT = 120
+
 KEYS_REQUIRED = {"name", "type", "unit", "default", "access", "apply", "description"}
 KEYS_OPTIONAL = {"min", "max", "values", "count"}
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -437,7 +440,12 @@ def gen_source(params, prefix, source, script):
         if p.count is None:
             out.append(f"\t.{p.name} = {values[0]},")
         else:
-            out.append(f"\t.{p.name} = {{ {', '.join(values)} }},")
+            line = f"\t.{p.name} = {{ {', '.join(values)} }},"
+            if len(line.expandtabs(4)) <= COLUMN_LIMIT:
+                out.append(line)
+            else:
+                # One per line with a trailing comma, a form clang-format keeps.
+                out += [f"\t.{p.name} = {{"] + [f"\t\t{v}," for v in values] + ["\t},"]
     out += ["};", ""]
 
     out += [

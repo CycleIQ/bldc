@@ -57,6 +57,32 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 1.0f,
 		.max_f32 = 100.0f,
 	},
+	[PARAMS_ID_PIN_ROLE] = {
+		.id = PARAMS_ID_PIN_ROLE,
+		.name = "pin_role",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 12,
+		.min_int = 0,
+		.max_int = 8,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PIN_PULL] = {
+		.id = PARAMS_ID_PIN_PULL,
+		.name = "pin_pull",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 12,
+		.min_int = 0,
+		.max_int = 2,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -64,6 +90,34 @@ static const params_t defaults = {
 	.drive_type = PARAMS_DRIVE_TYPE_HUB,
 	.wheel_circumference_mm = 2200,
 	.battery_current_max_a = 15.0f,
+	.pin_role = {
+		PARAMS_PIN_ROLE_TORQUE_ANALOG,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_PAS_A,
+		PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+		PARAMS_PIN_ROLE_NONE,
+	},
+	.pin_pull = {
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+		PARAMS_PIN_PULL_UP,
+	},
 };
 
 void params_defaults(params_t *p) {
@@ -95,6 +149,16 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->battery_current_max_a >= 1.0f && p->battery_current_max_a <= 100.0f)) {
 		return reject(PARAMS_ID_BATTERY_CURRENT_MAX_A, bad_id);
+	}
+	for (int i = 0; i < 12; i++) {
+		if (p->pin_role[i] > PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL) {
+			return reject(PARAMS_ID_PIN_ROLE, bad_id);
+		}
+	}
+	for (int i = 0; i < 12; i++) {
+		if (p->pin_pull[i] > PARAMS_PIN_PULL_NONE) {
+			return reject(PARAMS_ID_PIN_PULL, bad_id);
+		}
 	}
 	return true;
 }
