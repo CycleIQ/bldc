@@ -1,0 +1,114 @@
+# Test-only table with every parameter type, generated at build time as
+# tparams.{h,c} in build/gen/ (see Makefile). test_params.c checks the
+# generated range checks for each type. Not part of the firmware.
+
+[[param]]
+name = "flag"
+type = "bool"
+unit = ""
+default = true
+access = "tuner"
+apply = "live"
+description = "bool over its full range"
+
+[[param]]
+name = "forced_on"
+type = "bool"
+unit = ""
+min = true
+max = true
+default = true
+access = "locked"
+apply = "boot"
+description = "bool that must be true"
+
+[[param]]
+name = "small"
+type = "u8"
+unit = "%"
+min = 10
+max = 200
+default = 50
+access = "rider"
+apply = "live"
+description = "u8"
+
+[[param]]
+name = "medium"
+type = "u16"
+unit = "mm"
+min = 100
+max = 60000
+default = 2000
+access = "tuner"
+apply = "live"
+description = "u16"
+
+[[param]]
+name = "offset"
+type = "i16"
+unit = "C"
+min = -40
+max = 120
+default = -5
+access = "tuner"
+apply = "boot"
+description = "i16 with a negative minimum"
+
+[[param]]
+name = "large"
+type = "u32"
+unit = "ms"
+min = 1
+max = 4000000000
+default = 3000000000
+access = "tuner"
+apply = "live"
+description = "u32 above INT32_MAX"
+
+[[param]]
+name = "real"
+type = "f32"
+unit = "A"
+min = -2.5
+max = 30.0
+default = 0.1
+access = "tuner"
+apply = "live"
+description = "f32 with a negative minimum"
+
+[[param]]
+name = "mode"
+type = "enum"
+values = ["off", "low", "high", "later"]
+unit = ""
+min = "low"
+max = "high"
+default = "low"
+access = "rider"
+apply = "live"
+description = "enum with a value below min and one above max"
+
+[[param]]
+name = "gear_current_a"
+type = "f32"
+unit = "A"
+min = 0.0
+max = 50.0
+count = 5
+default = [5.0, 10.0, 15.0, 20.0, 25.0]
+access = "tuner"
+apply = "live"
+description = "f32 array, one value per gear"
+
+[[param]]
+name = "gear_ramp"
+type = "u8"
+unit = ""
+min = 1
+max = 9
+count = 5
+default = 3
+access = "tuner"
+apply = "live"
+description = "u8 array with one default for every element"

@@ -30,13 +30,16 @@ applications/cycleIQ/
   hal/         glue to VESC, ChibiOS and the STM32: firmware only, never here
   tests/
     test_<module>.c   one per core/ module
+    params_types.toml test-only parameter table with every type (test_params.c)
     scenario.{h,c}    steps core_step() at 1 ms over a scripted timeline
     check_core.py     the core purity check
     test.h            CHECK, CHECK_NEAR, RUN_TEST
 ```
 
-The `Makefile` builds every `core/*.c`, every `test_*.c` and `scenario.c` into
-`build/cycleiq_tests`. Tests include core headers as `"core/<module>.h"`.
+The `Makefile` builds every `core/*.c`, every `test_*.c`, `scenario.c` and
+the generated `build/gen/tparams.c` into `build/cycleiq_tests`. `check` (run
+first by `run`) also runs the parameter generator's unit tests and
+`gen_params.py --check` (see `../params/README.md`). Tests include core headers as `"core/<module>.h"`.
 
 ## The core purity check
 

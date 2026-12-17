@@ -1,0 +1,51 @@
+# The cycleIQ parameter table: the one source of truth for every parameter
+# (docs/architecture.md, "One parameter table"). How to add one and what each
+# key means: README.md. After a change, regenerate core/params.{h,c}:
+#
+#   python3 applications/cycleIQ/params/gen_params.py
+#
+# Order defines the parameter ids.
+
+[[param]]
+name = "region"
+type = "enum"
+values = ["eu", "us_class1", "us_class2", "us_class3"]
+unit = ""
+default = "eu"
+access = "tuner"
+apply = "boot"
+description = "Legal profile that sets the locked Normal caps (speed, walk speed, battery current)"
+
+[[param]]
+name = "drive_type"
+type = "enum"
+values = ["hub", "mid"]
+unit = ""
+# v1 accepts only hub (docs/spec.md, "Mid-drive").
+max = "hub"
+default = "hub"
+access = "tuner"
+apply = "boot"
+description = "Motor drive type; mid is declared for later and rejected in v1"
+
+[[param]]
+name = "wheel_circumference_mm"
+type = "u16"
+unit = "mm"
+min = 500
+max = 3000
+default = 2200
+access = "rider"
+apply = "live"
+description = "Wheel circumference, for speed from the wheel sensor and motor ERPM"
+
+[[param]]
+name = "battery_current_max_a"
+type = "f32"
+unit = "A"
+min = 1.0
+max = 100.0
+default = 15.0
+access = "tuner"
+apply = "live"
+description = "Battery current cap above all gears, set from the pack's rating"
