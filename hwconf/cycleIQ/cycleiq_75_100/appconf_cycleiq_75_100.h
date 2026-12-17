@@ -10,7 +10,7 @@
 
 // Timeout
 #ifndef APPCONF_TIMEOUT_MSEC
-#define APPCONF_TIMEOUT_MSEC 1000
+#define APPCONF_TIMEOUT_MSEC 50
 #endif
 
 // Timeout Brake Current

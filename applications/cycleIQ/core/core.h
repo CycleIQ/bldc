@@ -22,8 +22,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// One tick's snapshot of time and VESC state, filled by hal/hal_inputs.c just
+// before core_step(). Signed values are positive when driving forward. VESC
+// keeps every value finite; consumers still treat a NaN as invalid.
 typedef struct {
-	uint32_t now_ms; // core millisecond clock, wraps (see signal.h)
+	uint32_t now_ms;         // core millisecond clock, wraps (see signal.h)
+	float erpm;              // motor electrical rpm, signed
+	float duty;              // duty cycle now, -1..1
+	float battery_current_a; // filtered input (battery) current, negative when charging
+	float motor_current_a;   // filtered motor (phase) current, signed
+	float battery_voltage_v; // filtered input voltage
+	float fet_temp_c;        // filtered FET temperature
+	float drawn_ah;          // amp-hours drawn since VESC start
+	float charged_ah;        // amp-hours charged (regen) since VESC start
+	float drawn_wh;          // watt-hours drawn since VESC start
+	float charged_wh;        // watt-hours charged since VESC start
+	uint8_t vesc_fault;      // VESC's mc_fault_code now; 0 means no fault
 } core_inputs_t;
 
 typedef struct {
