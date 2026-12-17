@@ -51,8 +51,7 @@ REVIEW_MARK = "ai-review:review"
 SEVERITIES = ["blocking", "should-fix", "nit"]
 CATEGORIES = ["bug", "safety", "quality", "perf"]
 TRUSTED_FOR_LEARNING = {"OWNER", "MEMBER"}
-# Nits are optional, so a review shows only the first few, and only the first
-# review of a PR shows any.
+# Nits are optional: a full review posts only the first few, a follow-up none.
 MAX_NITS = 3
 # Who the reviewer answers: people with write access, and bots (an App can
 # only comment where it is installed, so a bot here is one Dawid added).
@@ -177,6 +176,9 @@ since then (`git diff {prev}..head` on the PR's files). This round:
 - Raise a finding on code that `since.patch` doesn't change only if it is
   `blocking` and earlier rounds missed it. Everything else there was already
   reviewed: leave it.
+- If the new commits make unchanged code wrong (a changed contract, a new
+  caller from a faster context), anchor the finding on the changed line in
+  `since.patch` that causes it, and name the affected code in the body.
 - Don't raise nits. The script drops them, and drops `should-fix` findings
   outside `since.patch`.
 
@@ -269,11 +271,13 @@ def blocks(finding: dict, safety: bool) -> bool:
     return sev == "blocking" or (safety and sev == "should-fix")
 
 
-def last_reviewed_head(reviews: list[dict]) -> str | None:
-    """Head of the reviewer's last completed review, from its markers."""
+def last_reviewed_head(reviews: list[dict], safety: bool) -> str | None:
+    """Head of the reviewer's last completed review in the same mode, so a
+    PR labelled `safety` gets a full safety review before any follow-up."""
     for r in reversed(reviews):
         meta = read_marker(REVIEW_MARK, r.get("body"))
-        if meta and meta.get("head") and not meta.get("capped"):
+        if (meta and meta.get("head") and not meta.get("capped")
+                and bool(meta.get("safety")) == safety):
             return meta["head"]
     return None
 
@@ -381,7 +385,7 @@ def review_body(out: dict, outside: list[dict], event: str, safety: bool,
         "head": head_sha,
         "general_concern": bool(out.get("general_concern")),
         "outside_blocking": sum(blocks(f, safety) for f in outside),
-        "capped": False}))
+        "capped": False, "safety": safety}))
     return "\n".join(parts)
 
 
@@ -797,7 +801,7 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
     threads = bot_threads(gh, pr_n, bot_login)
     since = None
     if not full:
-        prev = last_reviewed_head(bot_reviews(gh, pr_n, bot_login))
+        prev = last_reviewed_head(bot_reviews(gh, pr_n, bot_login), safety)
         # A force-push that dropped the reviewed commit gets a full review.
         if prev and prev != head and is_ancestor(repo, prev, head):
             since = prev
@@ -924,6 +928,7 @@ def maybe_approve(gh: GitHub, pr: dict, bot_login: str):
     body = ("## AI review: Approved\n\nAll blocking findings on this commit "
             "were resolved in discussion.\n\n"
             + marker(REVIEW_MARK, {"head": pr["head"]["sha"],
+                                   "safety": meta.get("safety", False),
                                    "general_concern": False,
                                    "outside_blocking": 0, "capped": False}))
     gh.r("POST", f"/pulls/{pr['number']}/reviews",

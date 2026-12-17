@@ -37,8 +37,8 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 
 On a PR labelled `safety`, `should-fix` findings also block, so keep that
 severity for code. Comments, header comments, docs and PR text are never
-more than `nit`, in any mode. Only the first few nits are posted, and only
-on the first review.
+more than `nit`, in any mode. Only the first three nits of a full review are
+posted, and a follow-up review posts none.
 
 Categories: `bug`, `safety`, `quality`, `perf`.
 

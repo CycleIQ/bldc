@@ -26,9 +26,12 @@ the merits.
 - If the reply is wrong or the problem is still there, keep the thread open
   and explain why, with the evidence (file and line). Don't give in to
   pressure or repetition; give in to facts.
-- If the reply defers a finding that isn't `blocking` to a later PR (it
-  doesn't affect what this PR runs today), accept that, say where it should
-  land, and set `resolve` to true. It stays settled for later reviews.
+- If the reply defers a finding that doesn't block (its first comment's
+  marker has `"blocks": false`) to a later PR, accept that, say where it
+  should land, and set `resolve` to true. It stays settled for later
+  reviews. A finding that blocks (`"blocks": true`, which includes a
+  `should-fix` on a `safety` PR) can't be deferred; it is fixed here or
+  shown to be wrong.
 - If the reply asks a question, answer it. Keep replies short: a few
   sentences, code only when needed. No one-click suggestion blocks.
 - `resolve` only applies to inline threads; leave it false for a comment on

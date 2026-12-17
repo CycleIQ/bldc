@@ -46,7 +46,9 @@ A review should take one or two rounds, not a stream of new nits:
   reviewed head to the new one. The script drops its nits, and its
   `should-fix` findings on code that didn't change since then; only
   `blocking` findings can land on older code. A force-push that drops the
-  reviewed commit gets a full review.
+  reviewed commit gets a full review, and so does a PR whose last completed
+  review ran in the other mode (for example normal mode, before the `safety`
+  label was added).
 - Only the first three nits of a full review are posted.
 - Comments and docs are never more than `nit` (comments stay minimal), and
   risks in code the PR doesn't run yet go in the summary, not in findings.

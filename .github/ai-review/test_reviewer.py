@@ -167,13 +167,27 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual([f["severity"] for f in kept], ["blocking"])
 
     def test_last_reviewed_head_skips_capped_runs(self):
-        def rev(meta):
-            return {"body": "x " + rv.marker(rv.REVIEW_MARK, meta)}
-        reviews = [rev({"head": "a" * 40, "capped": False}),
+        reviews = [self.rev({"head": "a" * 40, "capped": False}),
                    {"body": "reply without a marker"},
-                   rev({"head": "b" * 40, "capped": True})]
-        self.assertEqual(rv.last_reviewed_head(reviews), "a" * 40)
-        self.assertIsNone(rv.last_reviewed_head(reviews[1:]))
+                   self.rev({"head": "b" * 40, "capped": True})]
+        self.assertEqual(rv.last_reviewed_head(reviews, False), "a" * 40)
+        self.assertIsNone(rv.last_reviewed_head(reviews[1:], False))
+
+    def test_safety_pr_needs_a_safety_review_before_a_follow_up(self):
+        normal = self.rev({"head": "a" * 40, "capped": False,
+                           "safety": False})
+        self.assertIsNone(rv.last_reviewed_head([normal], True))
+        safety = self.rev({"head": "b" * 40, "capped": False,
+                           "safety": True})
+        capped = self.rev({"head": "c" * 40, "capped": True,
+                           "safety": True})
+        self.assertEqual(rv.last_reviewed_head([normal, safety, capped],
+                                               True), "b" * 40)
+        self.assertIsNone(rv.last_reviewed_head([normal, capped], True))
+
+    @staticmethod
+    def rev(meta):
+        return {"body": "x " + rv.marker(rv.REVIEW_MARK, meta)}
 
 
 class ContextTests(unittest.TestCase):
@@ -412,6 +426,8 @@ class PostingTests(unittest.TestCase):
         self.assertEqual(posts[0][2]["commit_id"], "h" * 40)
         self.assertIn(("POST", "/pulls/5/requested_reviewers",
                        {"reviewers": ["dkomeza"]}), gh.writes)
+        meta = rv.read_marker(rv.REVIEW_MARK, posts[0][2]["body"])
+        self.assertIs(meta["safety"], False)
 
     def test_findings_inline_and_outside(self):
         gh = FakeGitHub()
@@ -503,6 +519,14 @@ class PostingTests(unittest.TestCase):
         events = [w[2]["event"] for w in gh.writes
                   if w[1] == "/pulls/5/reviews"]
         self.assertEqual(events, ["APPROVE"])
+
+    def test_approve_after_discussion_keeps_the_mode(self):
+        gh = FakeGitHub(reads={"/pulls/5/reviews":
+                               [self.last_review(safety=True)]})
+        rv.maybe_approve(gh, PR, BOT)
+        body = next(w for w in gh.writes if w[1] == "/pulls/5/reviews")[2]
+        self.assertIs(rv.read_marker(rv.REVIEW_MARK, body["body"])["safety"],
+                      True)
 
     def test_no_approve_while_blocking_thread_open(self):
         gh = FakeGitHub(reads={"/pulls/5/reviews": [self.last_review()]},
