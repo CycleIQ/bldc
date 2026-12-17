@@ -39,5 +39,6 @@ extern int test_failures;
 // One run_<module>_tests() per test_<module>.c, called from test_main.c.
 void run_signal_tests(void);
 void run_core_tests(void);
+void run_params_tests(void);
 
 #endif

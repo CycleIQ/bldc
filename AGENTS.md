@@ -78,13 +78,19 @@ git submodule update --init external/cycleiq-protocol
 make arm_sdk_install                     # once, if tools/ has no gcc-arm-none-eabi
 make cycleiq_mini                        # -> build/cycleiq_mini/cycleiq_mini.bin
 make cycleiq_75_100                      # -> build/cycleiq_75_100/cycleiq_75_100.bin
-make -C applications/cycleIQ/tests run   # core purity check + host tests
+make -C applications/cycleIQ/tests run   # core purity check, params --check + host tests
 applications/cycleIQ/format.sh --check   # format check; without --check it formats
+python3 applications/cycleIQ/params/gen_params.py   # regenerate core/params.{h,c}
 ```
 
 - Build both targets; they differ in PAS wiring (see `.github/README.md`).
 - Format with clang-format 21.1.8 (`pip install clang-format==21.1.8`), the
   version CI pins. `format.sh` formats only our code.
+- Parameters are declared once in `applications/cycleIQ/params/params.toml`;
+  `core/params.{h,c}` are generated from it and committed. After changing the
+  table, run `gen_params.py` (above) and commit all three; CI runs it with
+  `--check`. Adding a parameter:
+  [`applications/cycleIQ/params/README.md`](applications/cycleIQ/params/README.md).
 - Adding a module or a test, and matching CI's compilers and sanitizers:
   [`applications/cycleIQ/tests/README.md`](applications/cycleIQ/tests/README.md).
 - Agents can't flash or ride: anything that needs the controller goes in the

@@ -1,7 +1,8 @@
 # Host unit tests for the cycleIQ app.
 #
 #   make -C applications/cycleIQ/tests run     core/ purity check, then the tests
-#   make -C applications/cycleIQ/tests check   core/ purity check only
+#   make -C applications/cycleIQ/tests check   core/ purity check, generator
+#                                               tests and params --check
 #   make -C applications/cycleIQ/tests clean run CC=clang
 #   make -C applications/cycleIQ/tests clean run \
 #     EXTRA_CFLAGS=-fsanitize=address,undefined
@@ -13,8 +14,14 @@ APP := ..
 # STM32) never is. check_core.py keeps core/ pure (see README.md).
 APP_SRCS := $(sort $(wildcard $(APP)/core/*.c))
 TEST_SRCS := $(sort $(wildcard test_*.c)) scenario.c
-SRCS := $(APP_SRCS) $(TEST_SRCS)
-HDRS := $(wildcard *.h $(APP)/core/*.h)
+
+# A test-only parameter table with every type, generated into build/gen/ as
+# tparams.{h,c} (test_params.c). Never committed or built into the firmware.
+GEN := $(APP)/params/gen_params.py
+GEN_DIR := build/gen
+
+SRCS := $(APP_SRCS) $(TEST_SRCS) $(GEN_DIR)/tparams.c
+HDRS := $(wildcard *.h $(APP)/core/*.h) $(GEN_DIR)/tparams.h
 
 # Same language mode and warnings as the firmware build (make/fw.mk), as
 # errors.
@@ -28,7 +35,7 @@ CFLAGS += -fsingle-precision-constant -Wdouble-promotion
 endif
 CFLAGS += $(EXTRA_CFLAGS)
 
-CPPFLAGS := -I$(APP) -I$(ROOT)/external/cycleiq-protocol/include
+CPPFLAGS := -I$(APP) -I$(GEN_DIR) -I$(ROOT)/external/cycleiq-protocol/include
 LDLIBS := -lm
 
 BIN := build/cycleiq_tests
@@ -45,6 +52,15 @@ run: check $(BIN)
 check:
 	$(PYTHON) check_core.py --self-test
 	$(PYTHON) check_core.py $(APP)/core
+	$(PYTHON) -B -m unittest discover -s $(APP)/params -p 'test_*.py'
+	$(PYTHON) $(GEN) --check
+
+# One run writes both files (no grouped targets: macOS has GNU make 3.81).
+$(GEN_DIR)/tparams.c: params_types.toml $(GEN)
+	$(PYTHON) $(GEN) --table params_types.toml --out-dir $(GEN_DIR) --prefix tparams
+	@touch $@
+
+$(GEN_DIR)/tparams.h: $(GEN_DIR)/tparams.c
 
 clean:
 	rm -rf build

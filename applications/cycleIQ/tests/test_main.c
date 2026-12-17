@@ -7,6 +7,7 @@ int main(void) {
 	// Call each test_<module>.c's run_<module>_tests() here.
 	run_signal_tests();
 	run_core_tests();
+	run_params_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);
 	return test_failures == 0 ? 0 : 1;
