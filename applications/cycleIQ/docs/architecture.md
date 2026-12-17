@@ -125,7 +125,9 @@ Inside `core_step`, in order:
 7. `batt_limit`: turns the ramped phase and battery targets into one phase
    current.
 8. `limiters`: scale the result; the lowest is the assist-limited reason.
-9. Cuts: brake, faults and OFF force 0 without the ramp and reset it.
+9. Cuts: brake, faults, OFF, VESC's app-output disable and a timeout that
+   isn't armed (not 1–50 ms with 0 A brake) force 0 without the ramp and
+   reset it.
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
     configured motor current, is a fault and gives 0.

@@ -117,10 +117,43 @@ static void test_scenario_idle_across_wrap(void) {
 	CHECK(sc.state.output_fault_ticks == 0);
 }
 
+static core_inputs_t armed_inputs(void) {
+	core_inputs_t in = { .timeout_ms = CORE_TIMEOUT_MAX_MS, .timeout_brake_current_a = 0.0f };
+	return in;
+}
+
+static void test_drive_gate(void) {
+	core_inputs_t in = armed_inputs();
+	CHECK(core_drive_allowed(&in));
+	in.timeout_ms = 1;
+	CHECK(core_drive_allowed(&in));
+
+	in = armed_inputs();
+	in.timeout_ms = CORE_TIMEOUT_MAX_MS + 1;
+	CHECK(!core_drive_allowed(&in));
+	in.timeout_ms = 0; // VESC's timeout off
+	CHECK(!core_drive_allowed(&in));
+	in.timeout_ms = 60000; // what detection sets
+	CHECK(!core_drive_allowed(&in));
+
+	const float brakes[] = { 0.5f, -0.5f, NAN };
+	for (unsigned i = 0; i < sizeof(brakes) / sizeof(brakes[0]); i++) {
+		in = armed_inputs();
+		in.timeout_brake_current_a = brakes[i];
+		CHECK(!core_drive_allowed(&in));
+	}
+
+	in = armed_inputs();
+	in.app_output_disabled = true;
+	CHECK(!core_drive_allowed(&in));
+	CHECK(!core_drive_allowed(NULL));
+}
+
 void run_core_tests(void) {
 	RUN_TEST(test_output_check_zeroes_non_finite_negative_and_over_max);
 	RUN_TEST(test_output_check_keeps_zero_up_to_max);
 	RUN_TEST(test_output_check_bad_limit);
+	RUN_TEST(test_drive_gate);
 	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);
 	RUN_TEST(test_null_arguments);

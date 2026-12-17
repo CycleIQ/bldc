@@ -80,7 +80,8 @@ in VESC Tool before uploading.
   VESC Tool's keep-alive and VESC CAN commands reset the same timeout, so the
   backstop only holds while neither is active
   ([Backstops](../applications/cycleIQ/docs/architecture.md#backstops)).
-  If the live app configuration differs, the app prints a warning at start.
+  The app gives no assist unless the live timeout is 1–50 ms with 0 A brake
+  current, and none while VESC has disabled app output (detection, VESC Tool).
 - **`cycleiq_status`** (VESC Tool terminal) prints the tick statistics: ticks
   and ticks per second since start, the longest tick in µs, overruns, and the
   live timeout settings. Expect about 1000 ticks/s and 0 overruns.

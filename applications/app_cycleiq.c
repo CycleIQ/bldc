@@ -20,14 +20,11 @@
 #include "hal/hal_motor.h"
 #include "hal/hal_service.h"
 
-#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 #define CYCLEIQ_TICK_PERIOD_MS 1
 #define CYCLEIQ_CONTROL_PRIO (NORMALPRIO + 2)
-#define CYCLEIQ_TIMEOUT_MS 50
-#define CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A 0.0f
 
 typedef struct {
 	uint32_t ticks;
@@ -47,14 +44,11 @@ static core_inputs_t core_inputs;
 static core_outputs_t core_outputs;
 
 static void terminal_status(int argc, const char **argv);
-static void check_timeout_config(void);
 
 void app_custom_start(void) {
 	if (control_tp != NULL) {
 		return;
 	}
-
-	check_timeout_config();
 
 	chSysLock();
 	stats = (tick_stats_t){ 0 };
@@ -85,17 +79,6 @@ void app_custom_stop(void) {
 
 void app_custom_configure(app_configuration *conf) {
 	(void)conf;
-}
-
-static void check_timeout_config(void) {
-	const app_configuration *conf = app_get_configuration();
-	if (conf->timeout_msec != CYCLEIQ_TIMEOUT_MS ||
-			fabsf(conf->timeout_brake_current - CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A) > 0.001f) {
-		commands_printf("cycleIQ warning: app config timeout is %u ms with %.1f A brake current; expected %u ms "
-						"with %.1f A",
-				(unsigned)conf->timeout_msec, (double)conf->timeout_brake_current, (unsigned)CYCLEIQ_TIMEOUT_MS,
-				(double)CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A);
-	}
 }
 
 static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
@@ -165,7 +148,8 @@ static void terminal_status(int argc, const char **argv) {
 			"  ticks:      %u (%.0f /s)", (unsigned)s.ticks, (double)(up_s > 0.0f ? (float)s.ticks / up_s : 0.0f));
 	commands_printf("  max tick:   %u us", (unsigned)max_tick_us);
 	commands_printf("  overruns:   %u", (unsigned)s.overruns);
-	commands_printf("  timeout:    %u ms, %.1f A brake (expected %u ms, %.1f A)", (unsigned)timeout_get_timeout_msec(),
-			(double)timeout_get_brake_current(), (unsigned)CYCLEIQ_TIMEOUT_MS, (double)CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A);
+	commands_printf("  timeout:    %u ms, %.1f A brake (drive needs 1..%u ms, 0 A)",
+			(unsigned)timeout_get_timeout_msec(), (double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
+	commands_printf("  app output: %s", app_is_output_disabled() ? "disabled by VESC" : "enabled");
 	commands_printf(" ");
 }

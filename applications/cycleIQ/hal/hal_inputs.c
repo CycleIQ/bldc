@@ -1,7 +1,9 @@
 #include "hal_inputs.h"
 
 #include "ch.h"
+#include "app.h"
 #include "mc_interface.h"
+#include "timeout.h"
 
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
 
@@ -38,4 +40,7 @@ void hal_inputs_read(core_inputs_t *inputs) {
 	inputs->charged_wh = mc_interface_get_watt_hours_charged(false);
 	inputs->vesc_fault = (uint8_t)mc_interface_get_fault();
 	inputs->motor_current_max_a = mc_interface_get_configuration()->l_current_max;
+	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
+	inputs->timeout_brake_current_a = timeout_get_brake_current();
+	inputs->app_output_disabled = app_is_output_disabled();
 }
