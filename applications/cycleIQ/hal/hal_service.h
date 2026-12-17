@@ -1,18 +1,7 @@
 /*
- * hal_service: the low-priority service thread for blocking work.
- *
- * The control thread never blocks. Work that can (EEPROM and fault-log
- * writes, CycleIQ/bldc#54 and #56) is handed to the service thread as a
- * hal_service_item_t copied by value: hal_service_post() copies the item into
- * one of HAL_SERVICE_SLOTS static slots and queues it through a ChibiOS
- * mailbox, without waiting. When every slot is in use it drops the item and
- * returns false; the caller decides whether to retry next tick. Items run in
- * the order posted. No item kinds exist yet.
- *
- * hal_service_start() creates the thread (LOWPRIO); hal_service_stop() asks it
- * to exit, waits until it has, and drops items still queued. Start and stop
- * are called only from app_custom_start() and app_custom_stop(); posting is
- * allowed only between them, from the control thread.
+ * hal_service: a low-priority thread for blocking work (EEPROM, fault log),
+ * so the control thread never blocks. hal_service_post() copies the item and
+ * never waits; it returns false when all slots are in use.
  */
 #ifndef CYCLEIQ_HAL_SERVICE_H
 #define CYCLEIQ_HAL_SERVICE_H
@@ -23,7 +12,7 @@
 #define HAL_SERVICE_SLOTS 4
 
 typedef enum {
-	HAL_SERVICE_NONE = 0, // does nothing; kinds are added by the issues that need them
+	HAL_SERVICE_NONE = 0,
 } hal_service_kind_t;
 
 typedef struct {

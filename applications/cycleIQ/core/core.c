@@ -30,8 +30,7 @@ bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_c
 		return true;
 	}
 
-	// Written so that NaN fails every comparison and becomes a fault, for the
-	// command and for the limit. 0 (and -0.0f) passes whatever the limit.
+	// Written so a NaN command or limit fails. 0 passes whatever the limit.
 	float current_a = outputs->phase_current_a;
 	bool ok = isfinite(current_a) && current_a >= 0.0f &&
 			(current_a == 0.0f || (isfinite(max_current_a) && current_a <= max_current_a));

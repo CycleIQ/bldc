@@ -1,27 +1,11 @@
 /*
  * cycleIQ: the CycleIQ e-bike assist application (VESC custom app).
+ * Threads and tick order: docs/architecture.md, "Threads and timing".
  *
- * VESC calls app_custom_start() when the app configuration selects the custom
- * app (APPCONF_APP_TO_USE 8 in the cycleIQ boards), and app_custom_stop()
- * before a new app is started. Two threads run while the app is started
- * (applications/cycleIQ/docs/architecture.md, "Threads and timing"):
- *
- * - The control thread (NORMALPRIO + 2) owns all app state and runs one tick
- *   every 1 ms on chThdSleepUntilWindowed(): hal_inputs_read() builds the
- *   snapshot, core_step() runs the core, hal_motor_apply() applies the command
- *   and, last and only on a tick that drove the motor,
- *   hal_motor_feed_timeout() resets the VESC timeout. A tick that stalls
- *   stops resetting it, and VESC's timeout (about 50 ms, 0 A brake current)
- *   stops the motor, as long as no other source (VESC Tool, VESC CAN
- *   commands) resets the timeout too (hal/hal_motor.h). An idle app doesn't
- *   feed it, so other sources' commands still time out. A tick that ends past
- *   its deadline counts as an overrun and the schedule restarts from now instead of catching up.
- * - The service thread (hal/hal_service.c, LOWPRIO) runs blocking work the
- *   control thread posts to it.
- *
- * The terminal command cycleiq_status prints the tick statistics. Custom
- * EEPROM variables stored by the old app (tag v1.0.0) are left in place and
- * ignored.
+ * The VESC timeout is reset only on ticks that drove the motor: an idle app
+ * must not keep another source's stale command (VESC Tool, CAN) alive.
+ * After an overrun the schedule restarts from now instead of catching up.
+ * The old app's custom EEPROM vars (tag v1.0.0) are left in place, ignored.
  */
 
 #include "app.h"
@@ -42,25 +26,22 @@
 
 #define CYCLEIQ_TICK_PERIOD_MS 1
 #define CYCLEIQ_CONTROL_PRIO (NORMALPRIO + 2)
-// What the cycleIQ boards' appconf set; the app warns at start otherwise.
 #define CYCLEIQ_TIMEOUT_MS 50
 #define CYCLEIQ_TIMEOUT_BRAKE_CURRENT_A 0.0f
 
 typedef struct {
-	uint32_t ticks;          // completed ticks since start
-	uint32_t max_tick_timer; // longest tick in TIM5 counts (timer.h), converted only for printing
-	uint32_t overruns;       // ticks that ended past their deadline
-	uint32_t uptime_ms;      // core now_ms of the last tick: ms since start, wraps at 2^32
+	uint32_t ticks;
+	uint32_t max_tick_timer; // TIM5 counts; converted only when printed, off the hot path
+	uint32_t overruns;
+	uint32_t uptime_ms;
 } tick_stats_t;
 
 static THD_FUNCTION(control_thread, arg);
 static THD_WORKING_AREA(control_thread_wa, 1024);
 static thread_t *control_tp;
 
-// Written only by the control thread; read by the terminal under chSysLock.
 static tick_stats_t stats;
 
-// Owned by the control thread.
 static core_state_t core_state;
 static core_inputs_t core_inputs;
 static core_outputs_t core_outputs;
@@ -154,8 +135,6 @@ static THD_FUNCTION(control_thread, arg) {
 		bool overrun = !chVTIsTimeWithinX(now, prev, next);
 		record_tick(tick_timer, core_inputs.now_ms, overrun);
 
-		// Last, and only while the app drives: a completed driving tick keeps
-		// the motor enabled; an idle app leaves the timeout to other sources.
 		if (driving) {
 			hal_motor_feed_timeout();
 		}

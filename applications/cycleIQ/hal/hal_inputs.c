@@ -5,7 +5,6 @@
 
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
 
-// Control-thread only.
 static systime_t last_system_ticks;
 static uint32_t pending_ticks;
 static uint32_t now_ms;

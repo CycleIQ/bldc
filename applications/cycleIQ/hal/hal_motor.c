@@ -6,7 +6,7 @@
 #include <math.h>
 #include <stdbool.h>
 
-// Control-thread only. False after init, so the first tick releases.
+// False after init, so the first tick releases.
 static bool released;
 
 void hal_motor_init(void) {

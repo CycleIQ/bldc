@@ -2,16 +2,14 @@
 
 #include "ch.h"
 
-// How long the thread waits for an item before checking for stop. Stop also
-// resets the mailbox, which wakes it at once; this only bounds a race.
+// Stop resets the mailbox to wake the thread; the poll only covers the race
+// where the reset lands just before the fetch (ChibiOS 3 resets don't latch).
 #define SERVICE_POLL_MS 50
 
 static THD_FUNCTION(service_thread, arg);
 static THD_WORKING_AREA(service_thread_wa, 1024);
 static thread_t *service_tp;
 
-// Slots are handed out through free_mb and queued through queued_mb, so the
-// control thread and the service thread never touch the same slot at once.
 static hal_service_item_t slots[HAL_SERVICE_SLOTS];
 static msg_t free_buf[HAL_SERVICE_SLOTS];
 static msg_t queued_buf[HAL_SERVICE_SLOTS];
