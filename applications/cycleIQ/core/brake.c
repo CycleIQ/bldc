@@ -30,7 +30,10 @@ static brake_read_t read_digital(const params_t *p, const brake_pin_t *pin) {
 static brake_read_t read_analog(
 		brake_t *brake, const params_t *p, const brake_input_t *in, const brake_pin_t *pin, uint32_t now_ms) {
 	float ref_v = in->adc_ref_v;
-	if (!isfinite(ref_v) || ref_v <= 2.0f * BRAKE_RAIL_MARGIN_V) {
+	// A release point inside the rail band would never be reached: braking would latch.
+	if (!isfinite(ref_v) || ref_v <= 2.0f * BRAKE_RAIL_MARGIN_V ||
+			!(p->brake_analog_threshold_v - p->brake_analog_hysteresis_v >= BRAKE_RAIL_MARGIN_V)) {
+		brake->analog_on = false;
 		return READ_INVALID;
 	}
 	// A short tick can end before the sampler's next sample: keep the last reading.

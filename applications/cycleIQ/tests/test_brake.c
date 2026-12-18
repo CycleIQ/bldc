@@ -221,10 +221,41 @@ static void test_analog_rails_are_invalid(void) {
 	rig_step(&r);
 	CHECK(braking(&r));
 
+	// A release point inside the rail band would latch braking.
+	r.in.pins[DIG].level = 1;
+	r.p.brake_analog_threshold_v = 0.6f;
+	r.p.brake_analog_hysteresis_v = 0.55f;
+	rig_volts(&r, 1.0f);
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+	r.p.brake_analog_hysteresis_v = 0.5f - BRAKE_RAIL_MARGIN_V;
+	rig_step(&r);
+	CHECK(braking(&r));
+	rig_volts(&r, 0.4f);
+	rig_step(&r);
+	CHECK(braking(&r));
+	rig_volts(&r, 0.09f + BRAKE_RAIL_MARGIN_V);
+	rig_step(&r);
+	CHECK(released(&r));
+
 	// A reference that can't hold the rail margins.
 	r.in.pins[DIG].level = 1;
 	rig_volts(&r, 1.0f);
 	r.in.adc_ref_v = 0.0f;
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+	r.in.adc_ref_v = NAN;
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+}
+
+static void test_second_analog_brake_is_invalid(void) {
+	rig_t r;
+	rig_init(&r);
+	rig_role(&r, ANA, PARAMS_PIN_ROLE_BRAKE_ANALOG);
+	rig_role(&r, 1, PARAMS_PIN_ROLE_BRAKE_ANALOG);
+	rig_volts(&r, 0.8f);
+	r.in.pins[1].analog = r.in.pins[ANA].analog;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 }
@@ -312,6 +343,7 @@ void run_brake_tests(void) {
 	RUN_TEST(test_two_levers);
 	RUN_TEST(test_analog_threshold_with_hysteresis);
 	RUN_TEST(test_analog_rails_are_invalid);
+	RUN_TEST(test_second_analog_brake_is_invalid);
 	RUN_TEST(test_analog_sample_gaps);
 	RUN_TEST(test_unreadable_roles_are_invalid);
 	RUN_TEST(test_core_step_wiring);

@@ -14,7 +14,8 @@
 #include "sampler.h"
 #include "signal.h"
 
-// An analog brake reading within this of either rail is open or shorted.
+// An analog brake reading within this of either rail is open or shorted. A
+// threshold minus hysteresis below it is a bad configuration: INVALID.
 #define BRAKE_RAIL_MARGIN_V 0.1f
 // An analog brake that gives no samples for longer than this is INVALID.
 #define BRAKE_ANALOG_MAX_GAP_MS 10
