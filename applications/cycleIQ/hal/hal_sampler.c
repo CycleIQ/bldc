@@ -14,7 +14,7 @@
 #include <string.h>
 
 // Below the FOC interrupts (DMA2 stream 4 at 5, TIM2 at 6) and above CAN (11).
-// Kernel-aware (>= 2), so chSysLock() keeps it out of the hand-off.
+// chSysLock() masks every interrupt (CORTEX_SIMPLIFIED_PRIORITY), so it keeps this one out of the hand-off.
 #define SAMPLER_IRQ_PRIO 7
 #define SAMPLER_HZ (1000000 / SAMPLER_TICK_US)
 #define SAMPLER_ARR (STM32_TIMCLK1 / SAMPLER_HZ - 1)

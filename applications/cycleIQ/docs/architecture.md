@@ -53,6 +53,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `pin_roles` | validates role assignments against the board capability table |
 | `sampler` | the per-sample step of each input channel kind for the TIM7 ISR, and the hand-off struct (see [Input capture](#input-capture)) |
 | `input_plan` | validated pin roles → one sampler channel per pin, with the parameters as integer sample and ADC counts |
+| `inputs_view` | folds each tick's pin inputs into the totals `cycleiq_inputs` shows |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing |
 | `wheel` | wheel pulses → wheel speed |

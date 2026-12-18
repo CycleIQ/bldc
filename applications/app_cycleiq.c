@@ -17,8 +17,10 @@
 #include "timer.h"
 
 #include "core/core.h"
+#include "core/inputs_view.h"
 #include "hal/hal_inputs.h"
 #include "hal/hal_motor.h"
+#include "hal/hal_pins.h"
 #include "hal/hal_sampler.h"
 #include "hal/hal_service.h"
 
@@ -41,6 +43,13 @@ static THD_WORKING_AREA(control_thread_wa, 1024);
 static thread_t *control_tp;
 
 static tick_stats_t stats;
+static inputs_view_t inputs_view; // control thread only
+// The terminal asks for a copy and the control thread publishes it at the end
+// of a tick, so the tick never takes a lock for a diagnostic. Single core, and
+// the copy is written before view_ready.
+static inputs_view_t inputs_view_copy;
+static volatile bool view_requested;
+static volatile bool view_ready;
 
 static params_t params;
 
@@ -49,6 +58,7 @@ static core_inputs_t core_inputs;
 static core_outputs_t core_outputs;
 
 static void terminal_status(int argc, const char **argv);
+static void terminal_inputs(int argc, const char **argv);
 
 void app_custom_start(void) {
 	if (control_tp != NULL) {
@@ -58,6 +68,7 @@ void app_custom_start(void) {
 	chSysLock();
 	stats = (tick_stats_t){ 0 };
 	chSysUnlock();
+	inputs_view = (inputs_view_t){ 0 };
 
 	// Until stored parameters exist, the defaults apply.
 	params_defaults(&params);
@@ -68,6 +79,8 @@ void app_custom_start(void) {
 
 	terminal_register_command_callback(
 			"cycleiq_status", "Print the cycleIQ control tick statistics.", 0, terminal_status);
+	terminal_register_command_callback(
+			"cycleiq_inputs", "Print the cycleIQ pin roles and sampled inputs.", 0, terminal_inputs);
 }
 
 void app_custom_stop(void) {
@@ -76,6 +89,7 @@ void app_custom_stop(void) {
 	}
 
 	terminal_unregister_callback(terminal_status);
+	terminal_unregister_callback(terminal_inputs);
 
 	chThdTerminate(control_tp);
 	(void)chThdWait(control_tp);
@@ -104,6 +118,14 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	chSysUnlock();
 }
 
+static void record_inputs(const core_inputs_t *in) {
+	inputs_view_fold(&inputs_view, in);
+	if (view_requested && !view_ready) {
+		inputs_view_copy = inputs_view;
+		view_ready = true;
+	}
+}
+
 static THD_FUNCTION(control_thread, arg) {
 	(void)arg;
 	chRegSetThreadName("CYCLEIQ");
@@ -120,6 +142,7 @@ static THD_FUNCTION(control_thread, arg) {
 		uint32_t tick_start = timer_time_now();
 
 		hal_inputs_read(&core_inputs);
+		record_inputs(&core_inputs);
 		core_step(&core_state, &core_inputs, &core_outputs);
 		bool driving = hal_motor_apply(&core_outputs);
 
@@ -170,7 +193,77 @@ static void terminal_status(int argc, const char **argv) {
 	if (is.samples > 0) {
 		cpu_pct = (float)is.total_cycles / (float)is.samples / (cycles_per_us * (float)SAMPLER_TICK_US) * 100.0f;
 	}
-	commands_printf("  sampler:    %u samples, max ISR %.2f us, %.2f %% CPU (wall time, FOC preemption included)",
-			(unsigned)is.samples, (double)((float)is.max_cycles / cycles_per_us), (double)cpu_pct);
+	commands_printf("  sampler:    %llu samples, max ISR %.2f us, %.2f %% CPU (wall time, FOC preemption included)",
+			(unsigned long long)is.samples, (double)((float)is.max_cycles / cycles_per_us), (double)cpu_pct);
+	commands_printf(" ");
+}
+
+static const char *role_name(uint8_t role) {
+	static const char *const names[] = { "none", "pas_a", "pas_b", "wheel", "brake_digital", "brake_analog",
+		"torque_analog", "motor_ntc", "motor_ntc_wheel" };
+	return role < sizeof(names) / sizeof(names[0]) ? names[role] : "?";
+}
+
+static void terminal_inputs(int argc, const char **argv) {
+	(void)argc;
+	(void)argv;
+
+	view_ready = false;
+	view_requested = true;
+	for (int t = 0; t < 20 && !view_ready; t++) {
+		chThdSleepMilliseconds(1);
+	}
+	view_requested = false;
+	if (!view_ready) {
+		commands_printf("cycleIQ inputs: the control thread is not running");
+		return;
+	}
+	const inputs_view_t *view = &inputs_view_copy;
+
+	const pin_board_t *board = hal_pins_board();
+	commands_printf("cycleIQ inputs (%s)", board ? board->name : "no pin table");
+	if (view->roles.error == PIN_ROLES_OK) {
+		commands_printf("  roles:    ok");
+	} else {
+		commands_printf("  roles:    REJECTED at %s: %s; no pin is sampled",
+				board && view->roles.pin < board->count ? board->pins[view->roles.pin].name : "?",
+				pin_roles_error_name(view->roles.error));
+	}
+	commands_printf("  upstream: 0x%02x enabled (UART3 1, I2C2 2, SPI 4, servo/ICU 8, ADC2 kill sw 16, PPM kill sw 32)",
+			(unsigned)hal_sampler_enabled_upstream());
+
+	for (uint8_t i = 0; board && i < board->count && i < PIN_ROLES_MAX_PINS; i++) {
+		const pin_view_t *p = &view->pins[i];
+		const char *name = board->pins[i].name;
+		uint8_t configured = params.pin_role[i];
+		switch (p->role) {
+		case PARAMS_PIN_ROLE_NONE:
+			commands_printf("  %-5s %-16s%s", name, role_name(configured),
+					configured == PARAMS_PIN_ROLE_NONE ? "" : " (not sampled)");
+			break;
+		case PARAMS_PIN_ROLE_PAS_B: commands_printf("  %-5s %-16s read with pas_a", name, role_name(p->role)); break;
+		case PARAMS_PIN_ROLE_BRAKE_DIGITAL:
+			commands_printf("  %-5s %-16s level %s", name, role_name(p->role),
+					p->level == SAMPLER_LEVEL_UNKNOWN ? "unknown" : (p->level ? "high" : "low"));
+			break;
+		case PARAMS_PIN_ROLE_BRAKE_ANALOG:
+		case PARAMS_PIN_ROLE_TORQUE_ANALOG:
+		case PARAMS_PIN_ROLE_MOTOR_NTC:
+			commands_printf("  %-5s %-16s avg %u/4095 (%u samples/tick)", name, role_name(p->role),
+					(unsigned)p->analog_avg, (unsigned)p->analog_n);
+			break;
+		default:
+			commands_printf("  %-5s %-16s edges %u, reverse %u, period %.1f ms, last edge %.1f s ago%s", name,
+					role_name(p->role), (unsigned)p->edges, (unsigned)p->reverse_edges,
+					(double)((float)p->period_ticks * SAMPLER_TICK_US / 1000.0f),
+					(double)(p->has_edge ? (float)p->edge_age_ticks * SAMPLER_TICK_US / 1e6f : 0.0f),
+					p->has_edge ? "" : " (none)");
+			if (p->role == PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL) {
+				commands_printf("  %-5s %-16s temperature avg %u/4095 (%u samples/tick)", "", "",
+						(unsigned)p->analog_avg, (unsigned)p->analog_n);
+			}
+			break;
+		}
+	}
 	commands_printf(" ");
 }
