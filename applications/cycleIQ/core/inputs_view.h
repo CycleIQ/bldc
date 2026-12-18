@@ -20,11 +20,22 @@ typedef struct {
 } pin_view_t;
 
 typedef struct {
+	signal_f32_t cadence_rpm;
+	signal_f32_t pedalling;
+	uint8_t direction; // pas_direction_t
+	bool over_max_cadence;
+} pas_view_t;
+
+typedef struct {
 	pin_roles_result_t roles;
 	pin_view_t pins[PIN_ROLES_MAX_PINS];
+	pas_view_t pas;
 } inputs_view_t;
 
 // A NULL argument does nothing.
 void inputs_view_fold(inputs_view_t *view, const core_inputs_t *in);
+
+// The sensor signals core_step() derived; call after it. A NULL argument does nothing.
+void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state);
 
 #endif

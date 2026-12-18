@@ -23,3 +23,13 @@ void inputs_view_fold(inputs_view_t *view, const core_inputs_t *in) {
 		v->analog_n = src->analog.n;
 	}
 }
+
+void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state) {
+	if (view == NULL || state == NULL) {
+		return;
+	}
+	view->pas = (pas_view_t){ .cadence_rpm = state->pas.cadence_rpm,
+		.pedalling = state->pas.pedalling,
+		.direction = state->pas.direction,
+		.over_max_cadence = state->pas.over_max_cadence };
+}

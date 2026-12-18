@@ -54,6 +54,13 @@ typedef enum {
 	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A,
 	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S,
 	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+	PARAMS_ID_PAS_MAGNETS,
+	PARAMS_ID_PAS_SENSOR,
+	PARAMS_ID_PAS_START_PULSES,
+	PARAMS_ID_PAS_STOP_DELAY_MS,
+	PARAMS_ID_PAS_CADENCE_MIN_RPM,
+	PARAMS_ID_PAS_CADENCE_MAX_RPM,
+	PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -111,6 +118,12 @@ typedef enum {
 	PARAMS_PIN_PULL_DOWN,
 	PARAMS_PIN_PULL_NONE,
 } params_pin_pull_t;
+
+// pas_sensor: values of params_t.pas_sensor
+typedef enum {
+	PARAMS_PAS_SENSOR_ONE_WIRE,
+	PARAMS_PAS_SENSOR_TWO_WIRE,
+} params_pas_sensor_t;
 
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
@@ -224,6 +237,34 @@ typedef struct {
 	// Mountain TORQUE: ramp-down rate of both currents, gears 1-5 [A/s]
 	// range 20..1000, default 40, access tuner, apply live
 	float mountain_torque_gear_ramp_down_a_per_s[5];
+
+	// PAS: magnets (pulses on one line) per crank revolution
+	// range 1..64, default 36, access tuner, apply live
+	uint8_t pas_magnets;
+
+	// PAS: sensor type; must match the pin roles (two_wire needs pas_b), else PAS is invalid
+	// range one_wire..two_wire, default one_wire, access tuner, apply boot, enum params_pas_sensor_t
+	uint8_t pas_sensor;
+
+	// PAS: forward pulses, each within the stop delay, before pedalling starts
+	// range 1..64, default 9, access tuner, apply live
+	uint8_t pas_start_pulses;
+
+	// PAS: pedalling stops when no forward pulse arrives for this long [ms]
+	// range 50..2000, default 250, access tuner, apply live
+	uint16_t pas_stop_delay_ms;
+
+	// PAS: pedalling stops below this cadence and doesn't start until it is reached [rpm]
+	// range 0..60, default 15, access tuner, apply live
+	float pas_cadence_min_rpm;
+
+	// PAS: above this cadence over_max_cadence is set (spinning out) [rpm]
+	// range 60..300, default 150, access tuner, apply live
+	float pas_cadence_max_rpm;
+
+	// PAS: over_max_cadence clears once cadence is this far below the maximum [rpm]
+	// range 0..50, default 10, access tuner, apply live
+	float pas_cadence_max_hysteresis_rpm;
 } params_t;
 
 typedef struct {

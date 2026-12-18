@@ -8,6 +8,20 @@ void core_init(core_state_t *state) {
 		return;
 	}
 	memset(state, 0, sizeof(*state));
+	pas_init(&state->pas);
+}
+
+static void sensors_step(core_state_t *state, const core_inputs_t *in) {
+	uint8_t pin = 0;
+	pas_input_t pas = { .source = pas_source(in->params, in->pin_roles.error, &pin), .sample_tick = in->sample_tick };
+	if (pas.source == PAS_SOURCE_ONE_WIRE || pas.source == PAS_SOURCE_TWO_WIRE) {
+		if (in->pins[pin].role == PARAMS_PIN_ROLE_PAS_A) {
+			pas.pulse = in->pins[pin].pulse;
+		} else {
+			pas.source = PAS_SOURCE_INVALID;
+		}
+	}
+	pas_step(&state->pas, in->params, &pas, in->now_ms);
 }
 
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {
@@ -16,6 +30,9 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	}
 
 	memset(outputs, 0, sizeof(*outputs));
+
+	// Step 2: signals only until assist is wired in.
+	sensors_step(state, inputs);
 
 	// The assist pipeline (docs/architecture.md, "Data flow in one tick",
 	// steps 1-10) goes here as its modules land. Until then the command is 0.

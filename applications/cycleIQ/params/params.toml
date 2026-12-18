@@ -344,3 +344,82 @@ default = 40.0
 access = "tuner"
 apply = "live"
 description = "Mountain TORQUE: ramp-down rate of both currents, gears 1-5"
+
+# PAS (docs/spec.md, "PAS"). core/pas.h reads them. A 2-wire sensor counts one
+# pulse per full quadrature cycle, so pas_magnets is the pulses per crank
+# revolution on one line.
+[[param]]
+name = "pas_magnets"
+type = "u8"
+unit = ""
+min = 1
+max = 64
+default = 36
+access = "tuner"
+apply = "live"
+description = "PAS: magnets (pulses on one line) per crank revolution"
+
+[[param]]
+name = "pas_sensor"
+type = "enum"
+values = ["one_wire", "two_wire"]
+unit = ""
+default = "one_wire"
+access = "tuner"
+apply = "boot"
+description = "PAS: sensor type; must match the pin roles (two_wire needs pas_b), else PAS is invalid"
+
+[[param]]
+name = "pas_start_pulses"
+type = "u8"
+unit = ""
+min = 1
+max = 64
+default = 9
+access = "tuner"
+apply = "live"
+description = "PAS: forward pulses, each within the stop delay, before pedalling starts"
+
+[[param]]
+name = "pas_stop_delay_ms"
+type = "u16"
+unit = "ms"
+min = 50
+max = 2000
+default = 250
+access = "tuner"
+apply = "live"
+description = "PAS: pedalling stops when no forward pulse arrives for this long"
+
+[[param]]
+name = "pas_cadence_min_rpm"
+type = "f32"
+unit = "rpm"
+min = 0.0
+max = 60.0
+default = 15.0
+access = "tuner"
+apply = "live"
+description = "PAS: pedalling stops below this cadence and doesn't start until it is reached"
+
+[[param]]
+name = "pas_cadence_max_rpm"
+type = "f32"
+unit = "rpm"
+min = 60.0
+max = 300.0
+default = 150.0
+access = "tuner"
+apply = "live"
+description = "PAS: above this cadence over_max_cadence is set (spinning out)"
+
+[[param]]
+name = "pas_cadence_max_hysteresis_rpm"
+type = "f32"
+unit = "rpm"
+min = 0.0
+max = 50.0
+default = 10.0
+access = "tuner"
+apply = "live"
+description = "PAS: over_max_cadence clears once cadence is this far below the maximum"
