@@ -158,6 +158,45 @@ static void test_adc_read_without_an_adc_index_is_a_bad_table(void) {
 	CHECK(ch[0].kind == INPUT_CH_NONE && ch[1].kind == INPUT_CH_NONE);
 }
 
+static void test_runtime_upstream_conflict(void) {
+	params_t p = no_roles();
+	p.pin_role[PA6] = PARAMS_PIN_ROLE_PAS_B;
+	p.pin_role[PB6] = PARAMS_PIN_ROLE_WHEEL;
+	p.pin_role[PB11] = PARAMS_PIN_ROLE_PAS_A;
+	input_ch_t ch[PIN_ROLES_MAX_PINS];
+	CHECK(build(&p, 0, ch, NULL));
+
+	pin_roles_result_t r = { PIN_ROLES_OK, 0 };
+	uint32_t taken = 0xFFFF;
+	// PB10's owner (UART3) matters only if PB10 had a role.
+	CHECK(!input_plan_upstream_conflict(mini, ch, 0, &r, &taken));
+	CHECK(r.error == PIN_ROLES_OK && taken == 0);
+
+	CHECK(input_plan_upstream_conflict(mini, ch, PIN_UPSTREAM_I2C2, &r, &taken));
+	CHECK(r.error == PIN_ROLES_ERR_UPSTREAM && r.pin == PB11);
+	CHECK(taken == (1UL << PB11));
+
+	// Two pins: the lowest is named. The kill switches only read their pin,
+	// so it is restored, not handed over.
+	CHECK(input_plan_upstream_conflict(mini, ch, PIN_UPSTREAM_I2C2 | PIN_UPSTREAM_ADC2_KILL_SW, &r, &taken));
+	CHECK(r.pin == PA6 && taken == (1UL << PB11));
+	CHECK(input_plan_upstream_conflict(mini, ch, PIN_UPSTREAM_PPM_KILL_SW, &r, &taken));
+	CHECK(r.pin == PB6 && taken == 0);
+	CHECK(input_plan_upstream_conflict(mini, ch, PIN_UPSTREAM_PPM_KILL_SW | PIN_UPSTREAM_SERVO_ICU, &r, &taken));
+	CHECK(r.pin == PB6 && taken == (1UL << PB6));
+
+	// No planned pin, no conflict.
+	p = no_roles();
+	CHECK(build(&p, 0, ch, NULL));
+	r.error = PIN_ROLES_OK;
+	CHECK(!input_plan_upstream_conflict(mini, ch, 0xFF, &r, &taken));
+	CHECK(r.error == PIN_ROLES_OK && taken == 0);
+
+	CHECK(!input_plan_upstream_conflict(NULL, ch, 0xFF, &r, &taken));
+	CHECK(!input_plan_upstream_conflict(mini, NULL, 0xFF, &r, &taken));
+	CHECK(taken == 0);
+}
+
 static void test_null_arguments(void) {
 	params_t p;
 	params_defaults(&p);
@@ -168,7 +207,9 @@ static void test_null_arguments(void) {
 	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE && ch[PA5].kind == INPUT_CH_NONE);
 	CHECK(!input_plan_build(NULL, &p, 0, 3.3f, ch, &r));
 	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE && ch[PA5].kind == INPUT_CH_NONE);
+	r.error = PIN_ROLES_OK;
 	CHECK(!input_plan_build(mini, &p, 0, 3.3f, NULL, &r));
+	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE);
 }
 
 void run_input_plan_tests(void) {
@@ -180,5 +221,6 @@ void run_input_plan_tests(void) {
 	RUN_TEST(test_2_wire_pas_is_one_quadrature_channel);
 	RUN_TEST(test_rejected_roles_plan_nothing);
 	RUN_TEST(test_adc_read_without_an_adc_index_is_a_bad_table);
+	RUN_TEST(test_runtime_upstream_conflict);
 	RUN_TEST(test_null_arguments);
 }

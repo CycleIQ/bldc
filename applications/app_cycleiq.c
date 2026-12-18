@@ -11,6 +11,7 @@
 #include "app.h"
 #include "ch.h"
 #include "commands.h"
+#include "hal.h"
 #include "terminal.h"
 #include "timeout.h"
 #include "timer.h"
@@ -18,6 +19,7 @@
 #include "core/core.h"
 #include "hal/hal_inputs.h"
 #include "hal/hal_motor.h"
+#include "hal/hal_sampler.h"
 #include "hal/hal_service.h"
 
 #include <stdbool.h>
@@ -40,6 +42,8 @@ static thread_t *control_tp;
 
 static tick_stats_t stats;
 
+static params_t params;
+
 static core_state_t core_state;
 static core_inputs_t core_inputs;
 static core_outputs_t core_outputs;
@@ -55,6 +59,9 @@ void app_custom_start(void) {
 	stats = (tick_stats_t){ 0 };
 	chSysUnlock();
 
+	// Until stored parameters exist, the defaults apply.
+	params_defaults(&params);
+	hal_sampler_start(&params);
 	hal_service_start();
 	control_tp =
 			chThdCreateStatic(control_thread_wa, sizeof(control_thread_wa), CYCLEIQ_CONTROL_PRIO, control_thread, NULL);
@@ -75,6 +82,7 @@ void app_custom_stop(void) {
 	control_tp = NULL;
 	hal_motor_release();
 
+	hal_sampler_stop();
 	hal_service_stop();
 }
 
@@ -154,5 +162,15 @@ static void terminal_status(int argc, const char **argv) {
 			(double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
 	commands_printf("  app output: %s", app_is_output_disabled() ? "disabled by VESC" : "enabled");
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
+
+	hal_sampler_stats_t is;
+	hal_sampler_get_stats(&is);
+	float cycles_per_us = (float)STM32_HCLK / 1e6f;
+	float cpu_pct = 0.0f;
+	if (is.samples > 0) {
+		cpu_pct = (float)is.total_cycles / (float)is.samples / (cycles_per_us * (float)SAMPLER_TICK_US) * 100.0f;
+	}
+	commands_printf("  sampler:    %u samples, max ISR %.2f us, %.2f %% CPU (wall time, FOC preemption included)",
+			(unsigned)is.samples, (double)((float)is.max_cycles / cycles_per_us), (double)cpu_pct);
 	commands_printf(" ");
 }

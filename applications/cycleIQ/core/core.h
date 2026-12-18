@@ -20,7 +20,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "pin_roles.h"
+#include "sampler.h"
+
 #define CORE_TIMEOUT_MAX_MS 50
+
+// One board pin's sampler output since the last tick (hal_sampler).
+typedef struct {
+	uint8_t role;              // params_pin_role_t; none when the pin isn't sampled
+	sampler_pulse_out_t pulse; // pulse roles; 2-wire PAS on the pas_a pin
+	sampler_analog_t analog;   // analog roles; NTC + pulse: the guarded temperature samples
+	uint8_t level;             // brake_digital: debounced pin level, SAMPLER_LEVEL_UNKNOWN until held
+} core_pin_input_t;
 
 // Raw VESC values, not validated: consumers check what they use. Signed
 // values are positive when driving forward.
@@ -41,6 +52,10 @@ typedef struct {
 	uint32_t timeout_ms;       // VESC's live timeout; 0 means off
 	float timeout_brake_current_a;
 	bool app_output_disabled; // app_is_output_disabled()
+	uint32_t sample_tick;     // the sampler's clock now (SAMPLER_TICK_US ticks, wraps), for edge ages
+	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
+	pin_roles_result_t pin_roles;
+	core_pin_input_t pins[PIN_ROLES_MAX_PINS]; // by board pin index
 } core_inputs_t;
 
 typedef struct {

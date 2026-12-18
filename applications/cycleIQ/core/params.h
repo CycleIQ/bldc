@@ -125,7 +125,7 @@ typedef struct {
 	// range 100..25000, default 300, access tuner, apply boot
 	uint16_t input_debounce_us;
 
-	// Analog pulse inputs (NTC + wheel pulse) are active below this pin voltage [V]
+	// Analog-threshold pulse inputs are active below this pin voltage [V]
 	// range 0.05..3, default 0.165, access tuner, apply boot
 	float pulse_threshold_v;
 

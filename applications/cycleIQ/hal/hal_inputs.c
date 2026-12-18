@@ -5,6 +5,8 @@
 #include "mc_interface.h"
 #include "timeout.h"
 
+#include "hal_sampler.h"
+
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
 
 static systime_t last_system_ticks;
@@ -43,4 +45,5 @@ void hal_inputs_read(core_inputs_t *inputs) {
 	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
 	inputs->timeout_brake_current_a = timeout_get_brake_current();
 	inputs->app_output_disabled = app_is_output_disabled();
+	hal_sampler_take(inputs);
 }

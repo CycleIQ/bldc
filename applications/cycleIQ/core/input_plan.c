@@ -33,11 +33,10 @@ static size_t find_role(const params_t *p, uint8_t role) {
 
 bool input_plan_build(const pin_board_t *board, const params_t *p, uint32_t enabled_upstream, float adc_ref_v,
 		input_ch_t ch[PIN_ROLES_MAX_PINS], pin_roles_result_t *result) {
-	if (ch == NULL) {
-		return false;
+	if (ch != NULL) {
+		memset(ch, 0, sizeof(input_ch_t) * PIN_ROLES_MAX_PINS);
 	}
-	memset(ch, 0, sizeof(input_ch_t) * PIN_ROLES_MAX_PINS);
-	if (p == NULL) {
+	if (ch == NULL || p == NULL) {
 		if (result) {
 			result->error = PIN_ROLES_ERR_BAD_TABLE;
 			result->pin = 0;
@@ -92,4 +91,30 @@ bool input_plan_build(const pin_board_t *board, const params_t *p, uint32_t enab
 		}
 	}
 	return true;
+}
+
+bool input_plan_upstream_conflict(const pin_board_t *board, const input_ch_t ch[PIN_ROLES_MAX_PINS],
+		uint32_t enabled_upstream, pin_roles_result_t *result, uint32_t *taken) {
+	if (taken) {
+		*taken = 0;
+	}
+	if (board == NULL || ch == NULL || board->count > PIN_ROLES_MAX_PINS) {
+		return false;
+	}
+	bool conflict = false;
+	for (size_t i = board->count; i-- > 0;) {
+		uint32_t owners = board->pins[i].upstream & enabled_upstream;
+		if (ch[i].kind == INPUT_CH_NONE || owners == 0) {
+			continue;
+		}
+		conflict = true;
+		if (result) {
+			result->error = PIN_ROLES_ERR_UPSTREAM;
+			result->pin = (uint8_t)i;
+		}
+		if (taken && (owners & ~(uint32_t)PIN_UPSTREAM_READ_ONLY) != 0) {
+			*taken |= 1UL << i;
+		}
+	}
+	return conflict;
 }

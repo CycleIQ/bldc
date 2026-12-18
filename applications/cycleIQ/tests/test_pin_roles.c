@@ -144,6 +144,7 @@ static void test_rejects_pins_of_enabled_upstream_peripherals(void) {
 	a = none();
 	a.role[PB6] = PARAMS_PIN_ROLE_WHEEL;
 	CHECK_REJECT(mini, &a, PIN_UPSTREAM_SERVO_ICU, PIN_ROLES_ERR_UPSTREAM, PB6);
+	CHECK_REJECT(mini, &a, PIN_UPSTREAM_PPM_KILL_SW, PIN_ROLES_ERR_UPSTREAM, PB6);
 	CHECK_REJECT(mini, &a, PIN_UPSTREAM_UART3 | PIN_UPSTREAM_I2C2 | PIN_UPSTREAM_SPI, PIN_ROLES_OK, 0);
 
 	for (size_t b = 0; b < BOARD_COUNT; b++) {
