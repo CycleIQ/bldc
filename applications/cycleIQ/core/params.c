@@ -460,6 +460,45 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 50.0f,
 	},
+	[PARAMS_ID_BRAKE_DIGITAL_ACTIVE] = {
+		.id = PARAMS_ID_BRAKE_DIGITAL_ACTIVE,
+		.name = "brake_digital_active",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V] = {
+		.id = PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V,
+		.name = "brake_analog_threshold_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.3f,
+		.max_f32 = 3.0f,
+	},
+	[PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V] = {
+		.id = PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V,
+		.name = "brake_analog_hysteresis_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 1.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -524,6 +563,9 @@ static const params_t defaults = {
 	.pas_cadence_min_rpm = 15.0f,
 	.pas_cadence_max_rpm = 150.0f,
 	.pas_cadence_max_hysteresis_rpm = 10.0f,
+	.brake_digital_active = PARAMS_BRAKE_DIGITAL_ACTIVE_LOW,
+	.brake_analog_threshold_v = 1.5f,
+	.brake_analog_hysteresis_v = 0.2f,
 };
 
 void params_defaults(params_t *p) {
@@ -695,6 +737,15 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->pas_cadence_max_hysteresis_rpm >= 0.0f && p->pas_cadence_max_hysteresis_rpm <= 50.0f)) {
 		return reject(PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM, bad_id);
+	}
+	if (p->brake_digital_active > PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH) {
+		return reject(PARAMS_ID_BRAKE_DIGITAL_ACTIVE, bad_id);
+	}
+	if (!(p->brake_analog_threshold_v >= 0.3f && p->brake_analog_threshold_v <= 3.0f)) {
+		return reject(PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V, bad_id);
+	}
+	if (!(p->brake_analog_hysteresis_v >= 0.0f && p->brake_analog_hysteresis_v <= 1.0f)) {
+		return reject(PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V, bad_id);
 	}
 	return true;
 }

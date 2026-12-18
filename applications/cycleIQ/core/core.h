@@ -20,6 +20,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "brake.h"
 #include "params.h"
 #include "pas.h"
 #include "pin_roles.h"
@@ -56,6 +57,7 @@ typedef struct {
 	float timeout_brake_current_a;
 	bool app_output_disabled; // app_is_output_disabled()
 	uint32_t sample_tick;     // the sampler's clock now (SAMPLER_TICK_US ticks, wraps), for edge ages
+	float adc_ref_v;          // pin voltage at full ADC scale
 	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
 	pin_roles_result_t pin_roles;
 	core_pin_input_t pins[PIN_ROLES_MAX_PINS]; // by board pin index
@@ -69,6 +71,7 @@ typedef struct {
 typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
 	pas_t pas;                   // step 2 sensor signals
+	brake_t brake;
 } core_state_t;
 
 // Resets state to its start-up value. Call before the first core_step().
