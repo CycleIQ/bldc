@@ -21,19 +21,22 @@ typedef struct {
 		GEAR_FIELD(lo, UP, ramp_up_a_per_s, RAMP_UP_A_PER_S),                                                          \
 		GEAR_FIELD(lo, UP, ramp_down_a_per_s, RAMP_DOWN_A_PER_S) }
 
-static const gear_table_t gear_tables[MODE_RIDE_COUNT][MODE_COUNT] = {
-	[MODE_RIDE_NORMAL] = {
-		[MODE_ID_PAS] = GEAR_TABLE(normal_pas, NORMAL_PAS),
-		[MODE_ID_TORQUE] = GEAR_TABLE(normal_torque, NORMAL_TORQUE),
-	},
-	[MODE_RIDE_MOUNTAIN] = {
-		[MODE_ID_PAS] = GEAR_TABLE(mountain_pas, MOUNTAIN_PAS),
-		[MODE_ID_TORQUE] = GEAR_TABLE(mountain_torque, MOUNTAIN_TORQUE),
-	},
+// Sized by their initializers, so a mode or ride mode without its tables fails the build.
+static const gear_table_t normal_tables[] = {
+	[MODE_ID_PAS] = GEAR_TABLE(normal_pas, NORMAL_PAS),
+	[MODE_ID_TORQUE] = GEAR_TABLE(normal_torque, NORMAL_TORQUE),
 };
-
-// A mode added to the registry without its gear tables fails here.
-_Static_assert(sizeof(gear_tables[0]) / sizeof(gear_tables[0][0]) == MODE_COUNT, "gear_tables needs every mode");
+static const gear_table_t mountain_tables[] = {
+	[MODE_ID_PAS] = GEAR_TABLE(mountain_pas, MOUNTAIN_PAS),
+	[MODE_ID_TORQUE] = GEAR_TABLE(mountain_torque, MOUNTAIN_TORQUE),
+};
+static const gear_table_t *const gear_tables[] = {
+	[MODE_RIDE_NORMAL] = normal_tables,
+	[MODE_RIDE_MOUNTAIN] = mountain_tables,
+};
+_Static_assert(sizeof(normal_tables) / sizeof(normal_tables[0]) == MODE_COUNT, "normal_tables needs every mode");
+_Static_assert(sizeof(mountain_tables) / sizeof(mountain_tables[0]) == MODE_COUNT, "mountain_tables needs every mode");
+_Static_assert(sizeof(gear_tables) / sizeof(gear_tables[0]) == MODE_RIDE_COUNT, "gear_tables needs every ride mode");
 
 // Out-of-range values would mean more assist or a ramp that never ends.
 static bool gear_value(const params_t *params, gear_field_t f, uint8_t gear, float *out) {
