@@ -35,6 +35,9 @@ typedef enum {
 	PARAMS_ID_INPUT_DEBOUNCE_US,
 	PARAMS_ID_PULSE_THRESHOLD_V,
 	PARAMS_ID_NTC_PULSE_GUARD_MS,
+	PARAMS_ID_TORQUE_FULL_NM,
+	PARAMS_ID_TORQUE_DEADBAND_NM,
+	PARAMS_ID_TORQUE_EXPONENT,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -129,6 +132,18 @@ typedef struct {
 	// NTC + wheel pulse: no temperature samples this long after a pulse ends [ms]
 	// range 0..50, default 2, access tuner, apply boot
 	uint16_t ntc_pulse_guard_ms;
+
+	// TORQUE: pedal torque above the deadband that gives full assist [Normal, Mountain] [Nm]
+	// range 5..200, default 40, access tuner, apply live
+	float torque_full_nm[2];
+
+	// TORQUE: pedal torque below which assist is 0 [Normal, Mountain] [Nm]
+	// range 0..30, default 2, access tuner, apply live
+	float torque_deadband_nm[2];
+
+	// TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]
+	// range 0.5..3, default 1, access tuner, apply live
+	float torque_exponent[2];
 } params_t;
 
 typedef struct {

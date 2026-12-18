@@ -122,6 +122,45 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
 	},
+	[PARAMS_ID_TORQUE_FULL_NM] = {
+		.id = PARAMS_ID_TORQUE_FULL_NM,
+		.name = "torque_full_nm",
+		.unit = "Nm",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 2,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 5.0f,
+		.max_f32 = 200.0f,
+	},
+	[PARAMS_ID_TORQUE_DEADBAND_NM] = {
+		.id = PARAMS_ID_TORQUE_DEADBAND_NM,
+		.name = "torque_deadband_nm",
+		.unit = "Nm",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 2,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 30.0f,
+	},
+	[PARAMS_ID_TORQUE_EXPONENT] = {
+		.id = PARAMS_ID_TORQUE_EXPONENT,
+		.name = "torque_exponent",
+		.unit = "",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 2,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.5f,
+		.max_f32 = 3.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -160,6 +199,9 @@ static const params_t defaults = {
 	.input_debounce_us = 300,
 	.pulse_threshold_v = 0.165f,
 	.ntc_pulse_guard_ms = 2,
+	.torque_full_nm = { 40.0f, 40.0f },
+	.torque_deadband_nm = { 2.0f, 2.0f },
+	.torque_exponent = { 1.0f, 1.0f },
 };
 
 void params_defaults(params_t *p) {
@@ -210,6 +252,21 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (p->ntc_pulse_guard_ms > 50) {
 		return reject(PARAMS_ID_NTC_PULSE_GUARD_MS, bad_id);
+	}
+	for (int i = 0; i < 2; i++) {
+		if (!(p->torque_full_nm[i] >= 5.0f && p->torque_full_nm[i] <= 200.0f)) {
+			return reject(PARAMS_ID_TORQUE_FULL_NM, bad_id);
+		}
+	}
+	for (int i = 0; i < 2; i++) {
+		if (!(p->torque_deadband_nm[i] >= 0.0f && p->torque_deadband_nm[i] <= 30.0f)) {
+			return reject(PARAMS_ID_TORQUE_DEADBAND_NM, bad_id);
+		}
+	}
+	for (int i = 0; i < 2; i++) {
+		if (!(p->torque_exponent[i] >= 0.5f && p->torque_exponent[i] <= 3.0f)) {
+			return reject(PARAMS_ID_TORQUE_EXPONENT, bad_id);
+		}
 	}
 	return true;
 }
