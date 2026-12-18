@@ -7,10 +7,10 @@ static const pin_desc_t pins[] = {
 	// HW_ADC_EXT_GPIO/PIN, ADC_IND_EXT; HW_SPI_PIN_SCK
 	{ "PA5", 'A', 5, 6, PIN_CAP_ANALOG | PIN_CAP_DIGITAL | PIN_CAP_PULSE_DIGITAL | PIN_CAP_PULSE_ANALOG,
 			PIN_UPSTREAM_SPI, false },
-	// HW_ADC_EXT2_GPIO/PIN, ADC_IND_EXT2; HW_SPI_PIN_MISO
+	// HW_ADC_EXT2_GPIO/PIN, ADC_IND_EXT2; HW_SPI_PIN_MISO; the ADC2 kill switch modes read it
 	{ "PA6", 'A', 6, 7, PIN_CAP_ANALOG | PIN_CAP_DIGITAL | PIN_CAP_PULSE_DIGITAL | PIN_CAP_PULSE_ANALOG,
-			PIN_UPSTREAM_SPI, false },
-	// HW_ICU_GPIO/PIN (servo input, and servo output when servo_out_enable is set)
+			PIN_UPSTREAM_SPI | PIN_UPSTREAM_ADC2_KILL_SW, false },
+	// HW_ICU_GPIO/PIN (servo input, servo output when servo_out_enable is set, PPM kill switch, PWM encoder)
 	{ "PB6", 'B', 6, -1, PIN_CAP_DIGITAL | PIN_CAP_PULSE_DIGITAL, PIN_UPSTREAM_SERVO_ICU, false },
 	// HW_UART_TX_PORT/PIN, HW_I2C_SCL_PORT/PIN
 	{ "PB10", 'B', 10, -1, PIN_CAP_DIGITAL | PIN_CAP_PULSE_DIGITAL, PIN_UPSTREAM_UART3 | PIN_UPSTREAM_I2C2, false },

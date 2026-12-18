@@ -76,6 +76,41 @@ access = "tuner"
 apply = "boot"
 description = "Internal pull of each board pin; ignored on pins read through the ADC"
 
+# The TIM7 input sampler (docs/architecture.md, "Input capture") gets these as
+# integer sample counts and ADC counts at BOOT.
+[[param]]
+name = "input_debounce_us"
+type = "u16"
+unit = "us"
+min = 100
+max = 25000
+default = 300
+access = "tuner"
+apply = "boot"
+description = "Time a pin level must hold before it counts, for every pulse and digital input"
+
+[[param]]
+name = "pulse_threshold_v"
+type = "f32"
+unit = "V"
+min = 0.05
+max = 3.0
+default = 0.165
+access = "tuner"
+apply = "boot"
+description = "Analog pulse inputs (NTC + wheel pulse) are active below this pin voltage"
+
+[[param]]
+name = "ntc_pulse_guard_ms"
+type = "u16"
+unit = "ms"
+min = 0
+max = 50
+default = 2
+access = "tuner"
+apply = "boot"
+description = "NTC + wheel pulse: no temperature samples this long after a pulse ends"
+
 # TORQUE mode (docs/spec.md, "TORQUE"): f = clamp((T - deadband) / T_full, 0, 1) ^ exponent.
 # One element per ride mode: [Normal, Mountain]. core/modes.h reads them.
 [[param]]

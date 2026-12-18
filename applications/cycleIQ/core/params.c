@@ -83,6 +83,45 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
 	},
+	[PARAMS_ID_INPUT_DEBOUNCE_US] = {
+		.id = PARAMS_ID_INPUT_DEBOUNCE_US,
+		.name = "input_debounce_us",
+		.unit = "us",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 100,
+		.max_int = 25000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PULSE_THRESHOLD_V] = {
+		.id = PARAMS_ID_PULSE_THRESHOLD_V,
+		.name = "pulse_threshold_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.05f,
+		.max_f32 = 3.0f,
+	},
+	[PARAMS_ID_NTC_PULSE_GUARD_MS] = {
+		.id = PARAMS_ID_NTC_PULSE_GUARD_MS,
+		.name = "ntc_pulse_guard_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 50,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 	[PARAMS_ID_TORQUE_FULL_NM] = {
 		.id = PARAMS_ID_TORQUE_FULL_NM,
 		.name = "torque_full_nm",
@@ -157,6 +196,9 @@ static const params_t defaults = {
 		PARAMS_PIN_PULL_UP,
 		PARAMS_PIN_PULL_UP,
 	},
+	.input_debounce_us = 300,
+	.pulse_threshold_v = 0.165f,
+	.ntc_pulse_guard_ms = 2,
 	.torque_full_nm = { 40.0f, 40.0f },
 	.torque_deadband_nm = { 2.0f, 2.0f },
 	.torque_exponent = { 1.0f, 1.0f },
@@ -201,6 +243,15 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 		if (p->pin_pull[i] > PARAMS_PIN_PULL_NONE) {
 			return reject(PARAMS_ID_PIN_PULL, bad_id);
 		}
+	}
+	if (p->input_debounce_us < 100 || p->input_debounce_us > 25000) {
+		return reject(PARAMS_ID_INPUT_DEBOUNCE_US, bad_id);
+	}
+	if (!(p->pulse_threshold_v >= 0.05f && p->pulse_threshold_v <= 3.0f)) {
+		return reject(PARAMS_ID_PULSE_THRESHOLD_V, bad_id);
+	}
+	if (p->ntc_pulse_guard_ms > 50) {
+		return reject(PARAMS_ID_NTC_PULSE_GUARD_MS, bad_id);
 	}
 	for (int i = 0; i < 2; i++) {
 		if (!(p->torque_full_nm[i] >= 5.0f && p->torque_full_nm[i] <= 200.0f)) {

@@ -27,6 +27,7 @@ typedef enum {
 	PIN_UPSTREAM_I2C2 = 1 << 1,
 	PIN_UPSTREAM_SPI = 1 << 2,
 	PIN_UPSTREAM_SERVO_ICU = 1 << 3,
+	PIN_UPSTREAM_ADC2_KILL_SW = 1 << 4,
 } pin_upstream_t;
 
 typedef struct {
