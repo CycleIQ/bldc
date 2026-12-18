@@ -13,6 +13,7 @@ int main(void) {
 	run_input_plan_tests();
 	run_inputs_view_tests();
 	run_modes_tests();
+	run_assist_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);
 	return test_failures == 0 ? 0 : 1;

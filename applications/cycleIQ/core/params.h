@@ -38,6 +38,22 @@ typedef enum {
 	PARAMS_ID_TORQUE_FULL_NM,
 	PARAMS_ID_TORQUE_DEADBAND_NM,
 	PARAMS_ID_TORQUE_EXPONENT,
+	PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A,
+	PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A,
+	PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S,
+	PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S,
+	PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A,
+	PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A,
+	PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S,
+	PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+	PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A,
+	PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A,
+	PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S,
+	PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S,
+	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A,
+	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A,
+	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S,
+	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -144,6 +160,70 @@ typedef struct {
 	// TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]
 	// range 0.5..3, default 1, access tuner, apply live
 	float torque_exponent[2];
+
+	// Normal PAS: phase current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 6, 9, 15, 21, 30 }, access tuner, apply live
+	float normal_pas_gear_phase_a[5];
+
+	// Normal PAS: battery current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 2, 3, 5, 7, 10 }, access tuner, apply live
+	float normal_pas_gear_battery_a[5];
+
+	// Normal PAS: ramp-up rate of both currents, gears 1-5 [A/s]
+	// range 1..1000, default 40, access tuner, apply live
+	float normal_pas_gear_ramp_up_a_per_s[5];
+
+	// Normal PAS: ramp-down rate of both currents, gears 1-5 [A/s]
+	// range 20..1000, default 40, access tuner, apply live
+	float normal_pas_gear_ramp_down_a_per_s[5];
+
+	// Normal TORQUE: phase current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 6, 9, 15, 21, 30 }, access tuner, apply live
+	float normal_torque_gear_phase_a[5];
+
+	// Normal TORQUE: battery current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 2, 3, 5, 7, 10 }, access tuner, apply live
+	float normal_torque_gear_battery_a[5];
+
+	// Normal TORQUE: ramp-up rate of both currents, gears 1-5 [A/s]
+	// range 1..1000, default 80, access tuner, apply live
+	float normal_torque_gear_ramp_up_a_per_s[5];
+
+	// Normal TORQUE: ramp-down rate of both currents, gears 1-5 [A/s]
+	// range 20..1000, default 40, access tuner, apply live
+	float normal_torque_gear_ramp_down_a_per_s[5];
+
+	// Mountain PAS: phase current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 7.5, 15, 27, 45, 60 }, access tuner, apply live
+	float mountain_pas_gear_phase_a[5];
+
+	// Mountain PAS: battery current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 2.5, 5, 9, 15, 30 }, access tuner, apply live
+	float mountain_pas_gear_battery_a[5];
+
+	// Mountain PAS: ramp-up rate of both currents, gears 1-5 [A/s]
+	// range 1..1000, default 40, access tuner, apply live
+	float mountain_pas_gear_ramp_up_a_per_s[5];
+
+	// Mountain PAS: ramp-down rate of both currents, gears 1-5 [A/s]
+	// range 20..1000, default 40, access tuner, apply live
+	float mountain_pas_gear_ramp_down_a_per_s[5];
+
+	// Mountain TORQUE: phase current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 7.5, 15, 27, 45, 60 }, access tuner, apply live
+	float mountain_torque_gear_phase_a[5];
+
+	// Mountain TORQUE: battery current target at f = 1, gears 1-5 [A]
+	// range 0..100, default { 2.5, 5, 9, 15, 30 }, access tuner, apply live
+	float mountain_torque_gear_battery_a[5];
+
+	// Mountain TORQUE: ramp-up rate of both currents, gears 1-5 [A/s]
+	// range 1..1000, default 80, access tuner, apply live
+	float mountain_torque_gear_ramp_up_a_per_s[5];
+
+	// Mountain TORQUE: ramp-down rate of both currents, gears 1-5 [A/s]
+	// range 20..1000, default 40, access tuner, apply live
+	float mountain_torque_gear_ramp_down_a_per_s[5];
 } params_t;
 
 typedef struct {

@@ -170,14 +170,18 @@ cmd    = cmd × min(limiters)
 - A mode is available when `required_inputs_mask ⊆ healthy_inputs_mask`. The
   ESC advertises the available modes to the display.
 - Adding a mode means one descriptor, one function, its gear tables in the
-  parameter table, and a test. Nothing else switches on the mode.
+  parameter table (`<ride>_<mode>_gear_*`, one element per gear) and their row
+  in `core/assist.c`, and a test. Nothing else switches on the mode.
 - v1 has PAS and TORQUE. HYBRID is post-v1; the registry keeps room for it.
 
 ### Gears and ramp
 
 - Gear tables per mode, separately for Normal and Mountain: phase current,
   battery current, ramp up, ramp down (A/s). Gear 0 is no assist.
-- Both targets ramp together, so gear and mode changes ramp too.
+- Both targets ramp together, so gear and mode changes ramp too. Each target
+  moves at the selected gear's rate in A/s; gear 0 ramps down at gear 1's rate.
+- The speed limit is an input: Normal's region cap, Mountain's own limit, or
+  none. A speed that isn't fresh gives zero assist even with no limit.
 
 ### Battery current (`batt_limit`)
 

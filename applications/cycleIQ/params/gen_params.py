@@ -481,13 +481,15 @@ def gen_source(params, prefix, source, script):
             if cond is None:
                 out += [f"\t// {p.name}: every value of the type is in range"]
                 continue
-            out += [
-                f"\tfor (int i = 0; i < {p.count}; i++) {{",
-                f"\t\tif ({cond}) {{",
-                f"\t\t\treturn reject({pid}, bad_id);",
-                "\t\t}",
-                "\t}",
-            ]
+            body = [f"\t\tif ({cond}) {{"]
+            if len(body[0].expandtabs(4)) > COLUMN_LIMIT:
+                # A local keeps a long name's condition on one line, a form clang-format keeps.
+                body = [f"\t\t{p.ctype} v = p->{p.name}[i];", f"\t\tif ({range_condition(p, 'v', prefix)}) {{"]
+            out += (
+                [f"\tfor (int i = 0; i < {p.count}; i++) {{"]
+                + body
+                + [f"\t\t\treturn reject({pid}, bad_id);", "\t\t}", "\t}"]
+            )
     out += ["\treturn true;", "}"]
     return "\n".join(out) + "\n"
 
