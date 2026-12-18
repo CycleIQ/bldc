@@ -403,10 +403,9 @@ static void test_core_step_wiring(void) {
 	in.now_ms = 5;
 	in.sample_tick = 1000;
 	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
-	in.pins[4].pulse = (sampler_pulse_out_t){ .edge_count = 1,
-		.last_edge_tick = 990,
-		.last_period_ticks = 278,
-		.has_edge = true }; // 60 rpm at 36 magnets
+	in.pins[4].pulse = (sampler_pulse_out_t){
+		.edge_count = 1, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true
+	}; // 60 rpm at 36 magnets
 	core_step(&state, &in, &out);
 	CHECK(signal_ok(&state.pas.cadence_rpm, 5, 0));
 	CHECK_NEAR(state.pas.cadence_rpm.value, 60.0, 0.3);

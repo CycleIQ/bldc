@@ -79,8 +79,7 @@ void pas_step(pas_t *pas, const params_t *p, const pas_input_t *in, uint32_t now
 		return;
 	}
 	if (p == NULL || in == NULL || p->pas_magnets == 0 ||
-			(in->source != PAS_SOURCE_NONE && in->source != PAS_SOURCE_ONE_WIRE &&
-					in->source != PAS_SOURCE_TWO_WIRE)) {
+			(in->source != PAS_SOURCE_NONE && in->source != PAS_SOURCE_ONE_WIRE && in->source != PAS_SOURCE_TWO_WIRE)) {
 		set_missing(pas, true, now_ms);
 		return;
 	}
