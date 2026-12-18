@@ -123,8 +123,10 @@ static void test_wheel_signal_is_copied_from_the_state(void) {
 	CHECK(v.wheel.speed_kph.status == SIGNAL_ABSENT && v.wheel.pulse_age_ms == WHEEL_NO_PULSE_MS);
 	signal_update(&state.wheel.speed_kph, 23.5f, 9);
 	state.wheel.pulse_age_ms = 120;
+	state.wheel.pulse_count = 4321;
 	inputs_view_fold_signals(&v, &state);
-	CHECK(v.wheel.speed_kph.status == SIGNAL_OK && v.wheel.speed_kph.value == 23.5f && v.wheel.pulse_age_ms == 120);
+	CHECK(v.wheel.speed_kph.status == SIGNAL_OK && v.wheel.speed_kph.value == 23.5f && v.wheel.pulse_age_ms == 120 &&
+			v.wheel.pulse_count == 4321);
 }
 
 void run_inputs_view_tests(void) {

@@ -29,6 +29,7 @@ typedef struct {
 typedef struct {
 	signal_f32_t speed_kph;
 	uint32_t pulse_age_ms; // WHEEL_NO_PULSE_MS when none
+	uint32_t pulse_count;
 } wheel_view_t;
 
 typedef struct {

@@ -128,6 +128,36 @@ static void test_first_pulse_reads_zero(void) {
 	CHECK_NEAR(r.wheel.speed_kph.value, 20.0, 0.2);
 }
 
+// Every pulse is counted once, through stops and while the speed reads 0.
+static void test_pulse_count(void) {
+	rig_t r;
+	rig_init(&r, 6, true, UINT32_MAX - 20000);
+	CHECK(r.wheel.pulse_count == 0);
+	r.kph = 20.0f;
+	uint32_t interval = interval_ms(&r, 20.0f); // 66 ms
+	rig_run(&r, 50 * interval);
+	uint32_t moving = r.wheel.pulse_count;
+	CHECK(moving >= 49 && moving <= 50);
+	r.kph = 0.0f;
+	rig_run(&r, 5000);
+	CHECK(r.wheel.pulse_count == moving && r.wheel.speed_kph.value == 0.0f);
+	r.kph = 1.0f; // below the minimum speed, still counted
+	rig_run(&r, 60000);
+	CHECK(r.wheel.speed_kph.value == 0.0f);
+	CHECK(r.wheel.pulse_count - moving >= 45 && r.wheel.pulse_count - moving <= 46); // 60 s at 1 km/h: 45.5 pulses
+
+	uint32_t before = r.wheel.pulse_count;
+	wheel_input_t in = { .source = WHEEL_SOURCE_INVALID, .pulse = { .edge_count = 3 } };
+	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
+	in.source = WHEEL_SOURCE_NONE;
+	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
+	CHECK(r.wheel.pulse_count == before);
+	r.wheel.pulse_count = UINT32_MAX;
+	in.source = WHEEL_SOURCE_PULSE;
+	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
+	CHECK(r.wheel.pulse_count == 2);
+}
+
 static void test_decay_after_a_stop(void) {
 	rig_t r;
 	rig_init(&r, 1, false, 0);
@@ -250,7 +280,7 @@ static void test_core_step_wiring(void) {
 	core_step(&state, &in, &out);
 	CHECK(signal_ok(&state.wheel.speed_kph, 5, 0));
 	CHECK_NEAR(state.wheel.speed_kph.value, 25.0, 0.01);
-	CHECK(state.wheel.pulse_age_ms == 1);
+	CHECK(state.wheel.pulse_age_ms == 1 && state.wheel.pulse_count == 1);
 	CHECK(out.phase_current_a == 0.0f);
 
 	p.pin_role[5] = PARAMS_PIN_ROLE_MOTOR_NTC;
@@ -280,6 +310,7 @@ void run_wheel_tests(void) {
 	RUN_TEST(test_steady_speed_one_pulse_per_rev);
 	RUN_TEST(test_steady_speed_six_pulses_per_rev);
 	RUN_TEST(test_first_pulse_reads_zero);
+	RUN_TEST(test_pulse_count);
 	RUN_TEST(test_decay_after_a_stop);
 	RUN_TEST(test_minimum_speed);
 	RUN_TEST(test_source_from_roles);

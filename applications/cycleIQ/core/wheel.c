@@ -12,6 +12,7 @@ void wheel_init(wheel_t *wheel) {
 	}
 	signal_set_absent(&wheel->speed_kph);
 	wheel->pulse_age_ms = WHEEL_NO_PULSE_MS;
+	wheel->pulse_count = 0;
 }
 
 wheel_source_t wheel_source(const params_t *p, pin_roles_error_t roles, uint8_t *pin) {
@@ -48,6 +49,7 @@ void wheel_step(wheel_t *wheel, const params_t *p, const wheel_input_t *in, uint
 	}
 
 	const sampler_pulse_out_t *o = &in->pulse;
+	wheel->pulse_count += o->edge_count;
 	float speed_kph = 0.0f;
 	if (o->has_edge) {
 		uint32_t age_ticks = in->sample_tick - o->last_edge_tick;

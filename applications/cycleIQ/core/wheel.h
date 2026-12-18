@@ -26,6 +26,7 @@ typedef enum {
 typedef struct {
 	signal_f32_t speed_kph; // >= 0
 	uint32_t pulse_age_ms;  // since the last pulse; WHEEL_NO_PULSE_MS when none or not OK
+	uint32_t pulse_count;   // pulses since start, while the source is PULSE; wraps
 } wheel_t;
 
 // The wheel pin's sampler output for one tick.

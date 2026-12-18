@@ -287,8 +287,8 @@ static void terminal_inputs(int argc, const char **argv) {
 		if (wheel->pulse_age_ms == WHEEL_NO_PULSE_MS) {
 			commands_printf("  wheel:    %.1f km/h, no pulse yet", (double)wheel->speed_kph.value);
 		} else {
-			commands_printf("  wheel:    %.1f km/h, last pulse %.1f s ago", (double)wheel->speed_kph.value,
-					(double)((float)wheel->pulse_age_ms / 1000.0f));
+			commands_printf("  wheel:    %.1f km/h, last pulse %.1f s ago, %u pulses", (double)wheel->speed_kph.value,
+					(double)((float)wheel->pulse_age_ms / 1000.0f), (unsigned)wheel->pulse_count);
 		}
 	} else if (wheel->speed_kph.status == SIGNAL_ABSENT) {
 		commands_printf("  wheel:    none (no wheel or motor_ntc_wheel role)");
