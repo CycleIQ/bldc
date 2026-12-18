@@ -499,6 +499,19 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 1.0f,
 	},
+	[PARAMS_ID_WHEEL_PULSES_PER_REV] = {
+		.id = PARAMS_ID_WHEEL_PULSES_PER_REV,
+		.name = "wheel_pulses_per_rev",
+		.unit = "",
+		.type = PARAMS_TYPE_U8,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 1,
+		.max_int = 64,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -566,6 +579,7 @@ static const params_t defaults = {
 	.brake_digital_active = PARAMS_BRAKE_DIGITAL_ACTIVE_LOW,
 	.brake_analog_threshold_v = 1.5f,
 	.brake_analog_hysteresis_v = 0.2f,
+	.wheel_pulses_per_rev = 1,
 };
 
 void params_defaults(params_t *p) {
@@ -746,6 +760,9 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->brake_analog_hysteresis_v >= 0.0f && p->brake_analog_hysteresis_v <= 1.0f)) {
 		return reject(PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V, bad_id);
+	}
+	if (p->wheel_pulses_per_rev < 1 || p->wheel_pulses_per_rev > 64) {
+		return reject(PARAMS_ID_WHEEL_PULSES_PER_REV, bad_id);
 	}
 	return true;
 }

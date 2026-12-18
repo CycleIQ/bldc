@@ -64,6 +64,7 @@ typedef enum {
 	PARAMS_ID_BRAKE_DIGITAL_ACTIVE,
 	PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V,
 	PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V,
+	PARAMS_ID_WHEEL_PULSES_PER_REV,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -286,6 +287,10 @@ typedef struct {
 	// Analog brake: braking ends below the threshold minus this [V]
 	// range 0..1, default 0.2, access tuner, apply live
 	float brake_analog_hysteresis_v;
+
+	// Wheel sensor pulses per wheel revolution (wheel and NTC + wheel pulse roles)
+	// range 1..64, default 1, access tuner, apply live
+	uint8_t wheel_pulses_per_rev;
 } params_t;
 
 typedef struct {

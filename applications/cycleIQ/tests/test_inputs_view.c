@@ -114,7 +114,23 @@ static void test_sensor_signals_are_copied_from_the_state(void) {
 	CHECK(v.pas.cadence_rpm.value == 61.5f);
 }
 
+static void test_wheel_signal_is_copied_from_the_state(void) {
+	inputs_view_t v;
+	memset(&v, 0, sizeof(v));
+	core_state_t state;
+	core_init(&state);
+	inputs_view_fold_signals(&v, &state);
+	CHECK(v.wheel.speed_kph.status == SIGNAL_ABSENT && v.wheel.pulse_age_ms == WHEEL_NO_PULSE_MS);
+	signal_update(&state.wheel.speed_kph, 23.5f, 9);
+	state.wheel.pulse_age_ms = 120;
+	state.wheel.pulse_count = 4321;
+	inputs_view_fold_signals(&v, &state);
+	CHECK(v.wheel.speed_kph.status == SIGNAL_OK && v.wheel.speed_kph.value == 23.5f && v.wheel.pulse_age_ms == 120 &&
+			v.wheel.pulse_count == 4321);
+}
+
 void run_inputs_view_tests(void) {
+	RUN_TEST(test_wheel_signal_is_copied_from_the_state);
 	RUN_TEST(test_sensor_signals_are_copied_from_the_state);
 	RUN_TEST(test_edges_accumulate_and_period_follows_the_last_tick);
 	RUN_TEST(test_edge_age_wraps_and_is_zero_without_an_edge);

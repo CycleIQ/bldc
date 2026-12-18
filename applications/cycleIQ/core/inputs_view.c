@@ -32,5 +32,8 @@ void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state) {
 		.pedalling = state->pas.pedalling,
 		.direction = state->pas.direction,
 		.over_max_cadence = state->pas.over_max_cadence };
+	view->wheel = (wheel_view_t){ .speed_kph = state->wheel.speed_kph,
+		.pulse_age_ms = state->wheel.pulse_age_ms,
+		.pulse_count = state->wheel.pulse_count };
 	view->brake = (brake_view_t){ .braking = state->brake.braking, .analog_v = state->brake.analog_v };
 }

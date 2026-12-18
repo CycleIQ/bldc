@@ -10,6 +10,7 @@ void core_init(core_state_t *state) {
 	}
 	memset(state, 0, sizeof(*state));
 	pas_init(&state->pas);
+	wheel_init(&state->wheel);
 	brake_init(&state->brake);
 }
 
@@ -25,6 +26,16 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	}
 	pas_step(&state->pas, in->params, &pas, in->now_ms);
 
+	wheel_input_t wheel = { .source = wheel_source(in->params, in->pin_roles.error, &pin),
+		.sample_tick = in->sample_tick };
+	if (wheel.source == WHEEL_SOURCE_PULSE) {
+		if (in->pins[pin].role == in->params->pin_role[pin]) {
+			wheel.pulse = in->pins[pin].pulse;
+		} else {
+			wheel.source = WHEEL_SOURCE_INVALID;
+		}
+	}
+	wheel_step(&state->wheel, in->params, &wheel, in->now_ms);
 	brake_input_t brake = { .roles = in->pin_roles.error, .adc_ref_v = in->adc_ref_v };
 	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
 		brake.pins[i] =
