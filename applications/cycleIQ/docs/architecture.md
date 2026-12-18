@@ -169,7 +169,8 @@ cmd    = cmd × min(limiters)
 - A mode is available when `required_inputs_mask ⊆ healthy_inputs_mask`. The
   ESC advertises the available modes to the display.
 - Adding a mode means one descriptor, one function, its gear tables in the
-  parameter table, and a test. Nothing else switches on the mode.
+  parameter table (`<ride>_<mode>_gear_*`, one element per gear) and their row
+  in `core/assist.c`, and a test. Nothing else switches on the mode.
 - v1 has PAS and TORQUE. HYBRID is post-v1; the registry keeps room for it.
 
 ### Gears and ramp

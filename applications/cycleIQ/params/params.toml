@@ -149,54 +149,198 @@ access = "tuner"
 apply = "live"
 description = "TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]"
 
-# Gear tables (docs/spec.md, "Gears"): gears 1 to 5 per mode and ride mode;
-# gear 0 is no assist. 20 elements, five gears per block, in the order
-# [Normal PAS, Normal TORQUE, Mountain PAS, Mountain TORQUE]. core/assist.h reads them.
-[[param]]
-name = "gear_phase_a"
-type = "f32"
-unit = "A"
-count = 20
-min = 0.0
-max = 100.0
-default = [6.0, 9.0, 15.0, 21.0, 30.0, 6.0, 9.0, 15.0, 21.0, 30.0, 7.5, 15.0, 27.0, 45.0, 60.0, 7.5, 15.0, 27.0, 45.0, 60.0]
-access = "tuner"
-apply = "live"
-description = "Gear phase current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5"
+# Gear tables (docs/spec.md, "Gears"): per ride mode and mode, one element per
+# gear 1 to 5; gear 0 is no assist. core/assist.c reads them.
+# The ramp-down floor bounds run-on after pedalling stops: 100 A / 20 A/s = 5 s at most.
 
 [[param]]
-name = "gear_battery_a"
+name = "normal_pas_gear_phase_a"
 type = "f32"
 unit = "A"
-count = 20
+count = 5
 min = 0.0
 max = 100.0
-default = [2.0, 3.0, 5.0, 7.0, 10.0, 2.0, 3.0, 5.0, 7.0, 10.0, 2.5, 5.0, 9.0, 15.0, 30.0, 2.5, 5.0, 9.0, 15.0, 30.0]
+default = [6.0, 9.0, 15.0, 21.0, 30.0]
 access = "tuner"
 apply = "live"
-description = "Gear battery current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5"
+description = "Normal PAS: phase current target at f = 1, gears 1-5"
 
 [[param]]
-name = "gear_ramp_up_a_per_s"
+name = "normal_pas_gear_battery_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [2.0, 3.0, 5.0, 7.0, 10.0]
+access = "tuner"
+apply = "live"
+description = "Normal PAS: battery current target at f = 1, gears 1-5"
+
+[[param]]
+name = "normal_pas_gear_ramp_up_a_per_s"
 type = "f32"
 unit = "A/s"
-count = 20
+count = 5
 min = 1.0
 max = 1000.0
-default = [40.0, 40.0, 40.0, 40.0, 40.0, 80.0, 80.0, 80.0, 80.0, 80.0, 40.0, 40.0, 40.0, 40.0, 40.0, 80.0, 80.0, 80.0, 80.0, 80.0]
+default = 40.0
 access = "tuner"
 apply = "live"
-description = "Gear ramp-up rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5"
+description = "Normal PAS: ramp-up rate of both currents, gears 1-5"
 
 [[param]]
-# The floor bounds run-on after pedalling stops: 100 A / 20 A/s = 5 s at most.
-name = "gear_ramp_down_a_per_s"
+name = "normal_pas_gear_ramp_down_a_per_s"
 type = "f32"
 unit = "A/s"
-count = 20
+count = 5
 min = 20.0
 max = 1000.0
 default = 40.0
 access = "tuner"
 apply = "live"
-description = "Gear ramp-down rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5"
+description = "Normal PAS: ramp-down rate of both currents, gears 1-5"
+
+[[param]]
+name = "normal_torque_gear_phase_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [6.0, 9.0, 15.0, 21.0, 30.0]
+access = "tuner"
+apply = "live"
+description = "Normal TORQUE: phase current target at f = 1, gears 1-5"
+
+[[param]]
+name = "normal_torque_gear_battery_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [2.0, 3.0, 5.0, 7.0, 10.0]
+access = "tuner"
+apply = "live"
+description = "Normal TORQUE: battery current target at f = 1, gears 1-5"
+
+[[param]]
+name = "normal_torque_gear_ramp_up_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 1.0
+max = 1000.0
+default = 80.0
+access = "tuner"
+apply = "live"
+description = "Normal TORQUE: ramp-up rate of both currents, gears 1-5"
+
+[[param]]
+name = "normal_torque_gear_ramp_down_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 20.0
+max = 1000.0
+default = 40.0
+access = "tuner"
+apply = "live"
+description = "Normal TORQUE: ramp-down rate of both currents, gears 1-5"
+
+[[param]]
+name = "mountain_pas_gear_phase_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [7.5, 15.0, 27.0, 45.0, 60.0]
+access = "tuner"
+apply = "live"
+description = "Mountain PAS: phase current target at f = 1, gears 1-5"
+
+[[param]]
+name = "mountain_pas_gear_battery_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [2.5, 5.0, 9.0, 15.0, 30.0]
+access = "tuner"
+apply = "live"
+description = "Mountain PAS: battery current target at f = 1, gears 1-5"
+
+[[param]]
+name = "mountain_pas_gear_ramp_up_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 1.0
+max = 1000.0
+default = 40.0
+access = "tuner"
+apply = "live"
+description = "Mountain PAS: ramp-up rate of both currents, gears 1-5"
+
+[[param]]
+name = "mountain_pas_gear_ramp_down_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 20.0
+max = 1000.0
+default = 40.0
+access = "tuner"
+apply = "live"
+description = "Mountain PAS: ramp-down rate of both currents, gears 1-5"
+
+[[param]]
+name = "mountain_torque_gear_phase_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [7.5, 15.0, 27.0, 45.0, 60.0]
+access = "tuner"
+apply = "live"
+description = "Mountain TORQUE: phase current target at f = 1, gears 1-5"
+
+[[param]]
+name = "mountain_torque_gear_battery_a"
+type = "f32"
+unit = "A"
+count = 5
+min = 0.0
+max = 100.0
+default = [2.5, 5.0, 9.0, 15.0, 30.0]
+access = "tuner"
+apply = "live"
+description = "Mountain TORQUE: battery current target at f = 1, gears 1-5"
+
+[[param]]
+name = "mountain_torque_gear_ramp_up_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 1.0
+max = 1000.0
+default = 80.0
+access = "tuner"
+apply = "live"
+description = "Mountain TORQUE: ramp-up rate of both currents, gears 1-5"
+
+[[param]]
+name = "mountain_torque_gear_ramp_down_a_per_s"
+type = "f32"
+unit = "A/s"
+count = 5
+min = 20.0
+max = 1000.0
+default = 40.0
+access = "tuner"
+apply = "live"
+description = "Mountain TORQUE: ramp-down rate of both currents, gears 1-5"

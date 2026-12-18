@@ -21,17 +21,32 @@ static assist_inputs_t inputs(float f, uint8_t gear, float speed_kph, float limi
 	return in;
 }
 
-static unsigned idx(uint8_t ride, uint8_t mode, uint8_t gear) {
-	return ((unsigned)ride * MODE_COUNT + mode) * ASSIST_GEAR_COUNT + gear - 1u;
+enum { PHASE, BATTERY, UP, DOWN };
+
+static float *table(params_t *p, uint8_t ride, uint8_t mode, int field) {
+	float *t[MODE_RIDE_COUNT][MODE_COUNT][4] = {
+		[MODE_RIDE_NORMAL] = {
+			[MODE_ID_PAS] = { p->normal_pas_gear_phase_a, p->normal_pas_gear_battery_a,
+					p->normal_pas_gear_ramp_up_a_per_s, p->normal_pas_gear_ramp_down_a_per_s },
+			[MODE_ID_TORQUE] = { p->normal_torque_gear_phase_a, p->normal_torque_gear_battery_a,
+					p->normal_torque_gear_ramp_up_a_per_s, p->normal_torque_gear_ramp_down_a_per_s },
+		},
+		[MODE_RIDE_MOUNTAIN] = {
+			[MODE_ID_PAS] = { p->mountain_pas_gear_phase_a, p->mountain_pas_gear_battery_a,
+					p->mountain_pas_gear_ramp_up_a_per_s, p->mountain_pas_gear_ramp_down_a_per_s },
+			[MODE_ID_TORQUE] = { p->mountain_torque_gear_phase_a, p->mountain_torque_gear_battery_a,
+					p->mountain_torque_gear_ramp_up_a_per_s, p->mountain_torque_gear_ramp_down_a_per_s },
+		},
+	};
+	return t[ride][mode][field];
 }
 
 static void set_gear(
 		params_t *p, uint8_t ride, uint8_t mode, uint8_t gear, float phase_a, float battery_a, float up, float down) {
-	unsigned i = idx(ride, mode, gear);
-	p->gear_phase_a[i] = phase_a;
-	p->gear_battery_a[i] = battery_a;
-	p->gear_ramp_up_a_per_s[i] = up;
-	p->gear_ramp_down_a_per_s[i] = down;
+	table(p, ride, mode, PHASE)[gear - 1] = phase_a;
+	table(p, ride, mode, BATTERY)[gear - 1] = battery_a;
+	table(p, ride, mode, UP)[gear - 1] = up;
+	table(p, ride, mode, DOWN)[gear - 1] = down;
 }
 
 static void steps(assist_state_t *s, const params_t *p, const assist_inputs_t *in, int n) {
@@ -124,10 +139,10 @@ static void test_gear_tables(void) {
 	CHECK(!assist_gear(&p, MODE_ID_PAS, MODE_RIDE_NORMAL, 1, 0));
 
 	// Out-of-range values would mean more assist or a ramp that never ends.
-	p.gear_battery_a[idx(MODE_RIDE_NORMAL, MODE_ID_PAS, 2)] = NAN;
-	p.gear_phase_a[idx(MODE_RIDE_NORMAL, MODE_ID_PAS, 3)] = 151.0f;
-	p.gear_ramp_up_a_per_s[idx(MODE_RIDE_NORMAL, MODE_ID_PAS, 4)] = 0.0f;
-	p.gear_ramp_down_a_per_s[idx(MODE_RIDE_NORMAL, MODE_ID_PAS, 5)] = -1.0f;
+	table(&p, MODE_RIDE_NORMAL, MODE_ID_PAS, BATTERY)[1] = NAN;
+	table(&p, MODE_RIDE_NORMAL, MODE_ID_PAS, PHASE)[2] = 101.0f;
+	table(&p, MODE_RIDE_NORMAL, MODE_ID_PAS, UP)[3] = 0.0f;
+	table(&p, MODE_RIDE_NORMAL, MODE_ID_PAS, DOWN)[4] = 19.0f;
 	for (uint8_t gear = 2; gear <= 5; gear++) {
 		CHECK(!assist_gear(&p, MODE_ID_PAS, MODE_RIDE_NORMAL, gear, &g));
 		CHECK_NEAR(g.phase_a + g.battery_a + g.ramp_up_a_per_s + g.ramp_down_a_per_s, 0.0, 0.0);
@@ -294,7 +309,7 @@ static void test_reset_and_cuts(void) {
 
 	in.mode = MODE_ID_PAS;
 	steps(&s, &p, &in, 1000);
-	p.gear_phase_a[idx(MODE_RIDE_NORMAL, MODE_ID_PAS, 3)] = NAN;
+	table(&p, MODE_RIDE_NORMAL, MODE_ID_PAS, PHASE)[2] = NAN;
 	assist_step(&s, &p, &in, DT_S);
 	CHECK_NEAR(s.phase_a + s.battery_a, 0.0, 0.0);
 
@@ -338,10 +353,11 @@ static void test_dt(void) {
 static void test_run_on_bound(void) {
 	params_t p;
 	params_defaults(&p);
-	float max_a = params_meta[PARAMS_ID_GEAR_PHASE_A].max_f32;
-	float min_down = params_meta[PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S].min_f32;
-	set_gear(&p, MODE_RIDE_MOUNTAIN, MODE_ID_TORQUE, 5, max_a, params_meta[PARAMS_ID_GEAR_BATTERY_A].max_f32,
-			params_meta[PARAMS_ID_GEAR_RAMP_UP_A_PER_S].max_f32, min_down);
+	float max_a = params_meta[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A].max_f32;
+	float min_down = params_meta[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S].min_f32;
+	set_gear(&p, MODE_RIDE_MOUNTAIN, MODE_ID_TORQUE, 5, max_a,
+			params_meta[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A].max_f32,
+			params_meta[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S].max_f32, min_down);
 	CHECK(params_validate(&p, 0));
 	assist_state_t s = { 0 };
 	assist_inputs_t in = inputs(1.0f, 5, 10.0f, 25.0f);

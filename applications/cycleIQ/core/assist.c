@@ -4,16 +4,45 @@
 
 #include <float.h>
 #include <math.h>
+#include <stddef.h>
 
-#define GEAR_TABLE_LEN (MODE_RIDE_COUNT * MODE_COUNT * ASSIST_GEAR_COUNT)
-#define TABLE_LEN(field) (sizeof(((params_t *)0)->field) / sizeof(((params_t *)0)->field[0]))
-_Static_assert(TABLE_LEN(gear_phase_a) == GEAR_TABLE_LEN, "gear_phase_a doesn't match rides x modes x gears");
-_Static_assert(TABLE_LEN(gear_battery_a) == GEAR_TABLE_LEN, "gear_battery_a doesn't match rides x modes x gears");
-_Static_assert(TABLE_LEN(gear_ramp_up_a_per_s) == GEAR_TABLE_LEN, "gear_ramp_up_a_per_s doesn't match");
-_Static_assert(TABLE_LEN(gear_ramp_down_a_per_s) == GEAR_TABLE_LEN, "gear_ramp_down_a_per_s doesn't match");
+typedef struct {
+	size_t offset;
+	params_id_t id;
+} gear_field_t;
 
-static bool in_range(float v, params_id_t id) {
-	return v >= params_meta[id].min_f32 && v <= params_meta[id].max_f32;
+typedef struct {
+	gear_field_t phase_a, battery_a, ramp_up_a_per_s, ramp_down_a_per_s;
+} gear_table_t;
+
+#define GEAR_FIELD(lo, UP, f, F) { offsetof(params_t, lo##_gear_##f), PARAMS_ID_##UP##_GEAR_##F }
+#define GEAR_TABLE(lo, UP)                                                                                             \
+	{ GEAR_FIELD(lo, UP, phase_a, PHASE_A), GEAR_FIELD(lo, UP, battery_a, BATTERY_A),                                  \
+		GEAR_FIELD(lo, UP, ramp_up_a_per_s, RAMP_UP_A_PER_S),                                                          \
+		GEAR_FIELD(lo, UP, ramp_down_a_per_s, RAMP_DOWN_A_PER_S) }
+
+static const gear_table_t gear_tables[MODE_RIDE_COUNT][MODE_COUNT] = {
+	[MODE_RIDE_NORMAL] = {
+		[MODE_ID_PAS] = GEAR_TABLE(normal_pas, NORMAL_PAS),
+		[MODE_ID_TORQUE] = GEAR_TABLE(normal_torque, NORMAL_TORQUE),
+	},
+	[MODE_RIDE_MOUNTAIN] = {
+		[MODE_ID_PAS] = GEAR_TABLE(mountain_pas, MOUNTAIN_PAS),
+		[MODE_ID_TORQUE] = GEAR_TABLE(mountain_torque, MOUNTAIN_TORQUE),
+	},
+};
+
+// A mode added to the registry without its gear tables fails here.
+_Static_assert(sizeof(gear_tables[0]) / sizeof(gear_tables[0][0]) == MODE_COUNT, "gear_tables needs every mode");
+
+// Out-of-range values would mean more assist or a ramp that never ends.
+static bool gear_value(const params_t *params, gear_field_t f, uint8_t gear, float *out) {
+	if (params_meta[f.id].count != ASSIST_GEAR_COUNT) {
+		return false;
+	}
+	float v = ((const float *)((const char *)params + f.offset))[gear - 1u];
+	*out = v;
+	return v >= params_meta[f.id].min_f32 && v <= params_meta[f.id].max_f32;
 }
 
 bool assist_gear(const params_t *params, uint8_t mode, uint8_t ride, uint8_t gear, assist_gear_t *out) {
@@ -27,16 +56,11 @@ bool assist_gear(const params_t *params, uint8_t mode, uint8_t ride, uint8_t gea
 	if (params == 0 || mode >= MODE_COUNT || ride >= MODE_RIDE_COUNT || gear < 1 || gear > ASSIST_GEAR_COUNT) {
 		return false;
 	}
-	unsigned i = ((unsigned)ride * MODE_COUNT + mode) * ASSIST_GEAR_COUNT + (gear - 1u);
-	assist_gear_t g = {
-		.phase_a = params->gear_phase_a[i],
-		.battery_a = params->gear_battery_a[i],
-		.ramp_up_a_per_s = params->gear_ramp_up_a_per_s[i],
-		.ramp_down_a_per_s = params->gear_ramp_down_a_per_s[i],
-	};
-	if (!in_range(g.phase_a, PARAMS_ID_GEAR_PHASE_A) || !in_range(g.battery_a, PARAMS_ID_GEAR_BATTERY_A) ||
-			!in_range(g.ramp_up_a_per_s, PARAMS_ID_GEAR_RAMP_UP_A_PER_S) ||
-			!in_range(g.ramp_down_a_per_s, PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S)) {
+	const gear_table_t *t = &gear_tables[ride][mode];
+	assist_gear_t g;
+	if (!gear_value(params, t->phase_a, gear, &g.phase_a) || !gear_value(params, t->battery_a, gear, &g.battery_a) ||
+			!gear_value(params, t->ramp_up_a_per_s, gear, &g.ramp_up_a_per_s) ||
+			!gear_value(params, t->ramp_down_a_per_s, gear, &g.ramp_down_a_per_s)) {
 		return false;
 	}
 	*out = g;

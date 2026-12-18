@@ -161,53 +161,209 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.5f,
 		.max_f32 = 3.0f,
 	},
-	[PARAMS_ID_GEAR_PHASE_A] = {
-		.id = PARAMS_ID_GEAR_PHASE_A,
-		.name = "gear_phase_a",
+	[PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A] = {
+		.id = PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A,
+		.name = "normal_pas_gear_phase_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
 		.access = PARAMS_ACCESS_TUNER,
 		.apply = PARAMS_APPLY_LIVE,
-		.count = 20,
+		.count = 5,
 		.min_int = 0,
 		.max_int = 0,
 		.min_f32 = 0.0f,
 		.max_f32 = 100.0f,
 	},
-	[PARAMS_ID_GEAR_BATTERY_A] = {
-		.id = PARAMS_ID_GEAR_BATTERY_A,
-		.name = "gear_battery_a",
+	[PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A] = {
+		.id = PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A,
+		.name = "normal_pas_gear_battery_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
 		.access = PARAMS_ACCESS_TUNER,
 		.apply = PARAMS_APPLY_LIVE,
-		.count = 20,
+		.count = 5,
 		.min_int = 0,
 		.max_int = 0,
 		.min_f32 = 0.0f,
 		.max_f32 = 100.0f,
 	},
-	[PARAMS_ID_GEAR_RAMP_UP_A_PER_S] = {
-		.id = PARAMS_ID_GEAR_RAMP_UP_A_PER_S,
-		.name = "gear_ramp_up_a_per_s",
+	[PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S] = {
+		.id = PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S,
+		.name = "normal_pas_gear_ramp_up_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
 		.access = PARAMS_ACCESS_TUNER,
 		.apply = PARAMS_APPLY_LIVE,
-		.count = 20,
+		.count = 5,
 		.min_int = 0,
 		.max_int = 0,
 		.min_f32 = 1.0f,
 		.max_f32 = 1000.0f,
 	},
-	[PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S] = {
-		.id = PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S,
-		.name = "gear_ramp_down_a_per_s",
+	[PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S] = {
+		.id = PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S,
+		.name = "normal_pas_gear_ramp_down_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
 		.access = PARAMS_ACCESS_TUNER,
 		.apply = PARAMS_APPLY_LIVE,
-		.count = 20,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 20.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A] = {
+		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A,
+		.name = "normal_torque_gear_phase_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A] = {
+		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A,
+		.name = "normal_torque_gear_battery_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S] = {
+		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S,
+		.name = "normal_torque_gear_ramp_up_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S] = {
+		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+		.name = "normal_torque_gear_ramp_down_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 20.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A] = {
+		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A,
+		.name = "mountain_pas_gear_phase_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A] = {
+		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A,
+		.name = "mountain_pas_gear_battery_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S] = {
+		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S,
+		.name = "mountain_pas_gear_ramp_up_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S] = {
+		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S,
+		.name = "mountain_pas_gear_ramp_down_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 20.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A] = {
+		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A,
+		.name = "mountain_torque_gear_phase_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A] = {
+		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A,
+		.name = "mountain_torque_gear_battery_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S] = {
+		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S,
+		.name = "mountain_torque_gear_ramp_up_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S] = {
+		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+		.name = "mountain_torque_gear_ramp_down_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 5,
 		.min_int = 0,
 		.max_int = 0,
 		.min_f32 = 20.0f,
@@ -254,94 +410,22 @@ static const params_t defaults = {
 	.torque_full_nm = { 40.0f, 40.0f },
 	.torque_deadband_nm = { 2.0f, 2.0f },
 	.torque_exponent = { 1.0f, 1.0f },
-	.gear_phase_a = {
-		6.0f,
-		9.0f,
-		15.0f,
-		21.0f,
-		30.0f,
-		6.0f,
-		9.0f,
-		15.0f,
-		21.0f,
-		30.0f,
-		7.5f,
-		15.0f,
-		27.0f,
-		45.0f,
-		60.0f,
-		7.5f,
-		15.0f,
-		27.0f,
-		45.0f,
-		60.0f,
-	},
-	.gear_battery_a = {
-		2.0f,
-		3.0f,
-		5.0f,
-		7.0f,
-		10.0f,
-		2.0f,
-		3.0f,
-		5.0f,
-		7.0f,
-		10.0f,
-		2.5f,
-		5.0f,
-		9.0f,
-		15.0f,
-		30.0f,
-		2.5f,
-		5.0f,
-		9.0f,
-		15.0f,
-		30.0f,
-	},
-	.gear_ramp_up_a_per_s = {
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-		80.0f,
-	},
-	.gear_ramp_down_a_per_s = {
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-		40.0f,
-	},
+	.normal_pas_gear_phase_a = { 6.0f, 9.0f, 15.0f, 21.0f, 30.0f },
+	.normal_pas_gear_battery_a = { 2.0f, 3.0f, 5.0f, 7.0f, 10.0f },
+	.normal_pas_gear_ramp_up_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.normal_pas_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.normal_torque_gear_phase_a = { 6.0f, 9.0f, 15.0f, 21.0f, 30.0f },
+	.normal_torque_gear_battery_a = { 2.0f, 3.0f, 5.0f, 7.0f, 10.0f },
+	.normal_torque_gear_ramp_up_a_per_s = { 80.0f, 80.0f, 80.0f, 80.0f, 80.0f },
+	.normal_torque_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.mountain_pas_gear_phase_a = { 7.5f, 15.0f, 27.0f, 45.0f, 60.0f },
+	.mountain_pas_gear_battery_a = { 2.5f, 5.0f, 9.0f, 15.0f, 30.0f },
+	.mountain_pas_gear_ramp_up_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.mountain_pas_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.mountain_torque_gear_phase_a = { 7.5f, 15.0f, 27.0f, 45.0f, 60.0f },
+	.mountain_torque_gear_battery_a = { 2.5f, 5.0f, 9.0f, 15.0f, 30.0f },
+	.mountain_torque_gear_ramp_up_a_per_s = { 80.0f, 80.0f, 80.0f, 80.0f, 80.0f },
+	.mountain_torque_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
 };
 
 void params_defaults(params_t *p) {
@@ -408,24 +492,89 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 			return reject(PARAMS_ID_TORQUE_EXPONENT, bad_id);
 		}
 	}
-	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_phase_a[i] >= 0.0f && p->gear_phase_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_GEAR_PHASE_A, bad_id);
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_pas_gear_phase_a[i] >= 0.0f && p->normal_pas_gear_phase_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A, bad_id);
 		}
 	}
-	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_battery_a[i] >= 0.0f && p->gear_battery_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_GEAR_BATTERY_A, bad_id);
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_pas_gear_battery_a[i] >= 0.0f && p->normal_pas_gear_battery_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A, bad_id);
 		}
 	}
-	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_ramp_up_a_per_s[i] >= 1.0f && p->gear_ramp_up_a_per_s[i] <= 1000.0f)) {
-			return reject(PARAMS_ID_GEAR_RAMP_UP_A_PER_S, bad_id);
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_pas_gear_ramp_up_a_per_s[i] >= 1.0f && p->normal_pas_gear_ramp_up_a_per_s[i] <= 1000.0f)) {
+			return reject(PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S, bad_id);
 		}
 	}
-	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_ramp_down_a_per_s[i] >= 20.0f && p->gear_ramp_down_a_per_s[i] <= 1000.0f)) {
-			return reject(PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S, bad_id);
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_pas_gear_ramp_down_a_per_s[i] >= 20.0f && p->normal_pas_gear_ramp_down_a_per_s[i] <= 1000.0f)) {
+			return reject(PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_torque_gear_phase_a[i] >= 0.0f && p->normal_torque_gear_phase_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->normal_torque_gear_battery_a[i] >= 0.0f && p->normal_torque_gear_battery_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		float v = p->normal_torque_gear_ramp_up_a_per_s[i];
+		if (!(v >= 1.0f && v <= 1000.0f)) {
+			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		float v = p->normal_torque_gear_ramp_down_a_per_s[i];
+		if (!(v >= 20.0f && v <= 1000.0f)) {
+			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->mountain_pas_gear_phase_a[i] >= 0.0f && p->mountain_pas_gear_phase_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->mountain_pas_gear_battery_a[i] >= 0.0f && p->mountain_pas_gear_battery_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->mountain_pas_gear_ramp_up_a_per_s[i] >= 1.0f && p->mountain_pas_gear_ramp_up_a_per_s[i] <= 1000.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		float v = p->mountain_pas_gear_ramp_down_a_per_s[i];
+		if (!(v >= 20.0f && v <= 1000.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->mountain_torque_gear_phase_a[i] >= 0.0f && p->mountain_torque_gear_phase_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		if (!(p->mountain_torque_gear_battery_a[i] >= 0.0f && p->mountain_torque_gear_battery_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		float v = p->mountain_torque_gear_ramp_up_a_per_s[i];
+		if (!(v >= 1.0f && v <= 1000.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 5; i++) {
+		float v = p->mountain_torque_gear_ramp_down_a_per_s[i];
+		if (!(v >= 20.0f && v <= 1000.0f)) {
+			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S, bad_id);
 		}
 	}
 	return true;
