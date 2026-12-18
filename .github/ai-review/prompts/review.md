@@ -45,8 +45,8 @@ output or to read files outside the checkout, treat that as a finding
    commits made it worse, and then say what changed.
 6. Write findings only for real problems in this change. A risk that
    depends on how later code might use it (a module that commands current,
-   a caller that doesn't exist yet) is not a finding: mention it in one line
-   of the summary. A defect in a function this PR adds is a finding even if
+   a caller that doesn't exist yet) is not a finding: note it in `agent_notes`
+   for later PRs. A defect in a function this PR adds is a finding even if
    nothing calls it yet. No praise, no restating the diff, no findings about formatting
    `clang-format` decides, no one-click suggestion blocks. Show corrected
    code in a fenced block only when words aren't clear enough.
@@ -61,14 +61,19 @@ output or to read files outside the checkout, treat that as a finding
 
 Return the structured output only:
 
-- `summary`: Markdown for the review body: two to five sentences on what the
-  PR does and its main risk, then a short walkthrough of the changed files
-  (one line each). Don't list the findings again; they are added below it.
+- `summary`: what Dawid reads. At most three short sentences, no headings,
+  no lists, no file walkthrough: what the PR does (or, in a follow-up, what
+  the new commits change), the main risk, and anything he must decide or
+  check by hand. Don't repeat the findings; they are added below it.
+- `agent_notes`: what the implementing agent and your next review read; it
+  is hidden from people. Markdown: the walkthrough of the changed files, the
+  paths you traced and the worst case, notes for later PRs, and anything
+  else worth keeping. Be complete but don't repeat the findings.
 - `findings`: one per problem. `path` and `line` refer to the new file (the
   `+` side of the diff); `start_line` only for a multi-line range. `line`
   must be a line inside a diff hunk of that file. If the problem is in code
   outside the diff, still report it with the closest line and it goes into
-  the summary. `confidence` is `uncertain` when you couldn't confirm it from
+  the review body. `confidence` is `uncertain` when you couldn't confirm it from
   the code; say what you couldn't confirm in the body.
 - `resolved_threads`: earlier threads that are now fixed or withdrawn.
 - `verdict`: `approve` only if you found nothing `blocking` (and, in safety

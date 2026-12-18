@@ -6,6 +6,7 @@ Run from the repo root:
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -144,6 +145,41 @@ class DecisionTests(unittest.TestCase):
         body = rv.finding_body(finding(severity="should-fix"), False)
         self.assertFalse(rv.read_marker(rv.FINDING_MARK, body)["blocks"])
         self.assertIsNone(rv.read_marker(rv.FINDING_MARK, "no marker"))
+
+
+class NotesTests(unittest.TestCase):
+    def test_notes_are_hidden_and_round_trip(self):
+        out = {"summary": "Short.", "verdict": "approve",
+               "verdict_reason": "ok", "general_concern": False,
+               "findings": [],
+               "agent_notes": "- traced `a.c`\n- x --> y <!-- z"}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {})
+        notes = rv.read_notes(body)
+        self.assertIn("traced `a.c`", notes)
+        self.assertNotIn("-->", notes)  # can't end the comment early
+        visible = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+        self.assertNotIn("traced", visible)
+        self.assertIn("Short.", visible)
+        self.assertEqual(rv.read_marker(rv.REVIEW_MARK, body)["head"],
+                         "h" * 40)
+
+    def test_no_notes_no_block(self):
+        out = {"summary": "s", "verdict": "approve", "verdict_reason": "r",
+               "general_concern": False, "findings": [], "agent_notes": ""}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {})
+        self.assertNotIn(rv.NOTES_MARK, body)
+
+    def test_earlier_notes_oldest_first(self):
+        def rev(head, notes):
+            out = {"summary": "s", "verdict": "approve",
+                   "verdict_reason": "r", "general_concern": False,
+                   "findings": [], "agent_notes": notes}
+            return {"body": rv.review_body(out, [], "APPROVE", False,
+                                           head * 40, {})}
+        text = rv.earlier_notes([rev("a", "first"),
+                                 {"body": "no notes"}, rev("b", "second")])
+        self.assertLess(text.index("first"), text.index("second"))
+        self.assertIn("Review of " + "a" * 12, text)
 
 
 class ScopeTests(unittest.TestCase):

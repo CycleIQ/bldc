@@ -56,8 +56,17 @@ A review should take one or two rounds, not a stream of new nits:
 - Only the first three nits of a full review are posted.
 - Comments and docs are never more than `nit` (comments stay minimal).
   Risks that depend on how later code might use this code go in the
-  summary, not in findings; a defect in a function the PR adds is still a
+  agent notes, not in findings; a defect in a function the PR adds is still a
   finding.
+
+### What the review says
+
+The visible review is for people: at most three sentences (in a follow-up,
+only about the new commits), the findings count and the verdict. The detail
+(walkthrough, traced paths, notes for later PRs) goes in a hidden
+`<!-- ai-review:notes ... -->` block in the same body. GitHub doesn't show
+it, but agents reading the review through the API do. A follow-up review
+gets the earlier notes as `previous_notes.md` and builds on them.
 
 ### Who decides the verdict
 
