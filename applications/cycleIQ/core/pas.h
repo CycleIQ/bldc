@@ -28,7 +28,7 @@ typedef enum {
 } pas_direction_t;
 
 typedef struct {
-	signal_f32_t cadence_rpm; // crank rpm, >= 0 whatever the direction; 0 when stopped
+	signal_f32_t cadence_rpm; // crank rpm, >= 0; 0 when stopped or turning backward
 	signal_f32_t pedalling;   // 1 or 0
 	uint8_t direction;        // pas_direction_t; 1-wire is forward once a pulse was seen
 	bool over_max_cadence;    // with hysteresis; false unless cadence_rpm is OK

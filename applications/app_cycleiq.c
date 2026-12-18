@@ -146,6 +146,7 @@ static THD_FUNCTION(control_thread, arg) {
 		hal_inputs_read(&core_inputs);
 		core_step(&core_state, &core_inputs, &core_outputs);
 		bool driving = hal_motor_apply(&core_outputs);
+		// After core_step() for this tick's sensor signals, after apply so it doesn't delay the command.
 		record_inputs(&core_inputs, &core_state);
 
 		uint32_t tick_timer = timer_time_now() - tick_start;

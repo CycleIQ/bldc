@@ -275,7 +275,7 @@ static void test_two_wire_backward(void) {
 	bool ever = false;
 	for (int i = 0; i < 2000; i++) {
 		rig_tick(&r);
-		ever = ever || pedalling(&r) || r.pas.direction != PAS_DIRECTION_BACKWARD;
+		ever = ever || pedalling(&r) || r.pas.direction != PAS_DIRECTION_BACKWARD || r.pas.cadence_rpm.value != 0.0f;
 	}
 	CHECK(!ever);
 	CHECK(signal_ok(&r.pas.cadence_rpm, r.now_ms, 0));
