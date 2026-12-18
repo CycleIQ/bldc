@@ -6,6 +6,7 @@ Run from the repo root:
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -144,6 +145,87 @@ class DecisionTests(unittest.TestCase):
         body = rv.finding_body(finding(severity="should-fix"), False)
         self.assertFalse(rv.read_marker(rv.FINDING_MARK, body)["blocks"])
         self.assertIsNone(rv.read_marker(rv.FINDING_MARK, "no marker"))
+
+
+class NotesTests(unittest.TestCase):
+    def test_footer_names_the_app(self):
+        out = {"summary": "Short.", "verdict": "approve",
+               "verdict_reason": "ok", "general_concern": False,
+               "findings": [], "agent_notes": ""}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {},
+                              slug="some-app")
+        self.assertIn("`@some-app review`", body)
+        self.assertNotIn("<app>", body)
+
+    def test_notes_are_hidden_and_round_trip(self):
+        out = {"summary": "Short.", "verdict": "approve",
+               "verdict_reason": "ok", "general_concern": False,
+               "findings": [],
+               "agent_notes": "- traced `a.c`\n- x --> y <!-- z"}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {})
+        notes = rv.read_notes(body)
+        self.assertIn("traced `a.c`", notes)
+        self.assertNotIn("--", notes)  # can't end the comment early
+        visible = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+        self.assertNotIn("traced", visible)
+        self.assertIn("Short.", visible)
+        self.assertEqual(rv.read_marker(rv.REVIEW_MARK, body)["head"],
+                         "h" * 40)
+
+    def test_long_notes_are_truncated(self):
+        out = {"summary": "s", "verdict": "approve", "verdict_reason": "r",
+               "general_concern": False, "findings": [],
+               "agent_notes": "x" * 100000}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {})
+        self.assertLess(len(body), 30000)
+        self.assertIn("[notes truncated]", rv.read_notes(body))
+
+    def test_fallback_body_drops_notes(self):
+        class Rejecting(FakeGitHub):
+            def call(self, method, path, body=None, *a, **kw):
+                if (method == "POST" and path.endswith("/reviews")
+                        and body.get("comments")):
+                    raise RuntimeError("422")
+                return super().call(method, path, body, *a, **kw)
+        gh = Rejecting()
+        out = {"summary": "s", "verdict": "request_changes",
+               "verdict_reason": "r", "general_concern": False,
+               "findings": [finding()], "resolved_threads": [],
+               "agent_notes": "detail"}
+        rv.post_review(gh, PR, out, DIFF, [], False, BOT, [])
+        posted = [w for w in gh.writes if w[1] == "/pulls/5/reviews"]
+        self.assertEqual(len(posted), 1)
+        self.assertNotIn(rv.NOTES_MARK, posted[0][2]["body"])
+
+    def test_earlier_notes_skip_dropped_heads(self):
+        def rev(head, notes):
+            out = {"summary": "s", "verdict": "approve",
+                   "verdict_reason": "r", "general_concern": False,
+                   "findings": [], "agent_notes": notes}
+            return {"body": rv.review_body(out, [], "APPROVE", False,
+                                           head * 40, {})}
+        text = rv.earlier_notes([rev("a", "gone"), rev("b", "kept")],
+                                lambda h: h.startswith("b"))
+        self.assertNotIn("gone", text)
+        self.assertIn("kept", text)
+
+    def test_no_notes_no_block(self):
+        out = {"summary": "s", "verdict": "approve", "verdict_reason": "r",
+               "general_concern": False, "findings": [], "agent_notes": ""}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {})
+        self.assertNotIn(rv.NOTES_MARK, body)
+
+    def test_earlier_notes_oldest_first(self):
+        def rev(head, notes):
+            out = {"summary": "s", "verdict": "approve",
+                   "verdict_reason": "r", "general_concern": False,
+                   "findings": [], "agent_notes": notes}
+            return {"body": rv.review_body(out, [], "APPROVE", False,
+                                           head * 40, {})}
+        text = rv.earlier_notes([rev("a", "first"),
+                                 {"body": "no notes"}, rev("b", "second")])
+        self.assertLess(text.index("first"), text.index("second"))
+        self.assertIn("Review of " + "a" * 12, text)
 
 
 class ScopeTests(unittest.TestCase):

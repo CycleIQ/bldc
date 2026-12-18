@@ -47,6 +47,9 @@ APPS_MK = "applications/applications.mk"
 
 FINDING_MARK = "ai-review:finding"
 REVIEW_MARK = "ai-review:review"
+NOTES_MARK = "ai-review:notes"
+# GitHub rejects a review body over 65,536 characters.
+MAX_NOTES_CHARS = 20000
 
 SEVERITIES = ["blocking", "should-fix", "nit"]
 CATEGORIES = ["bug", "safety", "quality", "perf"]
@@ -105,6 +108,7 @@ REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
+        "agent_notes": {"type": "string"},
         "findings": {"type": "array", "items": FINDING_SCHEMA},
         "resolved_threads": {
             "type": "array",
@@ -121,8 +125,8 @@ REVIEW_SCHEMA = {
         "verdict_reason": {"type": "string"},
         "general_concern": {"type": "boolean"},
     },
-    "required": ["summary", "findings", "resolved_threads", "verdict",
-                 "verdict_reason", "general_concern"],
+    "required": ["summary", "agent_notes", "findings", "resolved_threads",
+                 "verdict", "verdict_reason", "general_concern"],
 }
 
 LEARNING_SCHEMA = {
@@ -181,6 +185,15 @@ since then (`git diff {prev}..head` on the PR's files). This round:
   `since.patch` that causes it, and name the affected code in the body.
 - Don't raise nits. The script drops them, and drops `should-fix` findings
   outside `since.patch`.
+
+`previous_notes.md` holds your notes from the earlier reviews (what you
+traced, the walkthrough). Build on them instead of tracing the unchanged
+code again.
+
+The `summary` covers only this round: what the new commits change and
+whether they fix the open threads. Don't describe the PR again; the first
+review did. `agent_notes` likewise covers only what this round traced or
+changed.
 
 If the new commits fix what was asked and break nothing, approve."""
 
@@ -367,9 +380,41 @@ def decide(new_findings: list[dict], open_prior_blocking: int, verdict: str,
     return "APPROVE"
 
 
+def notes_block(notes: str) -> str:
+    """Agent notes as an HTML comment: hidden on GitHub, present in the raw
+    body that agents read through the API."""
+    notes = (notes or "").strip()
+    if not notes:
+        return ""
+    if len(notes) > MAX_NOTES_CHARS:
+        notes = notes[:MAX_NOTES_CHARS] + "\n[notes truncated]"
+    # No "--" at all, so nothing in the notes can end the comment.
+    notes = notes.replace("--", "-&#45;")
+    return f"<!-- {NOTES_MARK}\n{notes}\n-->"
+
+
+def read_notes(body: str | None) -> str:
+    m = re.search(r"<!-- " + re.escape(NOTES_MARK) + r"\n(.*?)\n-->",
+                  body or "", re.S)
+    return m.group(1) if m else ""
+
+
+def earlier_notes(reviews: list[dict], keep=lambda head: True) -> str:
+    """The agent notes of earlier reviews whose head `keep` accepts (still in
+    the branch's history), oldest first."""
+    parts = []
+    for r in reviews:
+        notes = read_notes(r.get("body"))
+        meta = read_marker(REVIEW_MARK, r.get("body")) or {}
+        if notes and keep(meta.get("head", "")):
+            parts.append(f"## Review of {str(meta.get('head', '?'))[:12]}"
+                         f"\n\n{notes}")
+    return "\n\n".join(parts)
+
+
 def review_body(out: dict, outside: list[dict], event: str, safety: bool,
                 head_sha: str, counts: dict, noted: list[dict] = (),
-                overridden: bool = False) -> str:
+                overridden: bool = False, slug: str = "diffinitely") -> str:
     parts = []
     title = "AI review (safety mode)" if safety else "AI review"
     verdict = "Approved" if event == "APPROVE" else "Changes requested"
@@ -397,8 +442,11 @@ def review_body(out: dict, outside: list[dict], event: str, safety: bool,
               else out["verdict_reason"].strip())
     parts.append(f"_{reason}_\n")
     parts.append("<sub>Reply in a thread to discuss a finding; I re-check and "
-                 "resolve it if you're right. Comment `@<app> review` to "
+                 f"resolve it if you're right. Comment `@{slug} review` to "
                  "re-run the review.</sub>")
+    notes = notes_block(out.get("agent_notes", ""))
+    if notes:
+        parts.append(notes)
     parts.append(marker(REVIEW_MARK, {
         "head": head_sha,
         "general_concern": bool(out.get("general_concern")),
@@ -837,14 +885,19 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
     head = pr["head"]["sha"]
     threads = bot_threads(gh, pr_n, bot_login)
     since = None
+    reviews = bot_reviews(gh, pr_n, bot_login)
     if not full:
-        prev = last_reviewed_head(bot_reviews(gh, pr_n, bot_login), safety)
+        prev = last_reviewed_head(reviews, safety)
         # A force-push that dropped the reviewed commit gets a full review.
         if prev and prev != head and is_ancestor(repo, prev, head):
             since = prev
     diff, since_diff = build_context(ctx, repo, trusted, pr["base"]["sha"],
                                      head, pr_info(pr, safety), threads,
                                      since)
+    if since:
+        (ctx / "previous_notes.md").write_text(
+            earlier_notes(reviews, lambda h: bool(h)
+                          and is_ancestor(repo, h, head)) or "(none)\n")
     print(f"scope: {'follow-up since ' + since if since else 'full'}")
     out = run_claude(review_prompt(trusted, ctx, safety, since),
                      REVIEW_SCHEMA,
@@ -917,8 +970,9 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
     if still_blocking:
         counts["earlier blocking threads still open"] = still_blocking
     overridden = verdict != data["verdict"] and event == "APPROVE"
+    slug = norm_login(bot_login)
     body = redact(review_body(data, outside, event, safety, head, counts,
-                              noted, overridden), secrets)
+                              noted, overridden, slug), secrets)
     comments = []
     for f in inline:
         c = {"path": f["path"], "line": f["line"], "side": "RIGHT",
@@ -934,8 +988,10 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
         # A line GitHub won't take: post everything in the body instead.
         print(f"warning: review with inline comments failed: {e}",
               file=sys.stderr)
-        body = redact(review_body(data, findings, event, safety, head,
-                                  counts, noted, overridden), secrets)
+        # Without the notes, so a body too long for GitHub can't fail twice.
+        body = redact(review_body({**data, "agent_notes": ""}, findings,
+                                  event, safety, head, counts, noted,
+                                  overridden, slug), secrets)
         gh.r("POST", f"/pulls/{pr_n}/reviews",
              {"commit_id": head, "body": body, "event": event})
     print(f"posted {event} with {len(comments)} inline comments")

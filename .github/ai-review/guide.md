@@ -22,7 +22,7 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
   "blocking" finding costs a round trip; a missed motor bug costs much more.
 - Review what the PR runs today, in firmware or in host tests. A risk that
   depends on how a later PR might use this code (for example a drive path
-  while the command is always 0 A) gets one line in the summary, not a
+  while the command is always 0 A) goes in the agent notes, not in a
   finding. A defect in a function this PR adds (fail safe, clamping, NaN,
   units) is a finding even if nothing calls it yet.
 - Converge. Every round costs Dawid a CI run and a review. Raise everything
