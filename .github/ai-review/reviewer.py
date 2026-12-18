@@ -48,6 +48,8 @@ APPS_MK = "applications/applications.mk"
 FINDING_MARK = "ai-review:finding"
 REVIEW_MARK = "ai-review:review"
 NOTES_MARK = "ai-review:notes"
+# GitHub rejects a review body over 65,536 characters.
+MAX_NOTES_CHARS = 20000
 
 SEVERITIES = ["blocking", "should-fix", "nit"]
 CATEGORIES = ["bug", "safety", "quality", "perf"]
@@ -384,7 +386,10 @@ def notes_block(notes: str) -> str:
     notes = (notes or "").strip()
     if not notes:
         return ""
-    notes = notes.replace("<!--", "&lt;!--").replace("-->", "--&gt;")
+    if len(notes) > MAX_NOTES_CHARS:
+        notes = notes[:MAX_NOTES_CHARS] + "\n[notes truncated]"
+    # No "--" at all, so nothing in the notes can end the comment.
+    notes = notes.replace("--", "-&#45;")
     return f"<!-- {NOTES_MARK}\n{notes}\n-->"
 
 
@@ -394,13 +399,14 @@ def read_notes(body: str | None) -> str:
     return m.group(1) if m else ""
 
 
-def earlier_notes(reviews: list[dict]) -> str:
-    """The agent notes of every earlier review, oldest first."""
+def earlier_notes(reviews: list[dict], keep=lambda head: True) -> str:
+    """The agent notes of earlier reviews whose head `keep` accepts (still in
+    the branch's history), oldest first."""
     parts = []
     for r in reviews:
         notes = read_notes(r.get("body"))
         meta = read_marker(REVIEW_MARK, r.get("body")) or {}
-        if notes:
+        if notes and keep(meta.get("head", "")):
             parts.append(f"## Review of {str(meta.get('head', '?'))[:12]}"
                          f"\n\n{notes}")
     return "\n\n".join(parts)
@@ -890,7 +896,8 @@ def do_review(gh: GitHub, pr_n: int, bot_login: str, repo: Path,
                                      since)
     if since:
         (ctx / "previous_notes.md").write_text(
-            earlier_notes(reviews) or "(none)\n")
+            earlier_notes(reviews, lambda h: bool(h)
+                          and is_ancestor(repo, h, head)) or "(none)\n")
     print(f"scope: {'follow-up since ' + since if since else 'full'}")
     out = run_claude(review_prompt(trusted, ctx, safety, since),
                      REVIEW_SCHEMA,
@@ -980,8 +987,10 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
         # A line GitHub won't take: post everything in the body instead.
         print(f"warning: review with inline comments failed: {e}",
               file=sys.stderr)
-        body = redact(review_body(data, findings, event, safety, head,
-                                  counts, noted, overridden), secrets)
+        # Without the notes, so a body too long for GitHub can't fail twice.
+        body = redact(review_body({**data, "agent_notes": ""}, findings,
+                                  event, safety, head, counts, noted,
+                                  overridden), secrets)
         gh.r("POST", f"/pulls/{pr_n}/reviews",
              {"commit_id": head, "body": body, "event": event})
     print(f"posted {event} with {len(comments)} inline comments")
