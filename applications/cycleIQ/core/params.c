@@ -161,6 +161,58 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.5f,
 		.max_f32 = 3.0f,
 	},
+	[PARAMS_ID_GEAR_PHASE_A] = {
+		.id = PARAMS_ID_GEAR_PHASE_A,
+		.name = "gear_phase_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 20,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 150.0f,
+	},
+	[PARAMS_ID_GEAR_BATTERY_A] = {
+		.id = PARAMS_ID_GEAR_BATTERY_A,
+		.name = "gear_battery_a",
+		.unit = "A",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 20,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
+	[PARAMS_ID_GEAR_RAMP_UP_A_PER_S] = {
+		.id = PARAMS_ID_GEAR_RAMP_UP_A_PER_S,
+		.name = "gear_ramp_up_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 20,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
+	[PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S] = {
+		.id = PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S,
+		.name = "gear_ramp_down_a_per_s",
+		.unit = "A/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 20,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -202,6 +254,94 @@ static const params_t defaults = {
 	.torque_full_nm = { 40.0f, 40.0f },
 	.torque_deadband_nm = { 2.0f, 2.0f },
 	.torque_exponent = { 1.0f, 1.0f },
+	.gear_phase_a = {
+		6.0f,
+		9.0f,
+		15.0f,
+		21.0f,
+		30.0f,
+		6.0f,
+		9.0f,
+		15.0f,
+		21.0f,
+		30.0f,
+		7.5f,
+		15.0f,
+		27.0f,
+		45.0f,
+		60.0f,
+		7.5f,
+		15.0f,
+		27.0f,
+		45.0f,
+		60.0f,
+	},
+	.gear_battery_a = {
+		2.0f,
+		3.0f,
+		5.0f,
+		7.0f,
+		10.0f,
+		2.0f,
+		3.0f,
+		5.0f,
+		7.0f,
+		10.0f,
+		2.5f,
+		5.0f,
+		9.0f,
+		15.0f,
+		30.0f,
+		2.5f,
+		5.0f,
+		9.0f,
+		15.0f,
+		30.0f,
+	},
+	.gear_ramp_up_a_per_s = {
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+		80.0f,
+	},
+	.gear_ramp_down_a_per_s = {
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+		40.0f,
+	},
 };
 
 void params_defaults(params_t *p) {
@@ -266,6 +406,26 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	for (int i = 0; i < 2; i++) {
 		if (!(p->torque_exponent[i] >= 0.5f && p->torque_exponent[i] <= 3.0f)) {
 			return reject(PARAMS_ID_TORQUE_EXPONENT, bad_id);
+		}
+	}
+	for (int i = 0; i < 20; i++) {
+		if (!(p->gear_phase_a[i] >= 0.0f && p->gear_phase_a[i] <= 150.0f)) {
+			return reject(PARAMS_ID_GEAR_PHASE_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 20; i++) {
+		if (!(p->gear_battery_a[i] >= 0.0f && p->gear_battery_a[i] <= 100.0f)) {
+			return reject(PARAMS_ID_GEAR_BATTERY_A, bad_id);
+		}
+	}
+	for (int i = 0; i < 20; i++) {
+		if (!(p->gear_ramp_up_a_per_s[i] >= 1.0f && p->gear_ramp_up_a_per_s[i] <= 1000.0f)) {
+			return reject(PARAMS_ID_GEAR_RAMP_UP_A_PER_S, bad_id);
+		}
+	}
+	for (int i = 0; i < 20; i++) {
+		if (!(p->gear_ramp_down_a_per_s[i] >= 1.0f && p->gear_ramp_down_a_per_s[i] <= 1000.0f)) {
+			return reject(PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S, bad_id);
 		}
 	}
 	return true;

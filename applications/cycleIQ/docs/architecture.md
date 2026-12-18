@@ -176,7 +176,10 @@ cmd    = cmd × min(limiters)
 
 - Gear tables per mode, separately for Normal and Mountain: phase current,
   battery current, ramp up, ramp down (A/s). Gear 0 is no assist.
-- Both targets ramp together, so gear and mode changes ramp too.
+- Both targets ramp together, so gear and mode changes ramp too. Each target
+  moves at the selected gear's rate in A/s; gear 0 ramps down at gear 1's rate.
+- The speed limit is an input: Normal's region cap, Mountain's own limit, or
+  none. A speed that isn't fresh gives zero assist even with no limit.
 
 ### Battery current (`batt_limit`)
 

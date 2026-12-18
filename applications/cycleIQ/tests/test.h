@@ -44,5 +44,6 @@ void run_sampler_tests(void);
 void run_pin_roles_tests(void);
 void run_input_plan_tests(void);
 void run_modes_tests(void);
+void run_assist_tests(void);
 
 #endif

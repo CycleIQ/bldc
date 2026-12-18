@@ -38,6 +38,10 @@ typedef enum {
 	PARAMS_ID_TORQUE_FULL_NM,
 	PARAMS_ID_TORQUE_DEADBAND_NM,
 	PARAMS_ID_TORQUE_EXPONENT,
+	PARAMS_ID_GEAR_PHASE_A,
+	PARAMS_ID_GEAR_BATTERY_A,
+	PARAMS_ID_GEAR_RAMP_UP_A_PER_S,
+	PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -144,6 +148,22 @@ typedef struct {
 	// TORQUE: curve exponent; 1 is linear, above 1 softer at low torque [Normal, Mountain]
 	// range 0.5..3, default 1, access tuner, apply live
 	float torque_exponent[2];
+
+	// Gear phase current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A]
+	// range 0..150, default { 6, 9, 15, 21, 30, 6, 9, 15, 21, 30, 7.5, 15, 27, 45, 60, 7.5, 15, 27, 45, 60 }, access tuner, apply live
+	float gear_phase_a[20];
+
+	// Gear battery current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A]
+	// range 0..100, default { 2, 3, 5, 7, 10, 2, 3, 5, 7, 10, 2.5, 5, 9, 15, 30, 2.5, 5, 9, 15, 30 }, access tuner, apply live
+	float gear_battery_a[20];
+
+	// Gear ramp-up rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A/s]
+	// range 1..1000, default { 40, 40, 40, 40, 40, 80, 80, 80, 80, 80, 40, 40, 40, 40, 40, 80, 80, 80, 80, 80 }, access tuner, apply live
+	float gear_ramp_up_a_per_s[20];
+
+	// Gear ramp-down rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A/s]
+	// range 1..1000, default 40, access tuner, apply live
+	float gear_ramp_down_a_per_s[20];
 } params_t;
 
 typedef struct {
