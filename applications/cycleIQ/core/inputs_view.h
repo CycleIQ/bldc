@@ -32,10 +32,16 @@ typedef struct {
 } wheel_view_t;
 
 typedef struct {
+	signal_f32_t braking;
+	float analog_v;
+} brake_view_t;
+
+typedef struct {
 	pin_roles_result_t roles;
 	pin_view_t pins[PIN_ROLES_MAX_PINS];
 	pas_view_t pas;
 	wheel_view_t wheel;
+	brake_view_t brake;
 } inputs_view_t;
 
 // A NULL argument does nothing.

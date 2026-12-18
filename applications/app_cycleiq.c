@@ -295,5 +295,23 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else {
 		commands_printf("  wheel:    INVALID (roles rejected or not sampled)");
 	}
+
+	const brake_view_t *brake = &view->brake;
+	if (brake->braking.status == SIGNAL_OK) {
+		commands_printf("  brake:    %s", brake->braking.value > 0.5f ? "braking" : "released");
+	} else if (brake->braking.status == SIGNAL_ABSENT) {
+		commands_printf("  brake:    none (no brake role)");
+	} else {
+		commands_printf("  brake:    INVALID (roles rejected or not sampled, level unknown, or analog at a rail)");
+	}
+	bool analog_brake = false;
+	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
+		analog_brake |= params.pin_role[i] == PARAMS_PIN_ROLE_BRAKE_ANALOG;
+	}
+	if (analog_brake) {
+		commands_printf("  brake:    analog %.2f V (braking from %.2f V, released below %.2f V)",
+				(double)brake->analog_v, (double)params.brake_analog_threshold_v,
+				(double)(params.brake_analog_threshold_v - params.brake_analog_hysteresis_v));
+	}
 	commands_printf(" ");
 }

@@ -93,7 +93,7 @@ static void test_null_arguments(void) {
 	CHECK(v.pins[0].edges == 0);
 }
 
-static void test_pas_signals_are_copied_from_the_state(void) {
+static void test_sensor_signals_are_copied_from_the_state(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
 	core_state_t state;
@@ -102,7 +102,10 @@ static void test_pas_signals_are_copied_from_the_state(void) {
 	signal_update(&state.pas.pedalling, 1.0f, 7);
 	state.pas.direction = PAS_DIRECTION_BACKWARD;
 	state.pas.over_max_cadence = true;
+	signal_update(&state.brake.braking, 1.0f, 7);
+	state.brake.analog_v = 2.5f;
 	inputs_view_fold_signals(&v, &state);
+	CHECK(v.brake.braking.status == SIGNAL_OK && v.brake.braking.value == 1.0f && v.brake.analog_v == 2.5f);
 	CHECK(v.pas.cadence_rpm.status == SIGNAL_OK && v.pas.cadence_rpm.value == 61.5f);
 	CHECK(v.pas.pedalling.value == 1.0f && v.pas.direction == PAS_DIRECTION_BACKWARD && v.pas.over_max_cadence);
 
@@ -125,8 +128,8 @@ static void test_wheel_signal_is_copied_from_the_state(void) {
 }
 
 void run_inputs_view_tests(void) {
-	RUN_TEST(test_pas_signals_are_copied_from_the_state);
 	RUN_TEST(test_wheel_signal_is_copied_from_the_state);
+	RUN_TEST(test_sensor_signals_are_copied_from_the_state);
 	RUN_TEST(test_edges_accumulate_and_period_follows_the_last_tick);
 	RUN_TEST(test_edge_age_wraps_and_is_zero_without_an_edge);
 	RUN_TEST(test_analog_average_is_kept_through_a_tick_without_samples);
