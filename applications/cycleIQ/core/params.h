@@ -61,6 +61,9 @@ typedef enum {
 	PARAMS_ID_PAS_CADENCE_MIN_RPM,
 	PARAMS_ID_PAS_CADENCE_MAX_RPM,
 	PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM,
+	PARAMS_ID_BRAKE_DIGITAL_ACTIVE,
+	PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V,
+	PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -124,6 +127,12 @@ typedef enum {
 	PARAMS_PAS_SENSOR_ONE_WIRE,
 	PARAMS_PAS_SENSOR_TWO_WIRE,
 } params_pas_sensor_t;
+
+// brake_digital_active: values of params_t.brake_digital_active
+typedef enum {
+	PARAMS_BRAKE_DIGITAL_ACTIVE_LOW,
+	PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH,
+} params_brake_digital_active_t;
 
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
@@ -265,6 +274,18 @@ typedef struct {
 	// PAS: over_max_cadence clears once cadence is this far below the maximum [rpm]
 	// range 0..50, default 10, access tuner, apply live
 	float pas_cadence_max_hysteresis_rpm;
+
+	// Digital brake: the pin level that means braking (low: lever switch to ground)
+	// range low..high, default low, access tuner, apply boot, enum params_brake_digital_active_t
+	uint8_t brake_digital_active;
+
+	// Analog brake: braking at or above this pin voltage [V]
+	// range 0.3..3, default 1.5, access tuner, apply live
+	float brake_analog_threshold_v;
+
+	// Analog brake: braking ends below the threshold minus this [V]
+	// range 0..1, default 0.2, access tuner, apply live
+	float brake_analog_hysteresis_v;
 } params_t;
 
 typedef struct {

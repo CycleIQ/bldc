@@ -15,6 +15,7 @@ int main(void) {
 	run_modes_tests();
 	run_assist_tests();
 	run_pas_tests();
+	run_brake_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);
 	return test_failures == 0 ? 0 : 1;

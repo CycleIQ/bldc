@@ -2,6 +2,7 @@
 
 #include "ch.h"
 #include "app.h"
+#include "hw.h"
 #include "mc_interface.h"
 #include "timeout.h"
 
@@ -45,5 +46,6 @@ void hal_inputs_read(core_inputs_t *inputs) {
 	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
 	inputs->timeout_brake_current_a = timeout_get_brake_current();
 	inputs->app_output_disabled = app_is_output_disabled();
+	inputs->adc_ref_v = (float)V_REG;
 	hal_sampler_take(inputs);
 }

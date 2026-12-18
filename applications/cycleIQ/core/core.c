@@ -1,6 +1,7 @@
 #include "core.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 
 void core_init(core_state_t *state) {
@@ -9,6 +10,7 @@ void core_init(core_state_t *state) {
 	}
 	memset(state, 0, sizeof(*state));
 	pas_init(&state->pas);
+	brake_init(&state->brake);
 }
 
 static void sensors_step(core_state_t *state, const core_inputs_t *in) {
@@ -22,6 +24,13 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 		}
 	}
 	pas_step(&state->pas, in->params, &pas, in->now_ms);
+
+	brake_input_t brake = { .roles = in->pin_roles.error, .adc_ref_v = in->adc_ref_v };
+	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
+		brake.pins[i] =
+				(brake_pin_t){ .role = in->pins[i].role, .level = in->pins[i].level, .analog = in->pins[i].analog };
+	}
+	brake_step(&state->brake, in->params, &brake, in->now_ms);
 }
 
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {

@@ -423,3 +423,37 @@ default = 10.0
 access = "tuner"
 apply = "live"
 description = "PAS: over_max_cadence clears once cadence is this far below the maximum"
+
+# Brake (docs/spec.md, "Inputs and pin roles"). core/brake.h reads them. An
+# analog brake reads braking from this voltage upward.
+[[param]]
+name = "brake_digital_active"
+type = "enum"
+values = ["low", "high"]
+unit = ""
+default = "low"
+access = "tuner"
+apply = "boot"
+description = "Digital brake: the pin level that means braking (low: lever switch to ground)"
+
+[[param]]
+name = "brake_analog_threshold_v"
+type = "f32"
+unit = "V"
+min = 0.3
+max = 3.0
+default = 1.5
+access = "tuner"
+apply = "live"
+description = "Analog brake: braking at or above this pin voltage"
+
+[[param]]
+name = "brake_analog_hysteresis_v"
+type = "f32"
+unit = "V"
+min = 0.0
+max = 1.0
+default = 0.2
+access = "tuner"
+apply = "live"
+description = "Analog brake: braking ends below the threshold minus this"

@@ -55,6 +55,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `input_plan` | validated pin roles → one sampler channel per pin, with the parameters as integer sample and ADC counts |
 | `inputs_view` | folds each tick's pin inputs and sensor signals into what `cycleiq_inputs` shows |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
+| `brake` | brake pin levels and voltages → braking; an analog brake at a rail is invalid |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing |
 | `wheel` | wheel pulses → wheel speed |
 | `motor_temp` | NTC samples → motor °C, staleness |
@@ -118,7 +119,7 @@ Inside `core_step`, in order:
 
 1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
    heartbeat), validated by `cycleiq-protocol`'s readers.
-2. Sensors to signals: `pas`, `torque`, `wheel`, `motor_temp`, `can_sensors`.
+2. Sensors to signals: `pas`, `brake`, `torque`, `wheel`, `motor_temp`, `can_sensors`.
 3. `speed`: fused speed for the cut-off, displayed speed, ratio learning.
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
