@@ -35,6 +35,9 @@ typedef struct {
 	bool restore; // start changed the mode; stop puts these fields back
 	uint8_t moder;
 	uint8_t pupdr;
+	uint8_t otyper;
+	uint8_t ospeedr;
+	uint8_t afr;
 } pin_io_t;
 
 static const pin_board_t *board;
@@ -98,9 +101,11 @@ uint32_t hal_sampler_enabled_upstream(void) {
 	const volatile mc_configuration *mc = mc_interface_get_configuration();
 	uint32_t m = 0;
 
-	if (app->servo_out_enable || app->kill_sw_mode == KILL_SW_MODE_PPM_LOW ||
-			app->kill_sw_mode == KILL_SW_MODE_PPM_HIGH) {
+	if (app->servo_out_enable) {
 		m |= PIN_UPSTREAM_SERVO_ICU;
+	}
+	if (app->kill_sw_mode == KILL_SW_MODE_PPM_LOW || app->kill_sw_mode == KILL_SW_MODE_PPM_HIGH) {
+		m |= PIN_UPSTREAM_PPM_KILL_SW;
 	}
 	if (app->kill_sw_mode == KILL_SW_MODE_ADC2_LOW || app->kill_sw_mode == KILL_SW_MODE_ADC2_HIGH) {
 		m |= PIN_UPSTREAM_ADC2_KILL_SW;
@@ -142,8 +147,12 @@ static void setup_io(void) {
 		pin->port = (stm32_gpio_t *)(GPIOA_BASE + (uint32_t)(d->port - 'A') * (GPIOB_BASE - GPIOA_BASE));
 		pin->mask = (uint16_t)(1U << d->pin);
 		pin->adc = (uint8_t)(d->adc_index < 0 ? 0 : d->adc_index);
+		// palSetPadMode() rewrites all of these.
 		pin->moder = (uint8_t)((pin->port->MODER >> (2 * d->pin)) & 3U);
 		pin->pupdr = (uint8_t)((pin->port->PUPDR >> (2 * d->pin)) & 3U);
+		pin->otyper = (uint8_t)((pin->port->OTYPER >> d->pin) & 1U);
+		pin->ospeedr = (uint8_t)((pin->port->OSPEEDR >> (2 * d->pin)) & 3U);
+		pin->afr = (uint8_t)(((d->pin < 8 ? pin->port->AFRL : pin->port->AFRH) >> (4 * (d->pin % 8))) & 0xFU);
 		pin->restore = true;
 
 		iomode_t mode = PAL_MODE_INPUT_ANALOG;
@@ -157,16 +166,23 @@ static void setup_io(void) {
 	}
 }
 
+static void set_field(volatile uint32_t *reg, unsigned shift, uint32_t mask, uint32_t value) {
+	*reg = (*reg & ~(mask << shift)) | (value << shift);
+}
+
 static void restore_io(void) {
 	for (uint8_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
 		pin_io_t *pin = &io[i];
 		if (!pin->restore) {
 			continue;
 		}
-		uint8_t n = board->pins[i].pin;
+		unsigned n = board->pins[i].pin;
 		chSysLock();
-		pin->port->PUPDR = (pin->port->PUPDR & ~(3U << (2 * n))) | ((uint32_t)pin->pupdr << (2 * n));
-		pin->port->MODER = (pin->port->MODER & ~(3U << (2 * n))) | ((uint32_t)pin->moder << (2 * n));
+		set_field(n < 8 ? &pin->port->AFRL : &pin->port->AFRH, 4 * (n % 8), 0xFU, pin->afr);
+		set_field(&pin->port->OSPEEDR, 2 * n, 3U, pin->ospeedr);
+		set_field(&pin->port->OTYPER, n, 1U, pin->otyper);
+		set_field(&pin->port->PUPDR, 2 * n, 3U, pin->pupdr);
+		set_field(&pin->port->MODER, 2 * n, 3U, pin->moder);
 		chSysUnlock();
 		pin->restore = false;
 	}
@@ -251,20 +267,16 @@ static void take_pin(uint8_t i, core_pin_input_t *dst) {
 void hal_sampler_take(core_inputs_t *inputs) {
 	uint32_t upstream = hal_sampler_enabled_upstream();
 	memset(inputs->pins, 0, sizeof(inputs->pins));
+	bool conflict = false;
 
 	chSysLock();
-	// An upstream peripheral enabled while running (imu_init() and encoder_init()
-	// run on config writes without restarting the app) has taken its pins.
-	if (pin_count > 0 && (upstream & role_upstream) != 0) {
+	// imu_init(), encoder_init() and timeout_configure() run on config writes
+	// without restarting the app, so an owner can appear while sampling.
+	uint32_t taken = 0;
+	if (pin_count > 0 && input_plan_upstream_conflict(board, plan, upstream, &roles, &taken)) {
 		halt_timer();
-		for (uint8_t i = pin_count; i-- > 0;) {
-			if (plan[i].kind != INPUT_CH_NONE && (board->pins[i].upstream & upstream) != 0) {
-				io[i].restore = false;
-				roles.error = PIN_ROLES_ERR_UPSTREAM;
-				roles.pin = i;
-			}
-		}
 		pin_count = 0;
+		conflict = true;
 	}
 	inputs->sample_tick = sample_tick;
 	inputs->pin_roles = roles;
@@ -272,6 +284,15 @@ void hal_sampler_take(core_inputs_t *inputs) {
 		take_pin(i, &inputs->pins[i]);
 	}
 	chSysUnlock();
+
+	if (conflict) {
+		for (uint8_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
+			if (taken & (1UL << i)) {
+				io[i].restore = false;
+			}
+		}
+		restore_io();
+	}
 }
 
 void hal_sampler_get_stats(hal_sampler_stats_t *out) {

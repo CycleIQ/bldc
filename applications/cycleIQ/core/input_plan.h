@@ -41,4 +41,11 @@ typedef struct {
 bool input_plan_build(const pin_board_t *board, const params_t *p, uint32_t enabled_upstream, float adc_ref_v,
 		input_ch_t ch[PIN_ROLES_MAX_PINS], pin_roles_result_t *result);
 
+// For a running plan: true when an enabled upstream peripheral now owns a
+// planned pin. *result names the lowest such pin (PIN_ROLES_ERR_UPSTREAM).
+// *taken gets bit i for each such pin whose owner sets its mode, which must
+// not be restored; READ_ONLY owners get the pin back as it was before start.
+bool input_plan_upstream_conflict(const pin_board_t *board, const input_ch_t ch[PIN_ROLES_MAX_PINS],
+		uint32_t enabled_upstream, pin_roles_result_t *result, uint32_t *taken);
+
 #endif

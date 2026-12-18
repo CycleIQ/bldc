@@ -349,7 +349,7 @@ hard floor on the app's clean reading.
   `hwconf/cycleIQ/<board>/cycleiq_pins_<board>.c`. Per pin: analog, digital,
   pulse (digital), pulse (analog threshold), and the upstream peripheral that
   can also own it (UART3 and I2C2 on PB10/PB11, SPI on PA5/PA6, the servo or
-  ICU on PB6, the ADC2 kill switch on PA6).
+  ICU on PB6, the kill switches on PA6 (ADC2) and PB6 (PPM)).
 - The parameters `pin_role` and `pin_pull` hold one element per pin, in the
   table's order, for up to 12 pins; elements past the board's pins stay
   `none`. The defaults are 1-wire PAS on PB11, torque on PA5 (`ADC_IND_EXT`)

@@ -12,8 +12,8 @@
 #include <stdint.h>
 
 typedef struct {
-	uint32_t max_cycles; // longest ISR body, in core clock cycles
-	uint32_t samples;
+	uint32_t max_cycles; // longest ISR body, wall time in core clock cycles, FOC preemption included
+	uint64_t samples;
 	uint64_t total_cycles;
 } hal_sampler_stats_t;
 

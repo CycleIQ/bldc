@@ -170,7 +170,7 @@ static void terminal_status(int argc, const char **argv) {
 	if (is.samples > 0) {
 		cpu_pct = (float)is.total_cycles / (float)is.samples / (cycles_per_us * (float)SAMPLER_TICK_US) * 100.0f;
 	}
-	commands_printf("  sampler:    %u samples, max ISR %.2f us, %.2f %% CPU", (unsigned)is.samples,
-			(double)((float)is.max_cycles / cycles_per_us), (double)cpu_pct);
+	commands_printf("  sampler:    %u samples, max ISR %.2f us, %.2f %% CPU (wall time, FOC preemption included)",
+			(unsigned)is.samples, (double)((float)is.max_cycles / cycles_per_us), (double)cpu_pct);
 	commands_printf(" ");
 }

@@ -28,7 +28,12 @@ typedef enum {
 	PIN_UPSTREAM_SPI = 1 << 2,
 	PIN_UPSTREAM_SERVO_ICU = 1 << 3,
 	PIN_UPSTREAM_ADC2_KILL_SW = 1 << 4,
+	PIN_UPSTREAM_PPM_KILL_SW = 1 << 5,
 } pin_upstream_t;
+
+// Owners that only read the pin and don't set its mode: a pin they take back
+// from the app gets its mode and pull restored.
+#define PIN_UPSTREAM_READ_ONLY (PIN_UPSTREAM_ADC2_KILL_SW | PIN_UPSTREAM_PPM_KILL_SW)
 
 typedef struct {
 	const char *name; // "PB11"
