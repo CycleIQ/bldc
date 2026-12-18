@@ -168,7 +168,9 @@ static void test_null_arguments(void) {
 	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE && ch[PA5].kind == INPUT_CH_NONE);
 	CHECK(!input_plan_build(NULL, &p, 0, 3.3f, ch, &r));
 	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE && ch[PA5].kind == INPUT_CH_NONE);
+	r.error = PIN_ROLES_OK;
 	CHECK(!input_plan_build(mini, &p, 0, 3.3f, NULL, &r));
+	CHECK(r.error == PIN_ROLES_ERR_BAD_TABLE);
 }
 
 void run_input_plan_tests(void) {

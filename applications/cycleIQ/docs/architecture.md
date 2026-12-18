@@ -87,7 +87,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | Context | Rate | Priority | Does |
 | --- | --- | --- | --- |
 | VESC FOC ISRs | f_sw | highest | untouched; motor control |
-| `hal_sampler` (TIM7 ISR) | 10 kHz | below FOC, above the kernel | pin sampling, integer only |
+| `hal_sampler` (TIM7 ISR) | 10 kHz | NVIC 7: below FOC (5, 6), masked by `chSysLock` | pin sampling, integer only |
 | CAN rx callback | per frame | VESC's CAN thread | copy into a mailbox, return |
 | **Control thread** | 1 kHz | above `NORMALPRIO` | the tick: snapshot → `core_step` → apply |
 | Service thread | on request | low | blocking work: EEPROM writes, fault-log writes |

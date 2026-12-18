@@ -33,11 +33,10 @@ static size_t find_role(const params_t *p, uint8_t role) {
 
 bool input_plan_build(const pin_board_t *board, const params_t *p, uint32_t enabled_upstream, float adc_ref_v,
 		input_ch_t ch[PIN_ROLES_MAX_PINS], pin_roles_result_t *result) {
-	if (ch == NULL) {
-		return false;
+	if (ch != NULL) {
+		memset(ch, 0, sizeof(input_ch_t) * PIN_ROLES_MAX_PINS);
 	}
-	memset(ch, 0, sizeof(input_ch_t) * PIN_ROLES_MAX_PINS);
-	if (p == NULL) {
+	if (ch == NULL || p == NULL) {
 		if (result) {
 			result->error = PIN_ROLES_ERR_BAD_TABLE;
 			result->pin = 0;

@@ -48,7 +48,7 @@ typedef struct {
 
 typedef enum {
 	PIN_ROLES_OK,
-	PIN_ROLES_ERR_BAD_TABLE,      // NULL argument, or more pins than PIN_ROLES_MAX_PINS
+	PIN_ROLES_ERR_BAD_TABLE,      // NULL argument, more pins than PIN_ROLES_MAX_PINS, or an entry input_plan can't read
 	PIN_ROLES_ERR_BAD_VALUE,      // role or pull out of range
 	PIN_ROLES_ERR_NO_PIN,         // a role on an index the board doesn't have
 	PIN_ROLES_ERR_CAPABILITY,     // the pin can't read this role
@@ -61,7 +61,7 @@ typedef enum {
 
 typedef struct {
 	pin_roles_error_t error;
-	uint8_t pin; // index of the rejected pin; 0 for BAD_TABLE
+	uint8_t pin; // index of the rejected pin; 0 for a BAD_TABLE that names none
 } pin_roles_result_t;
 
 // True if the whole assignment is valid. Otherwise false, and *result names

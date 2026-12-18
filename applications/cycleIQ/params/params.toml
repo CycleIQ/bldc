@@ -98,7 +98,7 @@ max = 3.0
 default = 0.165
 access = "tuner"
 apply = "boot"
-description = "Analog pulse inputs (NTC + wheel pulse) are active below this pin voltage"
+description = "Analog-threshold pulse inputs are active below this pin voltage"
 
 [[param]]
 name = "ntc_pulse_guard_ms"
