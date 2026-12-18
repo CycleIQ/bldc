@@ -414,7 +414,7 @@ def earlier_notes(reviews: list[dict], keep=lambda head: True) -> str:
 
 def review_body(out: dict, outside: list[dict], event: str, safety: bool,
                 head_sha: str, counts: dict, noted: list[dict] = (),
-                overridden: bool = False) -> str:
+                overridden: bool = False, slug: str = "diffinitely") -> str:
     parts = []
     title = "AI review (safety mode)" if safety else "AI review"
     verdict = "Approved" if event == "APPROVE" else "Changes requested"
@@ -442,7 +442,7 @@ def review_body(out: dict, outside: list[dict], event: str, safety: bool,
               else out["verdict_reason"].strip())
     parts.append(f"_{reason}_\n")
     parts.append("<sub>Reply in a thread to discuss a finding; I re-check and "
-                 "resolve it if you're right. Comment `@<app> review` to "
+                 f"resolve it if you're right. Comment `@{slug} review` to "
                  "re-run the review.</sub>")
     notes = notes_block(out.get("agent_notes", ""))
     if notes:
@@ -970,8 +970,9 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
     if still_blocking:
         counts["earlier blocking threads still open"] = still_blocking
     overridden = verdict != data["verdict"] and event == "APPROVE"
+    slug = norm_login(bot_login)
     body = redact(review_body(data, outside, event, safety, head, counts,
-                              noted, overridden), secrets)
+                              noted, overridden, slug), secrets)
     comments = []
     for f in inline:
         c = {"path": f["path"], "line": f["line"], "side": "RIGHT",
@@ -990,7 +991,7 @@ def post_review(gh: GitHub, pr: dict, data: dict, diff: str,
         # Without the notes, so a body too long for GitHub can't fail twice.
         body = redact(review_body({**data, "agent_notes": ""}, findings,
                                   event, safety, head, counts, noted,
-                                  overridden), secrets)
+                                  overridden, slug), secrets)
         gh.r("POST", f"/pulls/{pr_n}/reviews",
              {"commit_id": head, "body": body, "event": event})
     print(f"posted {event} with {len(comments)} inline comments")

@@ -148,6 +148,15 @@ class DecisionTests(unittest.TestCase):
 
 
 class NotesTests(unittest.TestCase):
+    def test_footer_names_the_app(self):
+        out = {"summary": "Short.", "verdict": "approve",
+               "verdict_reason": "ok", "general_concern": False,
+               "findings": [], "agent_notes": ""}
+        body = rv.review_body(out, [], "APPROVE", False, "h" * 40, {},
+                              slug="some-app")
+        self.assertIn("`@some-app review`", body)
+        self.assertNotIn("<app>", body)
+
     def test_notes_are_hidden_and_round_trip(self):
         out = {"summary": "Short.", "verdict": "approve",
                "verdict_reason": "ok", "general_concern": False,
