@@ -93,7 +93,26 @@ static void test_null_arguments(void) {
 	CHECK(v.pins[0].edges == 0);
 }
 
+static void test_pas_signals_are_copied_from_the_state(void) {
+	inputs_view_t v;
+	memset(&v, 0, sizeof(v));
+	core_state_t state;
+	core_init(&state);
+	signal_update(&state.pas.cadence_rpm, 61.5f, 7);
+	signal_update(&state.pas.pedalling, 1.0f, 7);
+	state.pas.direction = PAS_DIRECTION_BACKWARD;
+	state.pas.over_max_cadence = true;
+	inputs_view_fold_signals(&v, &state);
+	CHECK(v.pas.cadence_rpm.status == SIGNAL_OK && v.pas.cadence_rpm.value == 61.5f);
+	CHECK(v.pas.pedalling.value == 1.0f && v.pas.direction == PAS_DIRECTION_BACKWARD && v.pas.over_max_cadence);
+
+	inputs_view_fold_signals(NULL, &state);
+	inputs_view_fold_signals(&v, NULL);
+	CHECK(v.pas.cadence_rpm.value == 61.5f);
+}
+
 void run_inputs_view_tests(void) {
+	RUN_TEST(test_pas_signals_are_copied_from_the_state);
 	RUN_TEST(test_edges_accumulate_and_period_follows_the_last_tick);
 	RUN_TEST(test_edge_age_wraps_and_is_zero_without_an_edge);
 	RUN_TEST(test_analog_average_is_kept_through_a_tick_without_samples);

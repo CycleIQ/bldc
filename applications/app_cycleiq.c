@@ -118,8 +118,9 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	chSysUnlock();
 }
 
-static void record_inputs(const core_inputs_t *in) {
+static void record_inputs(const core_inputs_t *in, const core_state_t *state) {
 	inputs_view_fold(&inputs_view, in);
+	inputs_view_fold_signals(&inputs_view, state);
 	if (view_requested && !view_ready) {
 		inputs_view_copy = inputs_view;
 		view_ready = true;
@@ -131,6 +132,7 @@ static THD_FUNCTION(control_thread, arg) {
 	chRegSetThreadName("CYCLEIQ");
 
 	core_init(&core_state);
+	core_inputs.params = &params;
 	hal_inputs_init();
 	hal_motor_init();
 
@@ -142,9 +144,9 @@ static THD_FUNCTION(control_thread, arg) {
 		uint32_t tick_start = timer_time_now();
 
 		hal_inputs_read(&core_inputs);
-		record_inputs(&core_inputs);
 		core_step(&core_state, &core_inputs, &core_outputs);
 		bool driving = hal_motor_apply(&core_outputs);
+		record_inputs(&core_inputs, &core_state);
 
 		uint32_t tick_timer = timer_time_now() - tick_start;
 		systime_t now = chVTGetSystemTimeX();
@@ -264,6 +266,19 @@ static void terminal_inputs(int argc, const char **argv) {
 			}
 			break;
 		}
+	}
+
+	const pas_view_t *pas = &view->pas;
+	if (pas->cadence_rpm.status == SIGNAL_OK && pas->pedalling.status == SIGNAL_OK) {
+		static const char *const directions[] = { "direction unknown", "forward", "backward" };
+		commands_printf("  pas:      cadence %.1f rpm, %s, %s%s", (double)pas->cadence_rpm.value,
+				pas->direction < 3 ? directions[pas->direction] : "?",
+				pas->pedalling.value > 0.5f ? "pedalling" : "not pedalling",
+				pas->over_max_cadence ? ", over max cadence" : "");
+	} else if (pas->cadence_rpm.status == SIGNAL_ABSENT) {
+		commands_printf("  pas:      none (no pas_a role)");
+	} else {
+		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
 	}
 	commands_printf(" ");
 }

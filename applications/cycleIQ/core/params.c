@@ -369,6 +369,97 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 20.0f,
 		.max_f32 = 1000.0f,
 	},
+	[PARAMS_ID_PAS_MAGNETS] = {
+		.id = PARAMS_ID_PAS_MAGNETS,
+		.name = "pas_magnets",
+		.unit = "",
+		.type = PARAMS_TYPE_U8,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 1,
+		.max_int = 64,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PAS_SENSOR] = {
+		.id = PARAMS_ID_PAS_SENSOR,
+		.name = "pas_sensor",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PAS_START_PULSES] = {
+		.id = PARAMS_ID_PAS_START_PULSES,
+		.name = "pas_start_pulses",
+		.unit = "",
+		.type = PARAMS_TYPE_U8,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 1,
+		.max_int = 64,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PAS_STOP_DELAY_MS] = {
+		.id = PARAMS_ID_PAS_STOP_DELAY_MS,
+		.name = "pas_stop_delay_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 50,
+		.max_int = 2000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_PAS_CADENCE_MIN_RPM] = {
+		.id = PARAMS_ID_PAS_CADENCE_MIN_RPM,
+		.name = "pas_cadence_min_rpm",
+		.unit = "rpm",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 60.0f,
+	},
+	[PARAMS_ID_PAS_CADENCE_MAX_RPM] = {
+		.id = PARAMS_ID_PAS_CADENCE_MAX_RPM,
+		.name = "pas_cadence_max_rpm",
+		.unit = "rpm",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 60.0f,
+		.max_f32 = 300.0f,
+	},
+	[PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM] = {
+		.id = PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM,
+		.name = "pas_cadence_max_hysteresis_rpm",
+		.unit = "rpm",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 50.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -426,6 +517,13 @@ static const params_t defaults = {
 	.mountain_torque_gear_battery_a = { 2.5f, 5.0f, 9.0f, 15.0f, 30.0f },
 	.mountain_torque_gear_ramp_up_a_per_s = { 80.0f, 80.0f, 80.0f, 80.0f, 80.0f },
 	.mountain_torque_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
+	.pas_magnets = 36,
+	.pas_sensor = PARAMS_PAS_SENSOR_ONE_WIRE,
+	.pas_start_pulses = 9,
+	.pas_stop_delay_ms = 250,
+	.pas_cadence_min_rpm = 15.0f,
+	.pas_cadence_max_rpm = 150.0f,
+	.pas_cadence_max_hysteresis_rpm = 10.0f,
 };
 
 void params_defaults(params_t *p) {
@@ -576,6 +674,27 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 		if (!(v >= 20.0f && v <= 1000.0f)) {
 			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S, bad_id);
 		}
+	}
+	if (p->pas_magnets < 1 || p->pas_magnets > 64) {
+		return reject(PARAMS_ID_PAS_MAGNETS, bad_id);
+	}
+	if (p->pas_sensor > PARAMS_PAS_SENSOR_TWO_WIRE) {
+		return reject(PARAMS_ID_PAS_SENSOR, bad_id);
+	}
+	if (p->pas_start_pulses < 1 || p->pas_start_pulses > 64) {
+		return reject(PARAMS_ID_PAS_START_PULSES, bad_id);
+	}
+	if (p->pas_stop_delay_ms < 50 || p->pas_stop_delay_ms > 2000) {
+		return reject(PARAMS_ID_PAS_STOP_DELAY_MS, bad_id);
+	}
+	if (!(p->pas_cadence_min_rpm >= 0.0f && p->pas_cadence_min_rpm <= 60.0f)) {
+		return reject(PARAMS_ID_PAS_CADENCE_MIN_RPM, bad_id);
+	}
+	if (!(p->pas_cadence_max_rpm >= 60.0f && p->pas_cadence_max_rpm <= 300.0f)) {
+		return reject(PARAMS_ID_PAS_CADENCE_MAX_RPM, bad_id);
+	}
+	if (!(p->pas_cadence_max_hysteresis_rpm >= 0.0f && p->pas_cadence_max_hysteresis_rpm <= 50.0f)) {
+		return reject(PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM, bad_id);
 	}
 	return true;
 }

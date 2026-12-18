@@ -20,6 +20,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "params.h"
+#include "pas.h"
 #include "pin_roles.h"
 #include "sampler.h"
 
@@ -36,6 +38,7 @@ typedef struct {
 // Raw VESC values, not validated: consumers check what they use. Signed
 // values are positive when driving forward.
 typedef struct {
+	const params_t *params;    // the active parameters; NULL makes every sensor signal INVALID
 	uint32_t now_ms;           // core millisecond clock, wraps (see signal.h)
 	float erpm;                // motor electrical rpm, signed
 	float duty;                // duty cycle now, -1..1
@@ -65,6 +68,7 @@ typedef struct {
 
 typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
+	pas_t pas;                   // step 2 sensor signals
 } core_state_t;
 
 // Resets state to its start-up value. Call before the first core_step().
