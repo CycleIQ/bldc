@@ -17,6 +17,7 @@
 #include "timer.h"
 
 #include "core/core.h"
+#include "core/inputs_view.h"
 #include "hal/hal_inputs.h"
 #include "hal/hal_motor.h"
 #include "hal/hal_pins.h"
@@ -37,30 +38,18 @@ typedef struct {
 	bool drive_allowed;
 } tick_stats_t;
 
-typedef struct {
-	uint8_t role;
-	bool has_edge;
-	uint8_t level;
-	uint32_t edges; // since app start
-	uint32_t reverse_edges;
-	uint32_t period_ticks;
-	uint32_t edge_age_ticks;
-	uint16_t analog_avg; // of the last tick that had samples
-	uint16_t analog_n;
-} pin_view_t;
-
-typedef struct {
-	pin_roles_result_t roles;
-	pin_view_t pins[PIN_ROLES_MAX_PINS];
-} inputs_view_t;
-
 static THD_FUNCTION(control_thread, arg);
 static THD_WORKING_AREA(control_thread_wa, 1024);
 static thread_t *control_tp;
 
 static tick_stats_t stats;
-static inputs_view_t inputs_view;      // control thread only
-static inputs_view_t inputs_view_copy; // for the terminal, under chSysLock
+static inputs_view_t inputs_view; // control thread only
+// The terminal asks for a copy and the control thread publishes it at the end
+// of a tick, so the tick never takes a lock for a diagnostic. Single core, and
+// the copy is written before view_ready.
+static inputs_view_t inputs_view_copy;
+static volatile bool view_requested;
+static volatile bool view_ready;
 
 static params_t params;
 
@@ -78,7 +67,6 @@ void app_custom_start(void) {
 
 	chSysLock();
 	stats = (tick_stats_t){ 0 };
-	inputs_view_copy = (inputs_view_t){ 0 };
 	chSysUnlock();
 	inputs_view = (inputs_view_t){ 0 };
 
@@ -131,26 +119,11 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 }
 
 static void record_inputs(const core_inputs_t *in) {
-	inputs_view.roles = in->pin_roles;
-	for (int i = 0; i < (int)PIN_ROLES_MAX_PINS; i++) {
-		const core_pin_input_t *src = &in->pins[i];
-		pin_view_t *v = &inputs_view.pins[i];
-		v->role = src->role;
-		v->level = src->level;
-		v->has_edge = src->pulse.has_edge;
-		v->edges += src->pulse.edge_count;
-		v->reverse_edges += src->pulse.reverse_edge_count;
-		v->period_ticks = src->pulse.last_period_ticks;
-		v->edge_age_ticks = in->sample_tick - src->pulse.last_edge_tick;
-		if (src->analog.n > 0) {
-			v->analog_avg = (uint16_t)(src->analog.sum / src->analog.n);
-		}
-		v->analog_n = src->analog.n;
+	inputs_view_fold(&inputs_view, in);
+	if (view_requested && !view_ready) {
+		inputs_view_copy = inputs_view;
+		view_ready = true;
 	}
-
-	chSysLock();
-	inputs_view_copy = inputs_view;
-	chSysUnlock();
 }
 
 static THD_FUNCTION(control_thread, arg) {
@@ -235,25 +208,32 @@ static void terminal_inputs(int argc, const char **argv) {
 	(void)argc;
 	(void)argv;
 
-	static inputs_view_t v; // too big for the terminal thread's stack
-	chSysLock();
-	v = inputs_view_copy;
-	chSysUnlock();
+	view_ready = false;
+	view_requested = true;
+	for (int t = 0; t < 20 && !view_ready; t++) {
+		chThdSleepMilliseconds(1);
+	}
+	view_requested = false;
+	if (!view_ready) {
+		commands_printf("cycleIQ inputs: the control thread is not running");
+		return;
+	}
+	const inputs_view_t *view = &inputs_view_copy;
 
 	const pin_board_t *board = hal_pins_board();
 	commands_printf("cycleIQ inputs (%s)", board ? board->name : "no pin table");
-	if (v.roles.error == PIN_ROLES_OK) {
+	if (view->roles.error == PIN_ROLES_OK) {
 		commands_printf("  roles:    ok");
 	} else {
 		commands_printf("  roles:    REJECTED at %s: %s; no pin is sampled",
-				board && v.roles.pin < board->count ? board->pins[v.roles.pin].name : "?",
-				pin_roles_error_name(v.roles.error));
+				board && view->roles.pin < board->count ? board->pins[view->roles.pin].name : "?",
+				pin_roles_error_name(view->roles.error));
 	}
 	commands_printf("  upstream: 0x%02x enabled (UART3 1, I2C2 2, SPI 4, servo/ICU 8, ADC2 kill sw 16, PPM kill sw 32)",
 			(unsigned)hal_sampler_enabled_upstream());
 
-	for (uint8_t i = 0; board && i < board->count; i++) {
-		const pin_view_t *p = &v.pins[i];
+	for (uint8_t i = 0; board && i < board->count && i < PIN_ROLES_MAX_PINS; i++) {
+		const pin_view_t *p = &view->pins[i];
 		const char *name = board->pins[i].name;
 		uint8_t configured = params.pin_role[i];
 		switch (p->role) {
