@@ -82,7 +82,7 @@ static void test_fade_invalid_speed_or_limit(void) {
 	signal_set_absent(&in.speed_cutoff_kph);
 	CHECK_NEAR(assist_fade(&in), 0.0, 0.0);
 
-	const float bad_limits_kph[] = { 0.0f, -25.0f, NAN };
+	const float bad_limits_kph[] = { 0.0f, -25.0f, NAN, INFINITY };
 	for (unsigned i = 0; i < sizeof(bad_limits_kph) / sizeof(bad_limits_kph[0]); i++) {
 		in = inputs(1.0f, 1, 10.0f, bad_limits_kph[i]);
 		CHECK_NEAR(assist_fade(&in), 0.0, 0.0);

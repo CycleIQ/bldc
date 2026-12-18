@@ -2,6 +2,15 @@
 
 #include "modes.h"
 
+#include <float.h>
+
+#define GEAR_TABLE_LEN (MODE_RIDE_COUNT * MODE_COUNT * ASSIST_GEAR_COUNT)
+#define TABLE_LEN(field) (sizeof(((params_t *)0)->field) / sizeof(((params_t *)0)->field[0]))
+_Static_assert(TABLE_LEN(gear_phase_a) == GEAR_TABLE_LEN, "gear_phase_a doesn't match rides x modes x gears");
+_Static_assert(TABLE_LEN(gear_battery_a) == GEAR_TABLE_LEN, "gear_battery_a doesn't match rides x modes x gears");
+_Static_assert(TABLE_LEN(gear_ramp_up_a_per_s) == GEAR_TABLE_LEN, "gear_ramp_up_a_per_s doesn't match");
+_Static_assert(TABLE_LEN(gear_ramp_down_a_per_s) == GEAR_TABLE_LEN, "gear_ramp_down_a_per_s doesn't match");
+
 static bool in_range(float v, params_id_t id) {
 	return v >= params_meta[id].min_f32 && v <= params_meta[id].max_f32;
 }
@@ -42,7 +51,7 @@ float assist_fade(const assist_inputs_t *in) {
 	}
 	float limit_kph = in->speed_limit_kph;
 	float speed_kph = in->speed_cutoff_kph.value;
-	if (!(limit_kph > 0.0f) || !(speed_kph < limit_kph)) {
+	if (!(limit_kph > 0.0f && limit_kph <= FLT_MAX) || !(speed_kph < limit_kph)) {
 		return 0.0f;
 	}
 	float fade = (limit_kph - speed_kph) / ASSIST_FADE_KPH;
@@ -59,7 +68,7 @@ static float ramp(float out, float target, float up_a_per_s, float down_a_per_s,
 }
 
 static bool finite_nonneg(float v) {
-	return v >= 0.0f && v <= 1e6f;
+	return v >= 0.0f && v <= FLT_MAX;
 }
 
 void assist_step(assist_state_t *state, const params_t *params, const assist_inputs_t *in, float dt_s) {
