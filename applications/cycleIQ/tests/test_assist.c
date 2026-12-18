@@ -25,8 +25,8 @@ static unsigned idx(uint8_t ride, uint8_t mode, uint8_t gear) {
 	return ((unsigned)ride * MODE_COUNT + mode) * ASSIST_GEAR_COUNT + gear - 1u;
 }
 
-static void set_gear(params_t *p, uint8_t ride, uint8_t mode, uint8_t gear, float phase_a, float battery_a, float up,
-		float down) {
+static void set_gear(
+		params_t *p, uint8_t ride, uint8_t mode, uint8_t gear, float phase_a, float battery_a, float up, float down) {
 	unsigned i = idx(ride, mode, gear);
 	p->gear_phase_a[i] = phase_a;
 	p->gear_battery_a[i] = battery_a;
@@ -45,7 +45,12 @@ static void test_fade_at_25_kph(void) {
 		float speed_kph;
 		float fade;
 	} cases[] = {
-		{ 0.0f, 1.0f }, { 22.0f, 1.0f }, { 23.0f, 1.0f }, { 24.0f, 0.5f }, { 25.0f, 0.0f }, { 26.0f, 0.0f },
+		{ 0.0f, 1.0f },
+		{ 22.0f, 1.0f },
+		{ 23.0f, 1.0f },
+		{ 24.0f, 0.5f },
+		{ 25.0f, 0.0f },
+		{ 26.0f, 0.0f },
 		{ -3.0f, 1.0f },
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -211,8 +216,14 @@ static void test_f_scales_both(void) {
 		float f;
 		float scale;
 	} cases[] = {
-		{ 0.5f, 0.5f }, { 0.25f, 0.25f }, { 1.0f, 1.0f }, { 2.0f, 1.0f }, { 0.0f, 0.0f }, { -1.0f, 0.0f },
-		{ NAN, 0.0f },  { INFINITY, 1.0f },
+		{ 0.5f, 0.5f },
+		{ 0.25f, 0.25f },
+		{ 1.0f, 1.0f },
+		{ 2.0f, 1.0f },
+		{ 0.0f, 0.0f },
+		{ -1.0f, 0.0f },
+		{ NAN, 0.0f },
+		{ INFINITY, 1.0f },
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		assist_state_t s = { 0 };
