@@ -460,6 +460,19 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 50.0f,
 	},
+	[PARAMS_ID_WHEEL_PULSES_PER_REV] = {
+		.id = PARAMS_ID_WHEEL_PULSES_PER_REV,
+		.name = "wheel_pulses_per_rev",
+		.unit = "",
+		.type = PARAMS_TYPE_U8,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 1,
+		.max_int = 64,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -524,6 +537,7 @@ static const params_t defaults = {
 	.pas_cadence_min_rpm = 15.0f,
 	.pas_cadence_max_rpm = 150.0f,
 	.pas_cadence_max_hysteresis_rpm = 10.0f,
+	.wheel_pulses_per_rev = 1,
 };
 
 void params_defaults(params_t *p) {
@@ -695,6 +709,9 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->pas_cadence_max_hysteresis_rpm >= 0.0f && p->pas_cadence_max_hysteresis_rpm <= 50.0f)) {
 		return reject(PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM, bad_id);
+	}
+	if (p->wheel_pulses_per_rev < 1 || p->wheel_pulses_per_rev > 64) {
+		return reject(PARAMS_ID_WHEEL_PULSES_PER_REV, bad_id);
 	}
 	return true;
 }

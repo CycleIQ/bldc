@@ -61,6 +61,7 @@ typedef enum {
 	PARAMS_ID_PAS_CADENCE_MIN_RPM,
 	PARAMS_ID_PAS_CADENCE_MAX_RPM,
 	PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM,
+	PARAMS_ID_WHEEL_PULSES_PER_REV,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -265,6 +266,10 @@ typedef struct {
 	// PAS: over_max_cadence clears once cadence is this far below the maximum [rpm]
 	// range 0..50, default 10, access tuner, apply live
 	float pas_cadence_max_hysteresis_rpm;
+
+	// Wheel sensor pulses per wheel revolution (wheel and NTC + wheel pulse roles)
+	// range 1..64, default 1, access tuner, apply live
+	uint8_t wheel_pulses_per_rev;
 } params_t;
 
 typedef struct {

@@ -281,5 +281,19 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else {
 		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
 	}
+
+	const wheel_view_t *wheel = &view->wheel;
+	if (wheel->speed_kph.status == SIGNAL_OK) {
+		if (wheel->pulse_age_ms == WHEEL_NO_PULSE_MS) {
+			commands_printf("  wheel:    %.1f km/h, no pulse yet", (double)wheel->speed_kph.value);
+		} else {
+			commands_printf("  wheel:    %.1f km/h, last pulse %.1f s ago", (double)wheel->speed_kph.value,
+					(double)((float)wheel->pulse_age_ms / 1000.0f));
+		}
+	} else if (wheel->speed_kph.status == SIGNAL_ABSENT) {
+		commands_printf("  wheel:    none (no wheel or motor_ntc_wheel role)");
+	} else {
+		commands_printf("  wheel:    INVALID (roles rejected or not sampled)");
+	}
 	commands_printf(" ");
 }

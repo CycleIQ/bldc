@@ -27,9 +27,15 @@ typedef struct {
 } pas_view_t;
 
 typedef struct {
+	signal_f32_t speed_kph;
+	uint32_t pulse_age_ms; // WHEEL_NO_PULSE_MS when none
+} wheel_view_t;
+
+typedef struct {
 	pin_roles_result_t roles;
 	pin_view_t pins[PIN_ROLES_MAX_PINS];
 	pas_view_t pas;
+	wheel_view_t wheel;
 } inputs_view_t;
 
 // A NULL argument does nothing.

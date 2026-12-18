@@ -24,6 +24,7 @@
 #include "pas.h"
 #include "pin_roles.h"
 #include "sampler.h"
+#include "wheel.h"
 
 #define CORE_TIMEOUT_MAX_MS 50
 
@@ -69,6 +70,7 @@ typedef struct {
 typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
 	pas_t pas;                   // step 2 sensor signals
+	wheel_t wheel;
 } core_state_t;
 
 // Resets state to its start-up value. Call before the first core_step().

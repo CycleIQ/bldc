@@ -423,3 +423,15 @@ default = 10.0
 access = "tuner"
 apply = "live"
 description = "PAS: over_max_cadence clears once cadence is this far below the maximum"
+
+# Wheel sensor (docs/spec.md, "Speed"), on a wheel pin or the NTC + wheel pulse pin.
+[[param]]
+name = "wheel_pulses_per_rev"
+type = "u8"
+unit = ""
+min = 1
+max = 64
+default = 1
+access = "tuner"
+apply = "live"
+description = "Wheel sensor pulses per wheel revolution (wheel and NTC + wheel pulse roles)"
