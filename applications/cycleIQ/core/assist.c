@@ -3,6 +3,7 @@
 #include "modes.h"
 
 #include <float.h>
+#include <math.h>
 
 #define GEAR_TABLE_LEN (MODE_RIDE_COUNT * MODE_COUNT * ASSIST_GEAR_COUNT)
 #define TABLE_LEN(field) (sizeof(((params_t *)0)->field) / sizeof(((params_t *)0)->field[0]))
@@ -50,7 +51,7 @@ float assist_fade(const assist_inputs_t *in) {
 		return 1.0f;
 	}
 	float limit_kph = in->speed_limit_kph;
-	float speed_kph = in->speed_cutoff_kph.value;
+	float speed_kph = fabsf(in->speed_cutoff_kph.value);
 	if (!(limit_kph > 0.0f && limit_kph <= FLT_MAX) || !(speed_kph < limit_kph)) {
 		return 0.0f;
 	}
@@ -75,7 +76,7 @@ void assist_step(assist_state_t *state, const params_t *params, const assist_inp
 	if (state == 0) {
 		return;
 	}
-	if (params == 0 || in == 0 || in->mode >= MODE_COUNT || in->gear > ASSIST_GEAR_COUNT ||
+	if (params == 0 || in == 0 || !(dt_s >= 0.0f) || in->mode >= MODE_COUNT || in->gear > ASSIST_GEAR_COUNT ||
 			!finite_nonneg(state->phase_a) || !finite_nonneg(state->battery_a)) {
 		assist_reset(state);
 		return;
@@ -93,9 +94,7 @@ void assist_step(assist_state_t *state, const params_t *params, const assist_inp
 		scale = 1.0f;
 	}
 	scale *= assist_fade(in);
-	if (!(dt_s > 0.0f)) {
-		dt_s = 0.0f;
-	} else if (dt_s > ASSIST_DT_MAX_S) {
+	if (dt_s > ASSIST_DT_MAX_S) {
 		dt_s = ASSIST_DT_MAX_S;
 	}
 	state->phase_a = ramp(state->phase_a, scale * g.phase_a, g.ramp_up_a_per_s, g.ramp_down_a_per_s, dt_s);

@@ -150,7 +150,7 @@ typedef struct {
 	float torque_exponent[2];
 
 	// Gear phase current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A]
-	// range 0..150, default { 6, 9, 15, 21, 30, 6, 9, 15, 21, 30, 7.5, 15, 27, 45, 60, 7.5, 15, 27, 45, 60 }, access tuner, apply live
+	// range 0..100, default { 6, 9, 15, 21, 30, 6, 9, 15, 21, 30, 7.5, 15, 27, 45, 60, 7.5, 15, 27, 45, 60 }, access tuner, apply live
 	float gear_phase_a[20];
 
 	// Gear battery current target at f = 1 [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A]
@@ -162,7 +162,7 @@ typedef struct {
 	float gear_ramp_up_a_per_s[20];
 
 	// Gear ramp-down rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5 [A/s]
-	// range 1..1000, default 40, access tuner, apply live
+	// range 20..1000, default 40, access tuner, apply live
 	float gear_ramp_down_a_per_s[20];
 } params_t;
 

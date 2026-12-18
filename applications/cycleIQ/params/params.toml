@@ -158,7 +158,7 @@ type = "f32"
 unit = "A"
 count = 20
 min = 0.0
-max = 150.0
+max = 100.0
 default = [6.0, 9.0, 15.0, 21.0, 30.0, 6.0, 9.0, 15.0, 21.0, 30.0, 7.5, 15.0, 27.0, 45.0, 60.0, 7.5, 15.0, 27.0, 45.0, 60.0]
 access = "tuner"
 apply = "live"
@@ -189,11 +189,12 @@ apply = "live"
 description = "Gear ramp-up rate of both currents [N PAS, N TORQUE, M PAS, M TORQUE] x gears 1-5"
 
 [[param]]
+# The floor bounds run-on after pedalling stops: 100 A / 20 A/s = 5 s at most.
 name = "gear_ramp_down_a_per_s"
 type = "f32"
 unit = "A/s"
 count = 20
-min = 1.0
+min = 20.0
 max = 1000.0
 default = 40.0
 access = "tuner"

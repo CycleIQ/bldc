@@ -47,12 +47,14 @@ typedef struct {
 // an unknown mode, ride or gear or a value out of its parameter range.
 bool assist_gear(const params_t *params, uint8_t mode, uint8_t ride, uint8_t gear, assist_gear_t *out);
 
-// 1 below limit - ASSIST_FADE_KPH, linear to 0 at the limit, 0 above. 0 for a
-// speed that fails signal_ok() or an invalid limit, even with no limit.
+// 1 below limit - ASSIST_FADE_KPH, linear to 0 at the limit, 0 above, on |speed|.
+// 0 for a speed that fails signal_ok(), even with no limit, or for a limit
+// outside (0, FLT_MAX] when there is one.
 float assist_fade(const assist_inputs_t *in);
 
 // One step of dt_s. Gear 0 ramps down at gear 1's rate. An unknown mode or
-// gear, a gear table out of range or a NULL argument cuts to 0 (assist_reset).
+// gear, a gear table out of range, a NaN or negative dt_s or a NULL argument
+// cuts to 0 (assist_reset).
 void assist_step(assist_state_t *state, const params_t *params, const assist_inputs_t *in, float dt_s);
 
 // Cuts both targets to 0 without the ramp (brake, faults, OFF).

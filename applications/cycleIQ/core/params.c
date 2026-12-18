@@ -172,7 +172,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_int = 0,
 		.max_int = 0,
 		.min_f32 = 0.0f,
-		.max_f32 = 150.0f,
+		.max_f32 = 100.0f,
 	},
 	[PARAMS_ID_GEAR_BATTERY_A] = {
 		.id = PARAMS_ID_GEAR_BATTERY_A,
@@ -210,7 +210,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.count = 20,
 		.min_int = 0,
 		.max_int = 0,
-		.min_f32 = 1.0f,
+		.min_f32 = 20.0f,
 		.max_f32 = 1000.0f,
 	},
 };
@@ -409,7 +409,7 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 		}
 	}
 	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_phase_a[i] >= 0.0f && p->gear_phase_a[i] <= 150.0f)) {
+		if (!(p->gear_phase_a[i] >= 0.0f && p->gear_phase_a[i] <= 100.0f)) {
 			return reject(PARAMS_ID_GEAR_PHASE_A, bad_id);
 		}
 	}
@@ -424,7 +424,7 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 		}
 	}
 	for (int i = 0; i < 20; i++) {
-		if (!(p->gear_ramp_down_a_per_s[i] >= 1.0f && p->gear_ramp_down_a_per_s[i] <= 1000.0f)) {
+		if (!(p->gear_ramp_down_a_per_s[i] >= 20.0f && p->gear_ramp_down_a_per_s[i] <= 1000.0f)) {
 			return reject(PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S, bad_id);
 		}
 	}

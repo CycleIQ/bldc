@@ -52,6 +52,8 @@ static void test_fade_at_25_kph(void) {
 		{ 25.0f, 0.0f },
 		{ 26.0f, 0.0f },
 		{ -3.0f, 1.0f },
+		{ -24.0f, 0.5f },
+		{ -26.0f, 0.0f },
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		assist_inputs_t in = inputs(1.0f, 1, cases[i].speed_kph, 25.0f);
@@ -96,7 +98,7 @@ static void test_gear_tables(void) {
 	for (uint8_t ride = 0; ride < MODE_RIDE_COUNT; ride++) {
 		for (uint8_t mode = 0; mode < MODE_COUNT; mode++) {
 			for (uint8_t gear = 1; gear <= ASSIST_GEAR_COUNT; gear++) {
-				set_gear(&p, ride, mode, gear, 100.0f * ride + 10.0f * mode + gear, 50.0f * ride + 5.0f * mode + gear,
+				set_gear(&p, ride, mode, gear, 50.0f * ride + 10.0f * mode + gear, 50.0f * ride + 5.0f * mode + gear,
 						100.0f + gear, 200.0f + gear);
 			}
 		}
@@ -104,14 +106,14 @@ static void test_gear_tables(void) {
 	CHECK(params_validate(&p, 0));
 	assist_gear_t g;
 	CHECK(assist_gear(&p, MODE_ID_TORQUE, MODE_RIDE_MOUNTAIN, 4, &g));
-	CHECK_NEAR(g.phase_a, 114.0, 0.0);
+	CHECK_NEAR(g.phase_a, 64.0, 0.0);
 	CHECK_NEAR(g.battery_a, 59.0, 0.0);
 	CHECK_NEAR(g.ramp_up_a_per_s, 104.0, 0.0);
 	CHECK_NEAR(g.ramp_down_a_per_s, 204.0, 0.0);
 	CHECK(assist_gear(&p, MODE_ID_PAS, MODE_RIDE_NORMAL, 1, &g));
 	CHECK_NEAR(g.phase_a, 1.0, 0.0);
 	CHECK(assist_gear(&p, MODE_ID_PAS, MODE_RIDE_MOUNTAIN, 5, &g));
-	CHECK_NEAR(g.phase_a, 105.0, 0.0);
+	CHECK_NEAR(g.phase_a, 55.0, 0.0);
 
 	CHECK(!assist_gear(&p, MODE_ID_PAS, MODE_RIDE_NORMAL, 0, &g));
 	CHECK_NEAR(g.phase_a, 0.0, 0.0);
@@ -318,11 +320,38 @@ static void test_dt(void) {
 	assist_inputs_t in = inputs(1.0f, 3, 10.0f, 25.0f);
 	assist_step(&s, &p, &in, 1.0f); // a stalled tick ramps at most ASSIST_DT_MAX_S
 	CHECK_NEAR(s.phase_a, 40.0f * ASSIST_DT_MAX_S, 1e-5);
-	const float bad_dt_s[] = { 0.0f, -1.0f, NAN };
+	steps(&s, &p, &in, 1000);
+	in.f = 0.0f;
+	assist_step(&s, &p, &in, 0.0f); // a zero step holds
+	CHECK_NEAR(s.phase_a, 16.0, 1e-6);
+	const float bad_dt_s[] = { -1.0f, NAN };
 	for (unsigned i = 0; i < sizeof(bad_dt_s) / sizeof(bad_dt_s[0]); i++) {
-		assist_step(&s, &p, &in, bad_dt_s[i]);
-		CHECK_NEAR(s.phase_a, 40.0f * ASSIST_DT_MAX_S, 1e-5);
+		in.f = 1.0f;
+		steps(&s, &p, &in, 1000);
+		in.f = 0.0f;
+		assist_step(&s, &p, &in, bad_dt_s[i]); // a caller bug cuts, never holds
+		CHECK_NEAR(s.phase_a + s.battery_a, 0.0, 0.0);
 	}
+}
+
+// The slowest allowed ramp-down from the highest allowed phase current stops within 5 s (+10 ms of float rounding).
+static void test_run_on_bound(void) {
+	params_t p;
+	params_defaults(&p);
+	float max_a = params_meta[PARAMS_ID_GEAR_PHASE_A].max_f32;
+	float min_down = params_meta[PARAMS_ID_GEAR_RAMP_DOWN_A_PER_S].min_f32;
+	set_gear(&p, MODE_RIDE_MOUNTAIN, MODE_ID_TORQUE, 5, max_a, params_meta[PARAMS_ID_GEAR_BATTERY_A].max_f32,
+			params_meta[PARAMS_ID_GEAR_RAMP_UP_A_PER_S].max_f32, min_down);
+	CHECK(params_validate(&p, 0));
+	assist_state_t s = { 0 };
+	assist_inputs_t in = inputs(1.0f, 5, 10.0f, 25.0f);
+	in.mode = MODE_ID_TORQUE;
+	in.ride = MODE_RIDE_MOUNTAIN;
+	steps(&s, &p, &in, 1000);
+	CHECK_NEAR(s.phase_a, max_a, 1e-6);
+	in.f = 0.0f;
+	steps(&s, &p, &in, 5010);
+	CHECK_NEAR(s.phase_a + s.battery_a, 0.0, 0.0);
 }
 
 void run_assist_tests(void) {
@@ -339,4 +368,5 @@ void run_assist_tests(void) {
 	RUN_TEST(test_gear_0);
 	RUN_TEST(test_reset_and_cuts);
 	RUN_TEST(test_dt);
+	RUN_TEST(test_run_on_bound);
 }
