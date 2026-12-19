@@ -515,3 +515,4 @@ These come from this design. Each goes through its own issue in its own repo.
 - MCU STOP mode in OFF, after the standby-current measurement.
 - Supported CAN torque-sensor models.
 - Ride replay tests, once there are logs.
+
