@@ -34,7 +34,9 @@ typedef struct {
 	bool zero_valid;
 	bool measured;
 	bool store;
+	bool boot_started;
 	bool boot_done;
+	uint32_t boot_ms;
 	bool collecting;
 	uint32_t start_ms;
 	float min_v, max_v, sum_v;
@@ -64,6 +66,7 @@ typedef struct {
 	sampler_analog_t samples;
 	float adc_ref_v;     // pin voltage at full ADC scale
 	float stored_zero_v; // fixed at boot, 0 if absent
+	bool recent_pas_edge;
 	const signal_f32_t *cadence_rpm;
 } torque_input_t;
 

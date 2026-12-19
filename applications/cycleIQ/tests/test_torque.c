@@ -422,7 +422,7 @@ static void test_zero_rest(void) {
 	rig_t r;
 	rig_init(&r);
 	r.in.stored_zero_v = 0;
-	hold_voltage(&r, 2.1f, 400);
+	hold_voltage(&r, 2.1f, 700);
 	CHECK(!r.t.zero.zero_valid);
 	CHECK(r.t.torque_nm.status == SIGNAL_INVALID && r.t.rider_power_w.status == SIGNAL_INVALID);
 	hold_voltage(&r, 1.5f, 300);
@@ -486,7 +486,68 @@ static void test_zero_first_boot_in_core(void) {
 	CHECK_NEAR(state.torque.torque_nm.value, 20.0f, 0.01f);
 }
 
+static void test_zero_boot_retry(void) {
+	for (int fault = 0; fault < 4; fault++) {
+		rig_t r;
+		rig_init(&r);
+		r.in.stored_zero_v = 0;
+		r.now_ms = UINT32_MAX - 150;
+		hold_voltage(&r, 1.53f, 100);
+		if (fault == 0) {
+			hold_voltage(&r, 1.51f, 1);
+		} else if (fault == 1) {
+			hold_voltage(&r, 2.1f, 1);
+		} else if (fault == 2) {
+			hold_voltage(&r, 3.3f, 1);
+		} else {
+			r.now_ms += TORQUE_MAX_GAP_MS + 1;
+		}
+		hold_voltage(&r, 1.53f, 200);
+		CHECK(!r.t.zero.zero_valid);
+		hold_voltage(&r, 1.53f, 1);
+		CHECK(r.t.zero.store && r.t.zero.zero_valid);
+		CHECK_NEAR(r.t.zero.zero_v, 1.53f, 0.0001f);
+		hold_voltage(&r, 1.52f, 300);
+		CHECK_NEAR(r.t.zero.zero_v, 1.53f, 0.0001f);
+	}
+}
+
+static void test_zero_reverse_in_core(void) {
+	params_t p;
+	params_defaults(&p);
+	p.pas_sensor = PARAMS_PAS_SENSOR_TWO_WIRE;
+	p.pin_role[1] = PARAMS_PIN_ROLE_PAS_B;
+	core_state_t state;
+	core_init(&state);
+	core_inputs_t in = { .params = &p, .adc_ref_v = REF_V, .stored_torque_zero_v = 1.5f };
+	core_outputs_t out;
+	in.pins[0].role = PARAMS_PIN_ROLE_TORQUE_ANALOG;
+	in.pins[0].analog = samples_at(1.485f);
+	in.pins[1].role = PARAMS_PIN_ROLE_PAS_B;
+	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
+	sampler_pulse_out_t *pulse = &in.pins[4].pulse;
+	pulse->has_edge = true;
+	pulse->direction = -1;
+	for (; in.now_ms <= 400U + p.pas_stop_delay_ms + p.torque_zero_window_ms; in.now_ms++) {
+		in.sample_tick = in.now_ms * (1000U / SAMPLER_TICK_US);
+		bool edge = in.now_ms <= 400 && in.now_ms % 100 == 0;
+		pulse->edge_count = pulse->reverse_edge_count = edge;
+		if (edge) {
+			pulse->last_edge_tick = in.sample_tick;
+		}
+		core_step(&state, &in, &out);
+		CHECK(state.pas.direction == PAS_DIRECTION_BACKWARD && state.pas.cadence_rpm.value == 0);
+		CHECK(!out.store_torque_zero && out.torque_zero_v == 1.5f);
+	}
+	in.sample_tick += 1000U / SAMPLER_TICK_US;
+	core_step(&state, &in, &out);
+	CHECK(out.store_torque_zero);
+	CHECK_NEAR(out.torque_zero_v, 1.485f, 0.0001f);
+}
+
 void run_torque_tests(void) {
+	RUN_TEST(test_zero_boot_retry);
+	RUN_TEST(test_zero_reverse_in_core);
 	RUN_TEST(test_zero_boot);
 	RUN_TEST(test_zero_rest);
 	RUN_TEST(test_zero_first_boot_in_core);

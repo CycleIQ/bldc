@@ -33,6 +33,7 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 		torque_input_t torque = { .samples = in->pins[pin].analog,
 			.adc_ref_v = in->adc_ref_v,
 			.stored_zero_v = in->stored_torque_zero_v,
+			.recent_pas_edge = state->pas.recent_edge,
 			.cadence_rpm = &state->pas.cadence_rpm };
 		torque_step(&state->torque, in->params, &torque, in->now_ms);
 	} else {

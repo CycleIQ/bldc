@@ -277,9 +277,13 @@ OFF command: from any state, FAULT included
 The boot window starts with the first ADC batch. By default the readings
 must span at most 10 mV and stay within 50 mV of the stored zero (or
 `torque_zero_v` on first boot). A missing PAS is allowed during boot.
-Motion, stale or invalid cadence, an implausible reading or a sample gap
-over 10 ms interrupts calibration. Further attempts require fresh 0 rpm
-and readings within 20 mV of the active zero (or the expected voltage
+Voltage spikes, rail readings and sample gaps over 10 ms discard the
+current window. Boot retries are allowed for three window durations
+(600 ms by default) from the first batch. A successful measurement, any
+PAS edge, nonzero cadence or stale or invalid cadence ends boot early.
+Refinement requires fresh 0 rpm and no PAS edge in either direction
+within the PAS stop delay. This excludes reverse motion even when PAS
+reports 0 rpm. Readings must stay within 20 mV of the active zero (or the expected voltage
 while uncalibrated). The original 50 mV bound still applies. These limits
 and the window duration are tuner settings applied at boot.
 
