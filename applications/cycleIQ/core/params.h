@@ -81,7 +81,6 @@ typedef enum {
 	PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
 	PARAMS_ID_TORQUE_ZERO_LOW_V,
 	PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
-	PARAMS_ID_WHEEL_SENSOR_LOST_MS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -391,10 +390,6 @@ typedef struct {
 	// Hub motor pole pairs times motor turns per driven wheel turn
 	// range 1..1000, default 36, access tuner, apply boot
 	float hub_effective_pole_pairs;
-
-	// Time moving without wheel pulses before declaring the hub wheel sensor lost [ms]
-	// range 100..60000, default 6000, access tuner, apply boot
-	uint16_t wheel_sensor_lost_ms;
 } params_t;
 
 typedef struct {

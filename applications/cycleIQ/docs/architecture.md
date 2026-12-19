@@ -213,12 +213,11 @@ battery-side limiters are the app's job:
 - **Hub cut-off and display:** when both sources are fresh, use the higher
   speed for the cut-off and the wheel for the display. With one fresh source,
   use it for both. With neither, both are `INVALID`.
-- **Hub sensor loss:** if a configured wheel sensor sends no pulses for the
-  configured timeout while motor speed stays at or above the wheel module's
+- **Hub sensor loss:** if a configured wheel sensor sends no pulses for
+  6 s while motor speed stays at or above the wheel module's
   2 km/h floor, flag `wheel_sensor_lost` and use motor speed until pulses
-  return. The default `wheel_sensor_lost_ms` is 6000. At 2 km/h a 3000 mm
-  wheel with one pulse per turn takes 5400 ms between pulses. An unconfigured
-  sensor never raises this flag.
+  return. At 2 km/h a 3000 mm wheel with one pulse per turn takes 5400 ms
+  between pulses. An unconfigured sensor never raises this flag.
 - **Mid-drive (later):** ignore the hub parameter and use only fresh wheel
   speed for both outputs. Otherwise both are `INVALID` and assist is zero.
 

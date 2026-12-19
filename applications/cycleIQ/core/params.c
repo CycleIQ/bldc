@@ -720,19 +720,6 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 1.0f,
 		.max_f32 = 1000.0f,
 	},
-	[PARAMS_ID_WHEEL_SENSOR_LOST_MS] = {
-		.id = PARAMS_ID_WHEEL_SENSOR_LOST_MS,
-		.name = "wheel_sensor_lost_ms",
-		.unit = "ms",
-		.type = PARAMS_TYPE_U16,
-		.access = PARAMS_ACCESS_TUNER,
-		.apply = PARAMS_APPLY_BOOT,
-		.count = 1,
-		.min_int = 100,
-		.max_int = 60000,
-		.min_f32 = 0.0f,
-		.max_f32 = 0.0f,
-	},
 };
 
 static const params_t defaults = {
@@ -817,7 +804,6 @@ static const params_t defaults = {
 	.torque_zero_tolerance_v = 0.05f,
 	.torque_zero_low_v = 0.02f,
 	.hub_effective_pole_pairs = 36.0f,
-	.wheel_sensor_lost_ms = 6000,
 };
 
 void params_defaults(params_t *p) {
@@ -1049,9 +1035,6 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->hub_effective_pole_pairs >= 1.0f && p->hub_effective_pole_pairs <= 1000.0f)) {
 		return reject(PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS, bad_id);
-	}
-	if (p->wheel_sensor_lost_ms < 100 || p->wheel_sensor_lost_ms > 60000) {
-		return reject(PARAMS_ID_WHEEL_SENSOR_LOST_MS, bad_id);
 	}
 	return true;
 }

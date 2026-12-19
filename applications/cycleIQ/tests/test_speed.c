@@ -71,11 +71,10 @@ static void test_speed_loss(void) {
 	params_t p;
 	params_defaults(&p);
 	p.hub_effective_pole_pairs = 20;
-	p.wheel_sensor_lost_ms = 1000;
 	speed_t s = { 0 };
 	wheel_t w;
 	wheel_init(&w);
-	speed_step(&s, &p, 4000, &w, UINT32_MAX - 500);
+	speed_step(&s, &p, 4000, &w, UINT32_MAX - 5500);
 	speed_step(&s, &p, 4000, &w, 498);
 	CHECK(!s.wheel_sensor_lost);
 	signal_update(&w.speed_kph, 0, 499);
@@ -101,9 +100,9 @@ static void test_speed_loss(void) {
 	memset(p.pin_role, 0, sizeof(p.pin_role));
 	wheel_init(&w);
 	speed_step(&s, &p, 4000, &w, 3000);
-	speed_step(&s, &p, 4000, &w, 5000);
+	speed_step(&s, &p, 4000, &w, 9000);
 	CHECK(!s.wheel_sensor_lost);
-	check_speeds(&s, 5000, 26.4, 26.4);
+	check_speeds(&s, 9000, 26.4, 26.4);
 }
 
 static void test_speed_loss_floor(void) {
@@ -111,23 +110,22 @@ static void test_speed_loss_floor(void) {
 	params_defaults(&p);
 	p.hub_effective_pole_pairs = 60;
 	p.wheel_circumference_mm = 2000;
-	p.wheel_sensor_lost_ms = 1000;
 	speed_t s = { 0 };
 	wheel_t w;
 	wheel_init(&w);
 
 	// 1000 eRPM gives 2 km/h with this gearing.
 	speed_step(&s, &p, 1001, &w, 0);
-	speed_step(&s, &p, 999, &w, 999);
-	speed_step(&s, &p, 1001, &w, 1000);
-	speed_step(&s, &p, 1001, &w, 1999);
+	speed_step(&s, &p, 999, &w, 5999);
+	speed_step(&s, &p, 1001, &w, 6000);
+	speed_step(&s, &p, 1001, &w, 11999);
 	CHECK(!s.wheel_sensor_lost);
-	speed_step(&s, &p, 1001, &w, 2000);
+	speed_step(&s, &p, 1001, &w, 12000);
 	CHECK(s.wheel_sensor_lost);
 
 	s = (speed_t){ 0 };
 	speed_step(&s, &p, 1000, &w, 0);
-	speed_step(&s, &p, 1000, &w, 1000);
+	speed_step(&s, &p, 1000, &w, 6000);
 	CHECK(s.wheel_sensor_lost);
 }
 
@@ -142,9 +140,9 @@ static void test_speed_loss_stale_wheel(void) {
 	check_speeds(&s, 0, 30, 30);
 
 	// A stale snapshot still carries the old pulse age of zero.
-	speed_step(&s, &p, 4000, &w, p.wheel_sensor_lost_ms);
+	speed_step(&s, &p, 4000, &w, 6000);
 	CHECK(s.wheel_sensor_lost);
-	check_speeds(&s, p.wheel_sensor_lost_ms, 26.4, 26.4);
+	check_speeds(&s, 6000, 26.4, 26.4);
 }
 
 static void test_speed_pulse_timeout(void) {
@@ -177,7 +175,7 @@ static void test_speed_core(void) {
 	core_init(&state);
 	core_step(&state, &in, &out);
 	check_speeds(&state.speed, 0, 26.4, 0);
-	in.now_ms = p.wheel_sensor_lost_ms;
+	in.now_ms = 6000;
 	core_step(&state, &in, &out);
 	inputs_view_t view = { 0 };
 	inputs_view_fold_signals(&view, &state);

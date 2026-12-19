@@ -131,8 +131,8 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
 - **Speed limit:** assist fades out linearly over the last 2 km/h before the
   limit.
 - **Hub wheel sensor lost:** if a configured wheel sensor stops sending pulses
-  while eRPM shows motion, the ESC falls back to eRPM, sets an assist-limited
-  reason and caps assist at the lowest gear.
+  for 6 s while motor speed stays at or above 2 km/h, the ESC falls back to
+  eRPM, sets an assist-limited reason and caps assist at the lowest gear.
 - **Speed sensor on the motor temperature wire:** some geared hubs put the
   wheel pulse on the motor NTC line. The line drops to 0 V on a pulse and sits
   at the thermistor voltage otherwise.

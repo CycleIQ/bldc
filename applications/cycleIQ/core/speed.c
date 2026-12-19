@@ -2,9 +2,11 @@
 
 #include <math.h>
 
-static void check_loss(
-		speed_t *s, const wheel_t *wheel, bool fresh, bool moving, uint32_t timeout_ms, uint32_t now_ms) {
-	if (fresh && wheel->pulse_count != s->pulse_count && wheel->pulse_age_ms < timeout_ms) {
+// At 2 km/h a 3 m wheel with one pulse per turn takes 5400 ms between pulses.
+#define WHEEL_SENSOR_LOST_MS 6000U
+
+static void check_loss(speed_t *s, const wheel_t *wheel, bool fresh, bool moving, uint32_t now_ms) {
+	if (fresh && wheel->pulse_count != s->pulse_count && wheel->pulse_age_ms < WHEEL_SENSOR_LOST_MS) {
 		s->wheel_sensor_lost = false;
 		if (s->timing) {
 			s->loss_start_ms = now_ms - wheel->pulse_age_ms;
@@ -19,7 +21,8 @@ static void check_loss(
 	} else if (!s->timing) {
 		s->loss_start_ms = now_ms;
 		s->timing = true;
-	} else if (now_ms - s->loss_start_ms >= timeout_ms && (!fresh || wheel->pulse_age_ms >= timeout_ms)) {
+	} else if (now_ms - s->loss_start_ms >= WHEEL_SENSOR_LOST_MS &&
+			(!fresh || wheel->pulse_age_ms >= WHEEL_SENSOR_LOST_MS)) {
 		s->wheel_sensor_lost = true;
 	}
 }
@@ -44,7 +47,7 @@ void speed_step(speed_t *s, const params_t *p, float erpm, const wheel_t *wheel,
 	bool wheel_ok = wheel && signal_ok(&wheel->speed_kph, now_ms, 0) && isfinite(wheel->speed_kph.value) &&
 			wheel->speed_kph.value >= 0;
 	if (hub && wheel_source(p, PIN_ROLES_OK, 0) != WHEEL_SOURCE_NONE) {
-		check_loss(s, wheel, wheel_ok, motor_ok && motor_kph >= WHEEL_SPEED_MIN_KPH, p->wheel_sensor_lost_ms, now_ms);
+		check_loss(s, wheel, wheel_ok, motor_ok && motor_kph >= WHEEL_SPEED_MIN_KPH, now_ms);
 	} else {
 		s->timing = false;
 		s->wheel_sensor_lost = false;
