@@ -486,6 +486,26 @@ static void test_zero_first_boot_in_core(void) {
 	CHECK_NEAR(state.torque.torque_nm.value, 20.0f, 0.01f);
 }
 
+static void test_torque_moving_start_gap(void) {
+	rig_t r;
+	rig_init(&r);
+	signal_update(&r.cadence, 60.0f, r.now_ms);
+	for (int i = 0; i < 3; i++) {
+		rig_step_nm(&r, 10.0f);
+	}
+	CHECK(r.t.torque_nm.status == SIGNAL_OK);
+	r.in.samples = (sampler_analog_t){ 0 };
+	for (unsigned gap = 1; gap <= TORQUE_MAX_GAP_MS; gap++) {
+		torque_step(&r.t, &r.p, &r.in, r.now_ms++);
+		CHECK(r.t.torque_nm.status == SIGNAL_OK);
+		CHECK_NEAR(r.t.torque_nm.value, 10.0f, 0.1f);
+		CHECK(r.t.rider_power_w.status == SIGNAL_OK);
+	}
+	torque_step(&r.t, &r.p, &r.in, r.now_ms);
+	CHECK(r.t.torque_nm.status == SIGNAL_INVALID);
+	CHECK(r.t.rider_power_w.status == SIGNAL_INVALID);
+}
+
 static void test_zero_boot_retry(void) {
 	for (int fault = 0; fault < 4; fault++) {
 		rig_t r;
@@ -546,6 +566,7 @@ static void test_zero_reverse_in_core(void) {
 }
 
 void run_torque_tests(void) {
+	RUN_TEST(test_torque_moving_start_gap);
 	RUN_TEST(test_zero_boot_retry);
 	RUN_TEST(test_zero_reverse_in_core);
 	RUN_TEST(test_zero_boot);

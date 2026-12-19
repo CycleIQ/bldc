@@ -64,15 +64,15 @@ static bool zero_allowed(torque_zero_t *z, const params_t *p, const torque_input
 	const signal_f32_t *rpm = in->cadence_rpm;
 	bool stopped = signal_ok(rpm, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && rpm->value == 0.0f;
 	bool no_pas = rpm == NULL || rpm->status == SIGNAL_ABSENT;
+	if (!z->boot_started && in->samples.n > 0) {
+		z->boot_started = true;
+		z->boot_ms = now_ms;
+	}
 	// Reverse rotation and a single forward pulse can both report zero rpm.
 	if (in->recent_pas_edge || (!stopped && !no_pas)) {
 		z->boot_done = true;
 		z->collecting = false;
 		return false;
-	}
-	if (!z->boot_started && in->samples.n > 0) {
-		z->boot_started = true;
-		z->boot_ms = now_ms;
 	}
 	if (!z->boot_done && z->boot_started && now_ms - z->boot_ms >= 3U * p->torque_zero_window_ms) {
 		z->boot_done = true;
@@ -220,11 +220,6 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 	if (in->samples.n > 0) {
 		t->voltage_v = (float)in->samples.sum / (float)in->samples.n / (float)INPUT_PLAN_ADC_MAX * ref_v;
 		t->voltage_ms = now_ms;
-	} else if (!t->zero.boot_started) {
-		// The control thread can start before the first ADC batch.
-		signal_set_invalid(&t->torque_nm, now_ms);
-		signal_set_invalid(&t->rider_power_w, now_ms);
-		return;
 	} else if ((!t->running && !t->zero.collecting) || now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
 		torque_set_missing(t, true, now_ms);
 		return;
