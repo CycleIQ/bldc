@@ -1,4 +1,5 @@
 #include "core.h"
+#include "motor_temp.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -42,6 +43,15 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 				(brake_pin_t){ .role = in->pins[i].role, .level = in->pins[i].level, .analog = in->pins[i].analog };
 	}
 	brake_step(&state->brake, in->params, &brake, in->now_ms);
+
+	signal_status_t source = motor_temp_source(in->params, in->pin_roles.error, &pin);
+	if (source == SIGNAL_ABSENT) {
+		signal_set_absent(&state->motor_temp_c);
+	} else if (source == SIGNAL_OK && in->pins[pin].role == in->params->pin_role[pin]) {
+		motor_temp_step(&state->motor_temp_c, in->params, in->pins[pin].analog, in->now_ms);
+	} else {
+		signal_set_invalid(&state->motor_temp_c, in->now_ms);
+	}
 }
 
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {
@@ -53,6 +63,9 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 
 	// Step 2: signals only until assist is wired in.
 	sensors_step(state, inputs);
+
+	outputs->motor_temp_override_c =
+			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
 	// The assist pipeline (docs/architecture.md, "Data flow in one tick",
 	// steps 1-10) goes here as its modules land. Until then the command is 0.

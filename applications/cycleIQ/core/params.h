@@ -65,6 +65,12 @@ typedef enum {
 	PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V,
 	PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V,
 	PARAMS_ID_WHEEL_PULSES_PER_REV,
+	PARAMS_ID_NTC_BETA_K,
+	PARAMS_ID_NTC_R25_OHM,
+	PARAMS_ID_NTC_DIVIDER_OHM,
+	PARAMS_ID_NTC_PULL,
+	PARAMS_ID_NTC_FILTER_MS,
+	PARAMS_ID_NTC_HOLD_MS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -134,6 +140,12 @@ typedef enum {
 	PARAMS_BRAKE_DIGITAL_ACTIVE_LOW,
 	PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH,
 } params_brake_digital_active_t;
+
+// ntc_pull: values of params_t.ntc_pull
+typedef enum {
+	PARAMS_NTC_PULL_UP,
+	PARAMS_NTC_PULL_DOWN,
+} params_ntc_pull_t;
 
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
@@ -291,6 +303,30 @@ typedef struct {
 	// Wheel sensor pulses per wheel revolution (wheel and NTC + wheel pulse roles)
 	// range 1..64, default 1, access tuner, apply live
 	uint8_t wheel_pulses_per_rev;
+
+	// Motor NTC beta coefficient [K]
+	// range 2000..6000, default 3380, access tuner, apply boot
+	uint16_t ntc_beta_k;
+
+	// Motor NTC resistance at 25 C [ohm]
+	// range 100..200000, default 10000, access tuner, apply boot
+	uint32_t ntc_r25_ohm;
+
+	// Fixed motor NTC divider resistor [ohm]
+	// range 100..200000, default 10000, access tuner, apply boot
+	uint32_t ntc_divider_ohm;
+
+	// Fixed resistor connection (up to supply or down to ground)
+	// range up..down, default up, access tuner, apply boot, enum params_ntc_pull_t
+	uint8_t ntc_pull;
+
+	// Motor temperature low-pass time constant (0 disables filtering) [ms]
+	// range 0..5000, default 500, access tuner, apply boot
+	uint16_t ntc_filter_ms;
+
+	// Maximum age of a held motor temperature [ms]
+	// range 0..60000, default 30000, access tuner, apply boot
+	uint16_t ntc_hold_ms;
 } params_t;
 
 typedef struct {

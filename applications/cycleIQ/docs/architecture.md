@@ -337,9 +337,8 @@ or a period.
   60 km/h, so this leaves margin. It ends after 3 samples above.
 - Temperature accumulates only from samples above the threshold and outside a
   guard window (about 2 ms after a pulse ends, for settling).
-- With no guarded samples for 30 s, the temperature goes stale: "motor
-  temperature unknown" limits assist to the lowest gear's current while
-  current flows.
+- When guarded samples stop, the last good reading is held for 30 s by
+  default. Once stale, the override uses the cutoff described below.
 - Threshold, debounce and guard window are tuner parameters.
 
 ### Motor temperature ownership
@@ -348,6 +347,22 @@ The app always owns motor temperature, plain NTC or NTC + pulse. `motor_temp`
 filters it, the thermal limiter derates on it, and `hal_motor` feeds it to VESC
 with `mc_interface_override_temp_motor()`, so VESC's motor limit stays as a
 hard floor on the app's clean reading.
+
+Both boards default to VESC sensor type `TEMP_SENSOR_DISABLED`, which selects
+the override. VESC filters it again before applying its motor limits. The
+app averages each batch before conversion, rejects the outer 1% at either
+ADC rail and checks the converted temperature before filtering. A high-resistance
+fault can read below −40 °C even within the ADC margins. Readings below −40 °C
+or above VESC's 600 °C ceiling are invalid and bypass the hold. The first
+valid reading after startup or recovery seeds the filter directly (500 ms
+time constant by default).
+
+An empty batch holds a good reading through the configured age (30 s by
+default). While absent, invalid or stale, the app sends VESC's configured
+motor cutoff every tick. This can cause an overtemperature fault, including
+at startup with the magnet over the sensor. On the shared wire a continuous
+low is indistinguishable from a pulse, so it produces empty batches. The
+lowest-gear policy for unknown temperature is separate future work (#52).
 
 ### Pin roles
 

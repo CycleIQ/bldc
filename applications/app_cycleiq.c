@@ -282,6 +282,12 @@ static void terminal_inputs(int argc, const char **argv) {
 		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
 	}
 
+	const signal_f32_t *temp = &view->motor_temp_c;
+	if (temp->status == SIGNAL_OK || temp->status == SIGNAL_STALE) {
+		commands_printf("  motor:    %.1f C%s", (double)temp->value, temp->status == SIGNAL_STALE ? " STALE" : "");
+	} else {
+		commands_printf("  motor:    %s", temp->status == SIGNAL_ABSENT ? "ABSENT" : "INVALID");
+	}
 	const wheel_view_t *wheel = &view->wheel;
 	if (wheel->speed_kph.status == SIGNAL_OK) {
 		if (wheel->pulse_age_ms == WHEEL_NO_PULSE_MS) {

@@ -47,6 +47,7 @@ typedef struct {
 	float battery_current_a;   // bus current, one unfiltered FOC-cycle sample (despite VESC's getter name)
 	float motor_current_a;     // filtered motor (phase) current, signed
 	float battery_voltage_v;   // filtered input voltage
+	float motor_cutoff_c;      // VESC l_temp_motor_end
 	float fet_temp_c;          // filtered FET temperature
 	float drawn_ah;            // amp-hours drawn since VESC start
 	float charged_ah;          // amp-hours charged (regen) since VESC start
@@ -65,6 +66,7 @@ typedef struct {
 } core_inputs_t;
 
 typedef struct {
+	float motor_temp_override_c;
 	float phase_current_a; // motor phase current command; always finite and >= 0
 	bool output_fault;     // this tick's command failed the output check and became 0
 } core_outputs_t;
@@ -73,6 +75,7 @@ typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
 	pas_t pas;                   // step 2 sensor signals
 	wheel_t wheel;
+	signal_f32_t motor_temp_c;
 	brake_t brake;
 } core_state_t;
 

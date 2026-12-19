@@ -469,3 +469,69 @@ default = 1
 access = "tuner"
 apply = "live"
 description = "Wheel sensor pulses per wheel revolution (wheel and NTC + wheel pulse roles)"
+
+# Motor thermistor (docs/architecture.md, "Motor temperature ownership").
+[[param]]
+name = "ntc_beta_k"
+type = "u16"
+unit = "K"
+min = 2000
+max = 6000
+default = 3380
+access = "tuner"
+apply = "boot"
+description = "Motor NTC beta coefficient"
+
+[[param]]
+name = "ntc_r25_ohm"
+type = "u32"
+unit = "ohm"
+min = 100
+max = 200000
+default = 10000
+access = "tuner"
+apply = "boot"
+description = "Motor NTC resistance at 25 C"
+
+[[param]]
+name = "ntc_divider_ohm"
+type = "u32"
+unit = "ohm"
+min = 100
+max = 200000
+default = 10000
+access = "tuner"
+apply = "boot"
+description = "Fixed motor NTC divider resistor"
+
+[[param]]
+name = "ntc_pull"
+type = "enum"
+unit = ""
+values = ["up", "down"]
+default = "up"
+access = "tuner"
+apply = "boot"
+description = "Fixed resistor connection (up to supply or down to ground)"
+
+[[param]]
+name = "ntc_filter_ms"
+type = "u16"
+unit = "ms"
+min = 0
+max = 5000
+default = 500
+access = "tuner"
+apply = "boot"
+description = "Motor temperature low-pass time constant (0 disables filtering)"
+
+[[param]]
+name = "ntc_hold_ms"
+type = "u16"
+unit = "ms"
+min = 0
+max = 60000
+default = 30000
+access = "tuner"
+apply = "boot"
+description = "Maximum age of a held motor temperature"
