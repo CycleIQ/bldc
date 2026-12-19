@@ -108,17 +108,20 @@ python3 applications/cycleIQ/params/gen_params.py   # regenerate core/params.{h,
 
 ## AI review
 
-Every ready-for-review PR gets a review from an AI reviewer (a GitHub App
-running Claude), whose approval counts towards the two `master` requires.
+Every ready-for-review PR gets a review from an AI reviewer,
+[Diffinitely](https://github.com/dkomeza/diffinitely) (a GitHub App running
+Claude), whose approval counts towards the two `master` requires.
 Mark a PR ready only when it is done: the first review covers the whole PR,
 and each push gets a follow-up review of the new commits. Fix all findings
 of a round in one push, and don't push for nits alone. Reply in its threads
 when you fix, disagree with or defer a finding; it re-checks, and resolves
 the thread and approves if you're right. Don't resolve its threads yourself:
-it treats a thread someone else resolved as still open. What it checks is
-[`.github/ai-review/guide.md`](.github/ai-review/guide.md), how it works is
-[`.github/ai-review/README.md`](.github/ai-review/README.md). Its unit tests:
-`python3 -m unittest discover -s .github/ai-review`.
+it treats a thread someone else resolved as still open. `@diffinitely
+review` in a PR comment asks for a full review again. What it checks is
+[`.github/diffinitely/guide.md`](.github/diffinitely/guide.md) (plus
+[`safety.md`](.github/diffinitely/safety.md) on `safety` PRs), and its
+settings are [`.github/diffinitely.yml`](.github/diffinitely.yml); both are
+read from `master`.
 
 ## Issues and PR size
 
