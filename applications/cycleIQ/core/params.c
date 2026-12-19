@@ -720,6 +720,32 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 1.0f,
 		.max_f32 = 1000.0f,
 	},
+	[PARAMS_ID_BATT_LIMIT_KP] = {
+		.id = PARAMS_ID_BATT_LIMIT_KP,
+		.name = "batt_limit_kp",
+		.unit = "",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 1.0f,
+	},
+	[PARAMS_ID_BATT_LIMIT_KI_PER_S] = {
+		.id = PARAMS_ID_BATT_LIMIT_KI_PER_S,
+		.name = "batt_limit_ki_per_s",
+		.unit = "1/s",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 50.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -804,6 +830,8 @@ static const params_t defaults = {
 	.torque_zero_tolerance_v = 0.05f,
 	.torque_zero_low_v = 0.02f,
 	.hub_effective_pole_pairs = 36.0f,
+	.batt_limit_kp = 0.25f,
+	.batt_limit_ki_per_s = 10.0f,
 };
 
 void params_defaults(params_t *p) {
@@ -1035,6 +1063,12 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->hub_effective_pole_pairs >= 1.0f && p->hub_effective_pole_pairs <= 1000.0f)) {
 		return reject(PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS, bad_id);
+	}
+	if (!(p->batt_limit_kp >= 0.0f && p->batt_limit_kp <= 1.0f)) {
+		return reject(PARAMS_ID_BATT_LIMIT_KP, bad_id);
+	}
+	if (!(p->batt_limit_ki_per_s >= 0.0f && p->batt_limit_ki_per_s <= 50.0f)) {
+		return reject(PARAMS_ID_BATT_LIMIT_KI_PER_S, bad_id);
 	}
 	return true;
 }

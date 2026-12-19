@@ -202,6 +202,24 @@ battery-side limiters are the app's job:
 - Gains are tuner parameters. The module is tested against a plant model with
   noise and lag.
 
+The limiter requires finite positive targets, gains in their tuner ranges
+and a step in (0, 10] ms. Duty and bus current must be valid, finite and
+at most 2 ms old, with duty in [−1, 1]. Missing arguments or any violation
+return `BATT_LIMIT_CUT` with zero output and reset any supplied state.
+The same applies if the integral is outside [−0.5, 0.5] or the integral,
+filtered current, feed-forward or error is non-finite.
+
+The first sample seeds a 10 ms low-pass filter. The PI error is the battery
+target minus filtered current, divided by the target with a 1 A floor to
+limit noise near zero.
+The default gains are 0.25 proportional and 10/s integral. The phase cap
+applies after trim and wins ties.
+
+The per-gear battery target is a soft limit. If downstream limits suppress
+current, the integral can reach its upper stop. When those limits lift, the
+command can reach 1.5 times the feed-forward value, subject to the phase
+cap. Pack and regional hard limits need independent enforcement.
+
 ### Speed
 
 - **Hub drives:** `hub_effective_pole_pairs` is a positive, finite float

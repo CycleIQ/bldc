@@ -644,3 +644,25 @@ default = 36.0
 access = "tuner"
 apply = "boot"
 description = "Hub motor pole pairs times motor turns per driven wheel turn"
+
+[[param]]
+name = "batt_limit_kp"
+type = "f32"
+unit = ""
+min = 0.0
+max = 1.0
+default = 0.25
+access = "tuner"
+apply = "live"
+description = "Proportional trim per unit of relative battery current error"
+
+[[param]]
+name = "batt_limit_ki_per_s"
+type = "f32"
+unit = "1/s"
+min = 0.0
+max = 50.0
+default = 10.0
+access = "tuner"
+apply = "live"
+description = "Integral trim per second per unit of relative battery current error"

@@ -14,6 +14,7 @@ int main(void) {
 	run_inputs_view_tests();
 	run_modes_tests();
 	run_assist_tests();
+	run_batt_limit_tests();
 	run_pas_tests();
 	run_wheel_tests();
 	run_speed_tests();

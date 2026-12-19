@@ -81,6 +81,8 @@ typedef enum {
 	PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
 	PARAMS_ID_TORQUE_ZERO_LOW_V,
 	PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
+	PARAMS_ID_BATT_LIMIT_KP,
+	PARAMS_ID_BATT_LIMIT_KI_PER_S,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -390,6 +392,14 @@ typedef struct {
 	// Hub motor pole pairs times motor turns per driven wheel turn
 	// range 1..1000, default 36, access tuner, apply boot
 	float hub_effective_pole_pairs;
+
+	// Proportional trim per unit of relative battery current error
+	// range 0..1, default 0.25, access tuner, apply live
+	float batt_limit_kp;
+
+	// Integral trim per second per unit of relative battery current error [1/s]
+	// range 0..50, default 10, access tuner, apply live
+	float batt_limit_ki_per_s;
 } params_t;
 
 typedef struct {
