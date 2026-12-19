@@ -633,3 +633,25 @@ default = 0.02
 access = "tuner"
 apply = "boot"
 description = "Maximum deviation from the active zero for refinement at rest"
+
+[[param]]
+name = "hub_effective_pole_pairs"
+type = "f32"
+unit = ""
+min = 1.0
+max = 1000.0
+default = 36.0
+access = "tuner"
+apply = "boot"
+description = "Hub motor pole pairs times motor turns per driven wheel turn"
+
+[[param]]
+name = "wheel_sensor_lost_ms"
+type = "u16"
+unit = "ms"
+min = 100
+max = 60000
+default = 6000
+access = "tuner"
+apply = "boot"
+description = "Time moving without wheel pulses before declaring the hub wheel sensor lost"

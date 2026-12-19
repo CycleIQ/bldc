@@ -119,16 +119,18 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
 
 ## Speed
 
-- **Sources:** motor eRPM first, plus an optional wheel sensor. A geared hub
-  reads 0 eRPM while the bike freewheels, so the two are never assumed equal.
-- **Reduction:** the ESC learns the ratio between motor speed and wheel speed
-  continuously while both are fresh, accepts it only when it's stable over
-  several revolutions, and stores it, with the configured value as the seed.
-  This lets the cut-off work from eRPM at once, without waiting for a full
-  wheel turn and overshooting.
+- **Hub drives:** the tuner sets `hub_effective_pole_pairs` to the number of
+  electrical revolutions per driven wheel revolution. For direct drive this
+  is the motor pole-pair count. For a geared hub multiply that count by the
+  reduction (motor turns per wheel turn). The result can be fractional.
+- **Speed sources:** the hub uses motor eRPM immediately, even before the
+  first wheel pulse. A geared hub can read 0 eRPM while freewheeling. With
+  an optional wheel sensor, the cut-off uses the higher fresh speed and the
+  display prefers the wheel. Both use the sole fresh source if only one
+  is available. With neither, speed is unknown.
 - **Speed limit:** assist fades out linearly over the last 2 km/h before the
   limit.
-- **Wheel sensor lost:** if a configured wheel sensor stops sending pulses
+- **Hub wheel sensor lost:** if a configured wheel sensor stops sending pulses
   while eRPM shows motion, the ESC falls back to eRPM, sets an assist-limited
   reason and caps assist at the lowest gear.
 - **Speed sensor on the motor temperature wire:** some geared hubs put the
@@ -251,10 +253,9 @@ the low-voltage foldback needs the SoC.
 ## Mid-drive
 
 - `drive_type` (hub or mid) exists from v1; v1 accepts only hub.
-- Already designed with mid-drive in mind:
-  - the learned ratio (on a mid-drive it changes with the gear selected),
-  - the wheel sensor (required on a mid-drive),
-  - "speed unknown" (means no assist on a mid-drive).
+- Gearing changes the relationship between motor and wheel speed. Ignore
+  `hub_effective_pole_pairs` and use the required wheel sensor alone for
+  both cut-off and display. Unknown wheel speed means no assist.
 - Everything else specific to mid-drive gets its own issue.
 
 ## Later, or never

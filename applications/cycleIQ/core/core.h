@@ -25,6 +25,7 @@
 #include "pas.h"
 #include "pin_roles.h"
 #include "sampler.h"
+#include "speed.h"
 #include "torque.h"
 #include "wheel.h"
 
@@ -80,6 +81,7 @@ typedef struct {
 	pas_t pas;                   // step 2 sensor signals
 	torque_t torque;
 	wheel_t wheel;
+	speed_t speed;
 	signal_f32_t motor_temp_c;
 	brake_t brake;
 } core_state_t;

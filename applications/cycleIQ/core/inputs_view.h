@@ -54,6 +54,9 @@ typedef struct {
 	pas_view_t pas;
 	torque_view_t torque;
 	wheel_view_t wheel;
+	signal_f32_t speed_cutoff_kph;
+	signal_f32_t speed_display_kph;
+	bool wheel_sensor_lost;
 	signal_f32_t motor_temp_c;
 	brake_view_t brake;
 } inputs_view_t;
