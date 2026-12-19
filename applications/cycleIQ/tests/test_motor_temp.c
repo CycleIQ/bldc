@@ -19,6 +19,7 @@ static void test_ntc_reference(void) {
 		p.ntc_pull = PARAMS_NTC_PULL_DOWN;
 		signal_set_absent(&temp);
 		motor_temp_step(&temp, &p, (sampler_analog_t){ 40950 - table[i].sum, 10 }, 1);
+		CHECK(temp.status == SIGNAL_OK);
 		CHECK_NEAR(temp.value, table[i].c, 0.05f);
 	}
 }
@@ -59,6 +60,28 @@ static void check_invalid_ntc(const params_t *p, uint16_t adc) {
 	CHECK(temp.status == SIGNAL_INVALID);
 }
 
+static void check_ntc_boundary(const params_t *p, uint16_t valid, uint16_t invalid, float expected_c) {
+	signal_f32_t temp = { 0 };
+	CHECK(params_validate(p, NULL));
+	motor_temp_step(&temp, p, (sampler_analog_t){ valid, 1 }, 0);
+	CHECK(temp.status == SIGNAL_OK);
+	CHECK_NEAR(temp.value, expected_c, 0.05f);
+	motor_temp_step(&temp, p, (sampler_analog_t){ invalid, 1 }, 1);
+	CHECK(temp.status == SIGNAL_INVALID);
+	CHECK(motor_temp_override_c(&temp, p, 1, 112) == 112);
+}
+
+static void test_ntc_hot_limits(void) {
+	params_t p;
+	params_defaults(&p);
+	check_ntc_boundary(&p, 41, 40, 228.13f);
+	p.ntc_pull = PARAMS_NTC_PULL_DOWN;
+	check_ntc_boundary(&p, 4054, 4055, 228.13f);
+	p.ntc_pull = PARAMS_NTC_PULL_UP;
+	p.ntc_beta_k = 2000;
+	check_ntc_boundary(&p, 49, 48, 598.55f);
+}
+
 static void test_ntc_bad_params(void) {
 	params_t p;
 	params_defaults(&p);
@@ -80,6 +103,22 @@ static void test_ntc_bad_params(void) {
 	p.ntc_beta_k = 2000;
 	CHECK(params_validate(&p, NULL));
 	check_invalid_ntc(&p, 42);
+}
+
+static void test_ntc_missing_source(void) {
+	params_t p;
+	params_defaults(&p);
+	CHECK(motor_temp_source(&p, PIN_ROLES_OK, NULL) == SIGNAL_INVALID);
+	core_inputs_t in = { .params = &p, .motor_cutoff_c = 112 };
+	core_state_t state;
+	core_init(&state);
+	core_outputs_t out;
+	signal_update(&state.motor_temp_c, 25, 0);
+	CHECK(motor_temp_override_c(&state.motor_temp_c, &p, p.ntc_hold_ms + 1, 112) == 112);
+	p.pin_role[5] = PARAMS_PIN_ROLE_NONE;
+	core_step(&state, &in, &out);
+	CHECK(state.motor_temp_c.status == SIGNAL_ABSENT);
+	CHECK(out.motor_temp_override_c == 112);
 }
 
 static void test_ntc_rejected_roles(void) {
@@ -199,7 +238,9 @@ void run_motor_temp_tests(void) {
 	RUN_TEST(test_ntc_reference);
 	RUN_TEST(test_ntc_step_response);
 	RUN_TEST(test_ntc_zero_hold);
+	RUN_TEST(test_ntc_hot_limits);
 	RUN_TEST(test_ntc_bad_params);
+	RUN_TEST(test_ntc_missing_source);
 	RUN_TEST(test_ntc_rejected_roles);
 	RUN_TEST(test_ntc_cold_limit);
 	RUN_TEST(test_ntc_override);

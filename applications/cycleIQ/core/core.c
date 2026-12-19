@@ -15,30 +15,6 @@ void core_init(core_state_t *state) {
 	brake_init(&state->brake);
 }
 
-static void read_motor_temp(signal_f32_t *temp_c, const core_inputs_t *in) {
-	const params_t *p = in->params;
-	if (!p || in->pin_roles.error != PIN_ROLES_OK) {
-		signal_set_invalid(temp_c, in->now_ms);
-		return;
-	}
-	const core_pin_input_t *source = NULL;
-	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
-		uint8_t role = p->pin_role[i];
-		if (role == PARAMS_PIN_ROLE_MOTOR_NTC || role == PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL) {
-			if (source || in->pins[i].role != role) {
-				signal_set_invalid(temp_c, in->now_ms);
-				return;
-			}
-			source = &in->pins[i];
-		}
-	}
-	if (source) {
-		motor_temp_step(temp_c, p, source->analog, in->now_ms);
-	} else {
-		signal_set_absent(temp_c);
-	}
-}
-
 static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	uint8_t pin = 0;
 	pas_input_t pas = { .source = pas_source(in->params, in->pin_roles.error, &pin), .sample_tick = in->sample_tick };
@@ -67,7 +43,15 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 				(brake_pin_t){ .role = in->pins[i].role, .level = in->pins[i].level, .analog = in->pins[i].analog };
 	}
 	brake_step(&state->brake, in->params, &brake, in->now_ms);
-	read_motor_temp(&state->motor_temp_c, in);
+
+	signal_status_t source = motor_temp_source(in->params, in->pin_roles.error, &pin);
+	if (source == SIGNAL_ABSENT) {
+		signal_set_absent(&state->motor_temp_c);
+	} else if (source == SIGNAL_OK && in->pins[pin].role == in->params->pin_role[pin]) {
+		motor_temp_step(&state->motor_temp_c, in->params, in->pins[pin].analog, in->now_ms);
+	} else {
+		signal_set_invalid(&state->motor_temp_c, in->now_ms);
+	}
 }
 
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {
@@ -81,9 +65,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	sensors_step(state, inputs);
 
 	outputs->motor_temp_override_c =
-			inputs->params && signal_ok(&state->motor_temp_c, inputs->now_ms, inputs->params->ntc_hold_ms)
-			? state->motor_temp_c.value
-			: (inputs->motor_cutoff_c > 0.0f && inputs->motor_cutoff_c <= 600.0f ? inputs->motor_cutoff_c : 600.0f);
+			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
 	// The assist pipeline (docs/architecture.md, "Data flow in one tick",
 	// steps 1-10) goes here as its modules land. Until then the command is 0.

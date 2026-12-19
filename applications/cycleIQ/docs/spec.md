@@ -129,9 +129,15 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
     thermal derating.
   - Pulses per revolution are configurable (default 1).
   - If the wheel stops with the magnet over the sensor, the temperature can't
-    be read. The ESC holds the last valid reading for about 30 s; after that,
-    if current flows and the temperature is still unknown, assist is limited
-    to the lowest gear's current ("motor temperature unknown").
+    be read. The ESC holds the last valid reading for 30 s by default.
+    Once stale, it sends VESC's motor cutoff even at zero current. This can
+    trigger an overtemperature fault. The lowest-gear fallback for unknown
+    temperature is planned in #52.
+  - With the default pull-up, a hot NTC can also pull the line below the
+    pulse threshold. Keep the motor cutoff below the temperature where
+    pulses and heat become indistinguishable. With the default divider,
+    thermistor and 0.165 V threshold, this happens near 130 °C. Both boards
+    default to a 100 °C cutoff. Recheck this margin after tuning.
 
 ## Inputs and pin roles
 

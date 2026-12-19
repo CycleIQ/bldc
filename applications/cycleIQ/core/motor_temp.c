@@ -2,6 +2,34 @@
 #include "input_plan.h"
 
 #include <math.h>
+#include <stddef.h>
+
+#define VESC_TEMP_MAX_C 600.0f
+
+signal_status_t motor_temp_source(const params_t *p, pin_roles_error_t roles, uint8_t *pin) {
+	if (!p || !pin || roles != PIN_ROLES_OK) {
+		return SIGNAL_INVALID;
+	}
+	signal_status_t status = SIGNAL_ABSENT;
+	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
+		uint8_t role = p->pin_role[i];
+		if (role == PARAMS_PIN_ROLE_MOTOR_NTC || role == PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL) {
+			if (status == SIGNAL_OK) {
+				return SIGNAL_INVALID;
+			}
+			*pin = (uint8_t)i;
+			status = SIGNAL_OK;
+		}
+	}
+	return status;
+}
+
+float motor_temp_override_c(const signal_f32_t *temp_c, const params_t *p, uint32_t now_ms, float cutoff_c) {
+	if (p && signal_ok(temp_c, now_ms, p->ntc_hold_ms)) {
+		return temp_c->value;
+	}
+	return cutoff_c > 0.0f && cutoff_c <= VESC_TEMP_MAX_C ? cutoff_c : VESC_TEMP_MAX_C;
+}
 
 void motor_temp_step(signal_f32_t *temp_c, const params_t *p, sampler_analog_t samples, uint32_t now_ms) {
 	if (!temp_c) {
@@ -31,7 +59,7 @@ void motor_temp_step(signal_f32_t *temp_c, const params_t *p, sampler_analog_t s
 	float reading_c = 1.0f / (1.0f / 298.15f + logf(resistance_ohm / p->ntc_r25_ohm) / p->ntc_beta_k) - 273.15f;
 	// A high-resistance fault can look colder than -40 C even inside the rails.
 	// Above 600 C VESC would substitute -100 C.
-	if (!(reading_c >= -40.0f && reading_c <= 600.0f)) {
+	if (!(reading_c >= -40.0f && reading_c <= VESC_TEMP_MAX_C)) {
 		signal_set_invalid(temp_c, now_ms);
 		return;
 	}
