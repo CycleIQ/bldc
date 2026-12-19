@@ -2,8 +2,8 @@
 
 What the AI reviewer ([Diffinitely](https://github.com/dkomeza/diffinitely))
 checks on every pull request in `CycleIQ/bldc`. It reads this file and
-`.diffinitely.yml` from `master`, so a change here takes effect once it is
-merged. On a PR labelled `safety`, [`safety.md`](safety.md) is added to it.
+`.github/diffinitely.yml` from `master`, so a change here takes effect once
+it is merged. On a PR labelled `safety`, [`safety.md`](safety.md) is added to it.
 
 This guide says where to look. It is not the truth about the code: verify
 every claim against the source in the checkout (`hwconf/`, `motor/`,

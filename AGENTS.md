@@ -120,8 +120,8 @@ it treats a thread someone else resolved as still open. `@diffinitely
 review` in a PR comment asks for a full review again. What it checks is
 [`.github/diffinitely/guide.md`](.github/diffinitely/guide.md) (plus
 [`safety.md`](.github/diffinitely/safety.md) on `safety` PRs), and its
-settings are [`.diffinitely.yml`](.diffinitely.yml); both are read from
-`master`.
+settings are [`.github/diffinitely.yml`](.github/diffinitely.yml); both are
+read from `master`.
 
 ## Issues and PR size
 
