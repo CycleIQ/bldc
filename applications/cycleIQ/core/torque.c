@@ -57,28 +57,31 @@ void torque_set_missing(torque_t *t, bool invalid, uint32_t now_ms) {
 	} else {
 		signal_set_absent(&t->torque_nm);
 		signal_set_absent(&t->rider_power_w);
-		t->voltage_v = 0.0f;
 	}
+	t->voltage_v = 0.0f;
 	t->raw_nm = 0.0f;
 	t->method = TORQUE_METHOD_NONE;
 	t->running = false;
 }
 
-static void restart(torque_t *t, float raw_nm, uint32_t now_ms) {
-	memset(t->bucket_sum_nm, 0, sizeof(t->bucket_sum_nm));
-	memset(t->bucket_n, 0, sizeof(t->bucket_n));
+// A full window of nm, so the average starts where the output is and moves only
+// toward new samples, never back to torque the low-pass already let go of.
+static void seed(torque_t *t, float nm, uint32_t now_ms) {
+	for (size_t i = 0; i < TORQUE_BUCKETS; i++) {
+		t->bucket_sum_nm[i] = nm * TORQUE_BUCKET_MS;
+		t->bucket_n[i] = TORQUE_BUCKET_MS;
+	}
 	t->head = 0;
-	t->history = 0;
+	t->bucket_sum_nm[0] = 0.0f;
+	t->bucket_n[0] = 0;
+	t->history = TORQUE_BUCKETS - 1;
 	t->bucket_start_ms = now_ms;
-	t->smooth_nm = raw_nm;
-	t->last_ms = now_ms;
-	t->running = true;
 }
 
 static void push(torque_t *t, float raw_nm, uint32_t now_ms) {
 	uint32_t steps = (now_ms - t->bucket_start_ms) / TORQUE_BUCKET_MS;
 	if (steps >= TORQUE_BUCKETS) {
-		restart(t, t->smooth_nm, now_ms);
+		seed(t, t->smooth_nm, now_ms);
 	} else {
 		t->bucket_start_ms += steps * TORQUE_BUCKET_MS;
 		for (uint32_t i = 0; i < steps; i++) {
@@ -129,26 +132,33 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 		return;
 	}
 	// A broken wire or short sits at a rail; at the top rail it would read as full torque.
-	if (t->voltage_v < TORQUE_RAIL_MARGIN_V || t->voltage_v > ref_v - TORQUE_RAIL_MARGIN_V) {
+	float voltage_v = t->voltage_v;
+	if (voltage_v < TORQUE_RAIL_MARGIN_V || voltage_v > ref_v - TORQUE_RAIL_MARGIN_V) {
 		torque_set_missing(t, true, now_ms);
+		t->voltage_v = voltage_v;
 		return;
 	}
 
-	float raw_nm = (t->voltage_v - in->zero_v) * slope;
+	float raw_nm = (voltage_v - in->zero_v) * slope;
 	if (!t->running) {
-		restart(t, raw_nm, now_ms);
+		t->smooth_nm = raw_nm;
+		t->last_ms = now_ms;
+		t->running = true;
 	}
-	push(t, raw_nm, now_ms);
 	t->raw_nm = raw_nm;
 
 	const signal_f32_t *cadence = in->cadence_rpm;
 	bool cadence_fresh = signal_ok(cadence, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && cadence->value >= 0.0f;
 	if (p->torque_smoothing == PARAMS_TORQUE_SMOOTHING_HALF_REV && cadence_fresh && cadence->value > 0.0f) {
+		if (t->method != TORQUE_METHOD_HALF_REV) {
+			seed(t, t->smooth_nm, now_ms);
+		}
+		push(t, raw_nm, now_ms);
 		float window_ms = 30000.0f / cadence->value;
 		t->smooth_nm = window_mean(t, window_ms < TORQUE_WINDOW_MAX_MS ? window_ms : TORQUE_WINDOW_MAX_MS, now_ms);
 		t->method = TORQUE_METHOD_HALF_REV;
 	} else {
-		// Continues from the last output, so a switch from the average doesn't jump.
+		// Continues from the last output; with seed() neither switch jumps.
 		float dt_ms = (float)(now_ms - t->last_ms);
 		float tau_ms = (float)p->torque_filter_ms;
 		t->smooth_nm = tau_ms > 0.0f ? t->smooth_nm + dt_ms / (tau_ms + dt_ms) * (raw_nm - t->smooth_nm) : raw_nm;

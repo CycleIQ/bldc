@@ -32,11 +32,11 @@ typedef enum {
 typedef struct {
 	signal_f32_t torque_nm;     // smoothed, >= 0
 	signal_f32_t rider_power_w; // ABSENT without fresh cadence
-	float voltage_v;            // last sensor voltage, for cycleiq_inputs
+	float voltage_v;            // last sensor voltage, for cycleiq_inputs; 0 when not read
 	float raw_nm;               // last unsmoothed torque, may be negative
 	uint8_t method;             // torque_method_t used this tick
 	// Internal.
-	float bucket_sum_nm[TORQUE_BUCKETS];
+	float bucket_sum_nm[TORQUE_BUCKETS]; // filled only while the method is HALF_REV
 	uint16_t bucket_n[TORQUE_BUCKETS];
 	uint32_t bucket_start_ms; // of the bucket at head, which is still filling
 	uint8_t head;
@@ -44,7 +44,7 @@ typedef struct {
 	float smooth_nm; // last smoothed value before the clamp
 	uint32_t last_ms;
 	uint32_t voltage_ms;
-	bool running; // filter state is valid
+	bool running; // smooth_nm is valid
 } torque_t;
 
 typedef struct {

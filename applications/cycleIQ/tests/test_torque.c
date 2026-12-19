@@ -176,6 +176,44 @@ static void test_torque_method_switch(void) {
 	CHECK(r.t.rider_power_w.value == 0.0f);
 }
 
+// Standing on a pedal, letting go, then turning the crank to reposition it:
+// the average must not bring back torque the low-pass already released.
+static void test_torque_no_stale_torque_on_switch(void) {
+	rig_t r;
+	rig_init(&r);
+	signal_update(&r.cadence, 0.0f, r.now_ms);
+	for (int i = 0; i < 1000; i++) {
+		rig_step_nm(&r, 50.0f);
+	}
+	CHECK_NEAR(r.t.torque_nm.value, 50.0f, 0.1f);
+	for (int i = 0; i < 300; i++) {
+		rig_step_nm(&r, 0.0f);
+	}
+	float released = r.t.torque_nm.value;
+	CHECK(released < 2.6f);
+	CHECK(r.t.method == TORQUE_METHOD_LOW_PASS);
+
+	signal_update(&r.cadence, 10.0f, r.now_ms);
+	float prev = released;
+	for (int i = 0; i < 1100; i++) {
+		rig_step_nm(&r, 0.0f);
+		CHECK(r.t.method == TORQUE_METHOD_HALF_REV);
+		CHECK(r.t.torque_nm.value <= prev + 1e-4f);
+		prev = r.t.torque_nm.value;
+	}
+	CHECK(r.t.torque_nm.value < 0.05f);
+
+	// Back to low-pass and into the average again: still continuous.
+	signal_update(&r.cadence, 0.0f, r.now_ms);
+	for (int i = 0; i < 500; i++) {
+		rig_step_nm(&r, 20.0f);
+	}
+	prev = r.t.torque_nm.value;
+	signal_update(&r.cadence, 60.0f, r.now_ms);
+	rig_step_nm(&r, 20.0f);
+	CHECK_NEAR(r.t.torque_nm.value, prev, 0.05f);
+}
+
 static void test_torque_rider_power(void) {
 	rig_t r;
 	rig_init(&r);
@@ -219,6 +257,7 @@ static void test_torque_invalid_input(void) {
 		CHECK(r.t.torque_nm.value == 0.0f);
 		CHECK(r.t.method == TORQUE_METHOD_NONE);
 	}
+	CHECK_NEAR(r.t.voltage_v, 3.3f, 0.01f); // shown for the rail
 	// Recovery starts the filter afresh at the new reading.
 	rig_step_nm(&r, 10.0f);
 	CHECK(r.t.torque_nm.status == SIGNAL_OK);
@@ -240,6 +279,7 @@ static void test_torque_invalid_input(void) {
 		r.in.zero_v = bad_zero[i];
 		torque_step(&r.t, &r.p, &r.in, r.now_ms++);
 		CHECK(r.t.torque_nm.status == SIGNAL_INVALID);
+		CHECK(r.t.voltage_v == 0.0f); // not read: no stale voltage shown
 		r.in.zero_v = r.p.torque_zero_v;
 	}
 	const float bad_ref[] = { NAN, 0.2f, INFINITY };
@@ -341,6 +381,7 @@ void run_torque_tests(void) {
 	RUN_TEST(test_torque_half_rev_ripple);
 	RUN_TEST(test_torque_low_pass_step);
 	RUN_TEST(test_torque_method_switch);
+	RUN_TEST(test_torque_no_stale_torque_on_switch);
 	RUN_TEST(test_torque_rider_power);
 	RUN_TEST(test_torque_invalid_input);
 	RUN_TEST(test_torque_source);

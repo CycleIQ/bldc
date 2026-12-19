@@ -101,8 +101,9 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
   - The average needs fresh cadence above 0. The window stops at 1 s, so
     below 30 rpm it is shorter than half a revolution.
   - A stopped crank uses the low-pass (100 ms by default), so a standing start
-    isn't held back by a long window. The low-pass continues from the last
-    output, so switching between methods doesn't jump.
+    isn't held back by a long window. Neither switch jumps: the low-pass
+    continues from the last output, and the average starts from it too, so
+    torque the rider has let go of never comes back when the crank turns.
   - Rider watts are torque × cadence, only with fresh cadence.
 - Torque gives full assist from standstill: it doesn't wait for a cadence
   pulse. This matters most on steep climbs.

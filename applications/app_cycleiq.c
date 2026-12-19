@@ -294,9 +294,10 @@ static void terminal_inputs(int argc, const char **argv) {
 		}
 	} else if (torque->torque_nm.status == SIGNAL_ABSENT) {
 		commands_printf("  torque:   none (no torque_analog role)");
+	} else if (torque->voltage_v > 0.0f) {
+		commands_printf("  torque:   INVALID at %.3f V (at a rail)", (double)torque->voltage_v);
 	} else {
-		commands_printf("  torque:   INVALID at %.3f V (roles rejected or not sampled, bad parameters, or at a rail)",
-				(double)torque->voltage_v);
+		commands_printf("  torque:   INVALID (roles rejected or not sampled, bad parameters, or no samples)");
 	}
 
 	const signal_f32_t *temp = &view->motor_temp_c;
