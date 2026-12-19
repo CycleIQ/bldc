@@ -76,6 +76,10 @@ typedef enum {
 	PARAMS_ID_TORQUE_ZERO_V,
 	PARAMS_ID_TORQUE_SMOOTHING,
 	PARAMS_ID_TORQUE_FILTER_MS,
+	PARAMS_ID_TORQUE_ZERO_WINDOW_MS,
+	PARAMS_ID_TORQUE_ZERO_SPREAD_V,
+	PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
+	PARAMS_ID_TORQUE_ZERO_LOW_V,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -354,8 +358,8 @@ typedef struct {
 	// range 10..500, default 66.67, access tuner, apply live
 	float torque_slope_nm_per_v;
 
-	// Torque sensor output with the pedals unloaded, until the zero is measured [V]
-	// range 0.2..3, default 1.5, access tuner, apply live
+	// Expected unloaded voltage for first-boot calibration [V]
+	// range 0.2..3, default 1.5, access tuner, apply boot
 	float torque_zero_v;
 
 	// Torque smoothing while the crank turns: half-revolution average, or low-pass
@@ -365,6 +369,22 @@ typedef struct {
 	// Torque low-pass time constant, used without cadence (0 disables filtering) [ms]
 	// range 0..1000, default 100, access tuner, apply live
 	uint16_t torque_filter_ms;
+
+	// Continuous steady time to accept a torque zero [ms]
+	// range 50..2000, default 200, access tuner, apply boot
+	uint16_t torque_zero_window_ms;
+
+	// Maximum peak-to-peak voltage in a steady window [V]
+	// range 0.001..0.05, default 0.01, access tuner, apply boot
+	float torque_zero_spread_v;
+
+	// Maximum deviation from stored or expected unloaded voltage [V]
+	// range 0.001..0.2, default 0.05, access tuner, apply boot
+	float torque_zero_tolerance_v;
+
+	// Maximum deviation from the active zero for refinement at rest [V]
+	// range 0.001..0.1, default 0.02, access tuner, apply boot
+	float torque_zero_low_v;
 } params_t;
 
 typedef struct {

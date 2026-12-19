@@ -36,6 +36,9 @@ void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state) {
 		.rider_power_w = state->torque.rider_power_w,
 		.voltage_v = state->torque.voltage_v,
 		.raw_nm = state->torque.raw_nm,
+		.zero_v = state->torque.zero.zero_v,
+		.zero_valid = state->torque.zero.zero_valid,
+		.measured = state->torque.zero.measured,
 		.method = state->torque.method };
 	view->motor_temp_c = state->motor_temp_c;
 	view->wheel = (wheel_view_t){ .speed_kph = state->wheel.speed_kph,

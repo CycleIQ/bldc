@@ -59,6 +59,7 @@ static void set_missing(pas_t *pas, bool invalid, uint32_t now_ms) {
 		signal_set_absent(&pas->cadence_rpm);
 		signal_set_absent(&pas->pedalling);
 	}
+	pas->recent_edge = false;
 	pas->direction = PAS_DIRECTION_UNKNOWN;
 	pas->over_max_cadence = false;
 	stop(pas);
@@ -92,6 +93,7 @@ void pas_step(pas_t *pas, const params_t *p, const pas_input_t *in, uint32_t now
 	bool two_wire = in->source == PAS_SOURCE_TWO_WIRE;
 	uint32_t stop_ticks = (uint32_t)p->pas_stop_delay_ms * 1000U / SAMPLER_TICK_US;
 	uint32_t age_ticks = o->has_edge ? in->sample_tick - o->last_edge_tick : UINT32_MAX;
+	pas->recent_edge = age_ticks <= stop_ticks;
 	pas->direction = direction_of(o, two_wire);
 	bool backward = two_wire && (o->reverse_edge_count > 0 || pas->direction != PAS_DIRECTION_FORWARD);
 

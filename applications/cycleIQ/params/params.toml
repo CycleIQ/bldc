@@ -566,8 +566,8 @@ min = 0.2
 max = 3.0
 default = 1.5
 access = "tuner"
-apply = "live"
-description = "Torque sensor output with the pedals unloaded, until the zero is measured"
+apply = "boot"
+description = "Expected unloaded voltage for first-boot calibration"
 
 [[param]]
 name = "torque_smoothing"
@@ -589,3 +589,47 @@ default = 100
 access = "tuner"
 apply = "live"
 description = "Torque low-pass time constant, used without cadence (0 disables filtering)"
+
+[[param]]
+name = "torque_zero_window_ms"
+type = "u16"
+unit = "ms"
+min = 50
+max = 2000
+default = 200
+access = "tuner"
+apply = "boot"
+description = "Continuous steady time to accept a torque zero"
+
+[[param]]
+name = "torque_zero_spread_v"
+type = "f32"
+unit = "V"
+min = 0.001
+max = 0.05
+default = 0.01
+access = "tuner"
+apply = "boot"
+description = "Maximum peak-to-peak voltage in a steady window"
+
+[[param]]
+name = "torque_zero_tolerance_v"
+type = "f32"
+unit = "V"
+min = 0.001
+max = 0.2
+default = 0.05
+access = "tuner"
+apply = "boot"
+description = "Maximum deviation from stored or expected unloaded voltage"
+
+[[param]]
+name = "torque_zero_low_v"
+type = "f32"
+unit = "V"
+min = 0.001
+max = 0.1
+default = 0.02
+access = "tuner"
+apply = "boot"
+description = "Maximum deviation from the active zero for refinement at rest"

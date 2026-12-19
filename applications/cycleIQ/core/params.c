@@ -622,7 +622,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
 		.access = PARAMS_ACCESS_TUNER,
-		.apply = PARAMS_APPLY_LIVE,
+		.apply = PARAMS_APPLY_BOOT,
 		.count = 1,
 		.min_int = 0,
 		.max_int = 0,
@@ -654,6 +654,58 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.max_int = 1000,
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_TORQUE_ZERO_WINDOW_MS] = {
+		.id = PARAMS_ID_TORQUE_ZERO_WINDOW_MS,
+		.name = "torque_zero_window_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 50,
+		.max_int = 2000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_TORQUE_ZERO_SPREAD_V] = {
+		.id = PARAMS_ID_TORQUE_ZERO_SPREAD_V,
+		.name = "torque_zero_spread_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.001f,
+		.max_f32 = 0.05f,
+	},
+	[PARAMS_ID_TORQUE_ZERO_TOLERANCE_V] = {
+		.id = PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
+		.name = "torque_zero_tolerance_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.001f,
+		.max_f32 = 0.2f,
+	},
+	[PARAMS_ID_TORQUE_ZERO_LOW_V] = {
+		.id = PARAMS_ID_TORQUE_ZERO_LOW_V,
+		.name = "torque_zero_low_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.001f,
+		.max_f32 = 0.1f,
 	},
 };
 
@@ -734,6 +786,10 @@ static const params_t defaults = {
 	.torque_zero_v = 1.5f,
 	.torque_smoothing = PARAMS_TORQUE_SMOOTHING_HALF_REV,
 	.torque_filter_ms = 100,
+	.torque_zero_window_ms = 200,
+	.torque_zero_spread_v = 0.01f,
+	.torque_zero_tolerance_v = 0.05f,
+	.torque_zero_low_v = 0.02f,
 };
 
 void params_defaults(params_t *p) {
@@ -950,6 +1006,18 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (p->torque_filter_ms > 1000) {
 		return reject(PARAMS_ID_TORQUE_FILTER_MS, bad_id);
+	}
+	if (p->torque_zero_window_ms < 50 || p->torque_zero_window_ms > 2000) {
+		return reject(PARAMS_ID_TORQUE_ZERO_WINDOW_MS, bad_id);
+	}
+	if (!(p->torque_zero_spread_v >= 0.001f && p->torque_zero_spread_v <= 0.05f)) {
+		return reject(PARAMS_ID_TORQUE_ZERO_SPREAD_V, bad_id);
+	}
+	if (!(p->torque_zero_tolerance_v >= 0.001f && p->torque_zero_tolerance_v <= 0.2f)) {
+		return reject(PARAMS_ID_TORQUE_ZERO_TOLERANCE_V, bad_id);
+	}
+	if (!(p->torque_zero_low_v >= 0.001f && p->torque_zero_low_v <= 0.1f)) {
+		return reject(PARAMS_ID_TORQUE_ZERO_LOW_V, bad_id);
 	}
 	return true;
 }

@@ -58,15 +58,18 @@ typedef struct {
 	float motor_current_max_a; // VESC's configured motor current limit (l_current_max)
 	uint32_t timeout_ms;       // VESC's live timeout; 0 means off
 	float timeout_brake_current_a;
-	bool app_output_disabled; // app_is_output_disabled()
-	uint32_t sample_tick;     // the sampler's clock now (SAMPLER_TICK_US ticks, wraps), for edge ages
-	float adc_ref_v;          // pin voltage at full ADC scale
+	bool app_output_disabled;   // app_is_output_disabled()
+	uint32_t sample_tick;       // the sampler's clock now (SAMPLER_TICK_US ticks, wraps), for edge ages
+	float stored_torque_zero_v; // boot snapshot, 0 until storage (#54)
+	float adc_ref_v;            // pin voltage at full ADC scale
 	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
 	pin_roles_result_t pin_roles;
 	core_pin_input_t pins[PIN_ROLES_MAX_PINS]; // by board pin index
 } core_inputs_t;
 
 typedef struct {
+	bool store_torque_zero;
+	float torque_zero_v;
 	float motor_temp_override_c;
 	float phase_current_a; // motor phase current command; always finite and >= 0
 	bool output_fault;     // this tick's command failed the output check and became 0
