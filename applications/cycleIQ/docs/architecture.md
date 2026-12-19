@@ -337,9 +337,8 @@ or a period.
   60 km/h, so this leaves margin. It ends after 3 samples above.
 - Temperature accumulates only from samples above the threshold and outside a
   guard window (about 2 ms after a pulse ends, for settling).
-- With no guarded samples for 30 s, the temperature goes stale: "motor
-  temperature unknown" limits assist to the lowest gear's current while
-  current flows.
+- When guarded samples stop, the last good reading is held for 30 s by
+  default. Once stale, the override uses the cutoff described below.
 - Threshold, debounce and guard window are tuner parameters.
 
 ### Motor temperature ownership

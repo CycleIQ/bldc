@@ -11,9 +11,8 @@ void motor_temp_step(signal_f32_t *temp_c, const params_t *p, sampler_analog_t s
 		signal_set_invalid(temp_c, now_ms);
 		return;
 	}
-	bool fresh = signal_ok(temp_c, now_ms, p->ntc_hold_ms);
 	if (!samples.n) {
-		if (!fresh && temp_c->status == SIGNAL_OK) {
+		if (temp_c->status == SIGNAL_OK && !signal_ok(temp_c, now_ms, p->ntc_hold_ms)) {
 			signal_set_stale(temp_c);
 		}
 		return;
@@ -35,7 +34,9 @@ void motor_temp_step(signal_f32_t *temp_c, const params_t *p, sampler_analog_t s
 		signal_set_invalid(temp_c, now_ms);
 		return;
 	}
-	if (fresh && p->ntc_filter_ms) {
+	// Zero hold expires on the first empty batch, but adjacent ticks still filter.
+	uint32_t filter_age_ms = p->ntc_hold_ms ? p->ntc_hold_ms : 1;
+	if (p->ntc_filter_ms && signal_ok(temp_c, now_ms, filter_age_ms)) {
 		float dt_ms = (float)signal_age_ms(temp_c, now_ms);
 		reading_c = temp_c->value + dt_ms / (p->ntc_filter_ms + dt_ms) * (reading_c - temp_c->value);
 	}

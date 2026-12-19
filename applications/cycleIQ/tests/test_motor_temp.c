@@ -38,6 +38,70 @@ static void test_ntc_step_response(void) {
 	CHECK_NEAR(temp.value, 100, 0.05f);
 }
 
+static void test_ntc_zero_hold(void) {
+	params_t p;
+	params_defaults(&p);
+	p.ntc_hold_ms = 0;
+	signal_f32_t temp = { 0 };
+	motor_temp_step(&temp, &p, (sampler_analog_t){ 4095, 2 }, 0);
+	motor_temp_step(&temp, &p, (sampler_analog_t){ 3805, 10 }, 1);
+	CHECK_NEAR(temp.value, 25.15f, 0.01f);
+	motor_temp_step(&temp, &p, (sampler_analog_t){ 0 }, 2);
+	CHECK(temp.status == SIGNAL_STALE);
+	motor_temp_step(&temp, &p, (sampler_analog_t){ 3805, 10 }, 3);
+	CHECK_NEAR(temp.value, 100, 0.05f);
+}
+
+static void check_invalid_ntc(const params_t *p, uint16_t adc) {
+	signal_f32_t temp = { 0 };
+	signal_update(&temp, 25, 0);
+	motor_temp_step(&temp, p, (sampler_analog_t){ adc, 1 }, 1);
+	CHECK(temp.status == SIGNAL_INVALID);
+}
+
+static void test_ntc_bad_params(void) {
+	params_t p;
+	params_defaults(&p);
+	check_invalid_ntc(NULL, 2048);
+	p.ntc_beta_k = 0;
+	check_invalid_ntc(&p, 2048);
+	params_defaults(&p);
+	p.ntc_r25_ohm = 0;
+	check_invalid_ntc(&p, 2048);
+	params_defaults(&p);
+	p.ntc_divider_ohm = 0;
+	check_invalid_ntc(&p, 2048);
+	params_defaults(&p);
+	p.ntc_pull = 2;
+	check_invalid_ntc(&p, 2048);
+	params_defaults(&p);
+	p.ntc_r25_ohm = 200000;
+	p.ntc_divider_ohm = 100;
+	p.ntc_beta_k = 2000;
+	CHECK(params_validate(&p, NULL));
+	check_invalid_ntc(&p, 42);
+}
+
+static void test_ntc_rejected_roles(void) {
+	params_t p;
+	params_defaults(&p);
+	core_inputs_t in = { .params = &p, .motor_cutoff_c = 112 };
+	core_state_t state;
+	core_init(&state);
+	core_outputs_t out;
+	in.pins[5].role = p.pin_role[5];
+	in.pins[5].analog = (sampler_analog_t){ 4095, 2 };
+	in.pin_roles.error = PIN_ROLES_ERR_BAD_VALUE;
+	core_step(&state, &in, &out);
+	CHECK(state.motor_temp_c.status == SIGNAL_INVALID);
+	CHECK(out.motor_temp_override_c == 112);
+	in.pin_roles.error = PIN_ROLES_OK;
+	p.pin_role[0] = in.pins[0].role = PARAMS_PIN_ROLE_MOTOR_NTC;
+	core_step(&state, &in, &out);
+	CHECK(state.motor_temp_c.status == SIGNAL_INVALID);
+	CHECK(out.motor_temp_override_c == 112);
+}
+
 static void test_ntc_override(void) {
 	params_t p;
 	params_defaults(&p);
@@ -93,9 +157,12 @@ static void test_ntc_override(void) {
 	core_step(&state, &in, &out);
 	CHECK(state.motor_temp_c.status == SIGNAL_INVALID);
 	CHECK(out.motor_temp_override_c == 112);
-	in.motor_cutoff_c = NAN;
-	core_step(&state, &in, &out);
-	CHECK(out.motor_temp_override_c == 600);
+	const float bad_cutoffs[] = { NAN, 0, -1, 601 };
+	for (unsigned i = 0; i < sizeof(bad_cutoffs) / sizeof(bad_cutoffs[0]); i++) {
+		in.motor_cutoff_c = bad_cutoffs[i];
+		core_step(&state, &in, &out);
+		CHECK(out.motor_temp_override_c == 600);
+	}
 	in.motor_cutoff_c = 112;
 	in.params = NULL;
 	core_step(&state, &in, &out);
@@ -105,5 +172,8 @@ static void test_ntc_override(void) {
 void run_motor_temp_tests(void) {
 	RUN_TEST(test_ntc_reference);
 	RUN_TEST(test_ntc_step_response);
+	RUN_TEST(test_ntc_zero_hold);
+	RUN_TEST(test_ntc_bad_params);
+	RUN_TEST(test_ntc_rejected_roles);
 	RUN_TEST(test_ntc_override);
 }
