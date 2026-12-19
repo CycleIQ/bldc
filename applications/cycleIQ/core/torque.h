@@ -30,6 +30,19 @@ typedef enum {
 } torque_method_t;
 
 typedef struct {
+	float zero_v;
+	bool zero_valid;
+	bool measured;
+	bool store;
+	bool boot_done;
+	bool collecting;
+	uint32_t start_ms;
+	float min_v, max_v, sum_v;
+	uint32_t count;
+} torque_zero_t;
+
+typedef struct {
+	torque_zero_t zero;
 	signal_f32_t torque_nm;     // smoothed, >= 0
 	signal_f32_t rider_power_w; // ABSENT without fresh cadence
 	float voltage_v;            // last sensor voltage, for cycleiq_inputs; 0 when not read
@@ -49,8 +62,8 @@ typedef struct {
 
 typedef struct {
 	sampler_analog_t samples;
-	float adc_ref_v; // pin voltage at full ADC scale
-	float zero_v;    // sensor voltage at zero torque
+	float adc_ref_v;     // pin voltage at full ADC scale
+	float stored_zero_v; // fixed at boot, 0 if absent
 	const signal_f32_t *cadence_rpm;
 } torque_input_t;
 

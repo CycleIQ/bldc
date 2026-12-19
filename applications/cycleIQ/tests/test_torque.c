@@ -18,7 +18,7 @@ static void rig_init(rig_t *r) {
 	torque_init(&r->t);
 	params_defaults(&r->p);
 	r->cadence = (signal_f32_t){ 0 };
-	r->in = (torque_input_t){ .adc_ref_v = REF_V, .zero_v = r->p.torque_zero_v, .cadence_rpm = &r->cadence };
+	r->in = (torque_input_t){ .adc_ref_v = REF_V, .stored_zero_v = r->p.torque_zero_v, .cadence_rpm = &r->cadence };
 	r->now_ms = 1000;
 }
 
@@ -31,7 +31,7 @@ static sampler_analog_t samples_at(float v) {
 // One tick with the sensor at nm of true torque. A fresh cadence above 0 is
 // updated with the tick, as pas does.
 static void rig_step_nm(rig_t *r, float nm) {
-	r->in.samples = samples_at(r->in.zero_v + nm / torque_slope_nm_per_v(&r->p));
+	r->in.samples = samples_at(r->in.stored_zero_v + nm / torque_slope_nm_per_v(&r->p));
 	if (r->cadence.status == SIGNAL_OK) {
 		r->cadence.t_ms = r->now_ms;
 	}
@@ -71,7 +71,8 @@ static void test_torque_slope_presets(void) {
 
 	r.p.torque_preset = PARAMS_TORQUE_PRESET_CUSTOM;
 	r.p.torque_slope_nm_per_v = 100.0f;
-	r.in.zero_v = 1.0f;
+	torque_init(&r.t);
+	r.in.stored_zero_v = 1.0f;
 	r.in.samples = samples_at(1.5f);
 	torque_step(&r.t, &r.p, &r.in, ++r.now_ms);
 	CHECK_NEAR(r.t.torque_nm.value, 50.0f, 0.1f);
@@ -157,7 +158,7 @@ static void test_torque_method_switch(void) {
 	// Cadence goes stale: the low-pass continues from the average, without a jump.
 	r.cadence.t_ms = r.now_ms - TORQUE_CADENCE_MAX_AGE_MS - 1;
 	signal_f32_t before = r.t.torque_nm;
-	r.in.samples = samples_at(r.in.zero_v + 40.0f / torque_slope_nm_per_v(&r.p));
+	r.in.samples = samples_at(r.in.stored_zero_v + 40.0f / torque_slope_nm_per_v(&r.p));
 	torque_step(&r.t, &r.p, &r.in, r.now_ms++);
 	CHECK(r.t.method == TORQUE_METHOD_LOW_PASS);
 	CHECK_NEAR(r.t.torque_nm.value, before.value, 0.15f);
@@ -276,11 +277,11 @@ static void test_torque_invalid_input(void) {
 	const float bad_zero[] = { NAN, 0.05f, 3.25f };
 	for (unsigned i = 0; i < sizeof(bad_zero) / sizeof(bad_zero[0]); i++) {
 		rig_step_nm(&r, 10.0f);
-		r.in.zero_v = bad_zero[i];
+		r.in.stored_zero_v = bad_zero[i];
 		torque_step(&r.t, &r.p, &r.in, r.now_ms++);
 		CHECK(r.t.torque_nm.status == SIGNAL_INVALID);
 		CHECK(r.t.voltage_v == 0.0f); // not read: no stale voltage shown
-		r.in.zero_v = r.p.torque_zero_v;
+		r.in.stored_zero_v = r.p.torque_zero_v;
 	}
 	const float bad_ref[] = { NAN, 0.2f, INFINITY };
 	for (unsigned i = 0; i < sizeof(bad_ref) / sizeof(bad_ref[0]); i++) {
@@ -330,7 +331,7 @@ static void test_torque_in_core(void) {
 	params_defaults(&p);
 	core_state_t state;
 	core_init(&state);
-	core_inputs_t in = { .params = &p, .adc_ref_v = REF_V, .now_ms = 5 };
+	core_inputs_t in = { .params = &p, .stored_torque_zero_v = 1.5f, .adc_ref_v = REF_V, .now_ms = 5 };
 	core_outputs_t out;
 	in.pins[0].role = PARAMS_PIN_ROLE_TORQUE_ANALOG;
 	in.pins[0].analog = samples_at(1.5f + 20.0f / 66.67f);
@@ -347,11 +348,11 @@ static void test_torque_in_core(void) {
 	CHECK_NEAR(view.torque.voltage_v, 1.5f + 20.0f / 66.67f, 0.001f);
 	CHECK(view.torque.method == TORQUE_METHOD_LOW_PASS);
 
-	// The zero parameter is live.
+	// A nominal voltage cannot override a stored zero.
 	p.torque_zero_v = 1.6f;
 	in.now_ms++;
 	core_step(&state, &in, &out);
-	CHECK_NEAR(state.torque.torque_nm.value, 20.0f - 0.1f * 66.67f, 0.1f);
+	CHECK_NEAR(state.torque.torque_nm.value, 20.0f, 0.1f);
 
 	// Configured but not sampled.
 	in.pins[0].role = PARAMS_PIN_ROLE_NONE;
@@ -375,7 +376,120 @@ static void test_torque_in_core(void) {
 	CHECK(state.torque.torque_nm.status == SIGNAL_INVALID);
 }
 
+static void hold_voltage(rig_t *r, float v, unsigned ticks) {
+	r->in.samples = samples_at(v);
+	for (unsigned i = 0; i < ticks; i++) {
+		if (r->cadence.status == SIGNAL_OK) {
+			r->cadence.t_ms = r->now_ms;
+		}
+		torque_step(&r->t, &r->p, &r->in, r->now_ms++);
+	}
+}
+
+static void test_zero_boot(void) {
+	rig_t r;
+	rig_init(&r);
+	r.now_ms = UINT32_MAX - 100;
+	torque_step(&r.t, &r.p, &r.in, r.now_ms++);
+	CHECK(r.t.torque_nm.status == SIGNAL_INVALID);
+	hold_voltage(&r, 1.53f, 200);
+	CHECK(r.t.zero.zero_valid && !r.t.zero.measured && !r.t.zero.store);
+	CHECK_NEAR(r.t.zero.zero_v, 1.5f, 0.0001f);
+	hold_voltage(&r, 1.53f, 1);
+	CHECK(r.t.zero.measured && r.t.zero.store);
+	CHECK_NEAR(r.t.zero.zero_v, 1.53f, 0.0001f);
+	CHECK_NEAR(r.t.torque_nm.value, 0.0f, 0.01f);
+	signal_update(&r.cadence, 0, r.now_ms);
+	for (int i = 0; i < 410; i++) {
+		hold_voltage(&r, 1.53f, 1);
+		CHECK(!r.t.zero.store);
+	}
+	// A load outside the stored tolerance must not qualify against the nominal voltage.
+	rig_init(&r);
+	r.in.stored_zero_v = 1.4f;
+	signal_update(&r.cadence, 0, r.now_ms);
+	hold_voltage(&r, 1.5f, 500);
+	CHECK(!r.t.zero.measured && !r.t.zero.store);
+	CHECK_NEAR(r.t.zero.zero_v, 1.4f, 0.0001f);
+	hold_voltage(&r, 1.43f, 300);
+	CHECK(!r.t.zero.measured);
+	hold_voltage(&r, 1.41f, 201);
+	CHECK(r.t.zero.store);
+	CHECK_NEAR(r.t.zero.zero_v, 1.41f, 0.0001f);
+}
+
+static void test_zero_rest(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.stored_zero_v = 0;
+	hold_voltage(&r, 2.1f, 400);
+	CHECK(!r.t.zero.zero_valid);
+	CHECK(r.t.torque_nm.status == SIGNAL_INVALID && r.t.rider_power_w.status == SIGNAL_INVALID);
+	hold_voltage(&r, 1.5f, 300);
+	CHECK(!r.t.zero.zero_valid);
+	signal_set_invalid(&r.cadence, r.now_ms);
+	hold_voltage(&r, 1.5f, 300);
+	CHECK(!r.t.zero.zero_valid);
+	signal_update(&r.cadence, 60, r.now_ms);
+	hold_voltage(&r, 1.5f, 300);
+	CHECK(!r.t.zero.zero_valid);
+	signal_update(&r.cadence, 0, r.now_ms);
+	hold_voltage(&r, 1.5f, 190);
+	r.cadence.t_ms = r.now_ms - TORQUE_CADENCE_MAX_AGE_MS - 1;
+	torque_step(&r.t, &r.p, &r.in, r.now_ms++);
+	hold_voltage(&r, 1.5f, 190);
+	CHECK(!r.t.zero.zero_valid);
+	hold_voltage(&r, 1.515f, 1);
+	hold_voltage(&r, 1.5f, 190);
+	CHECK(!r.t.zero.zero_valid);
+	r.now_ms += TORQUE_MAX_GAP_MS + 1;
+	hold_voltage(&r, 1.5f, 190);
+	CHECK(!r.t.zero.zero_valid);
+	hold_voltage(&r, 3.3f, 1);
+	hold_voltage(&r, 1.5f, 200);
+	CHECK(!r.t.zero.zero_valid);
+	hold_voltage(&r, 1.5f, 1);
+	CHECK(r.t.zero.zero_valid && r.t.zero.store);
+	CHECK(r.t.torque_nm.status == SIGNAL_OK);
+	r.p.torque_zero_low_v = NAN;
+	hold_voltage(&r, 1.5f, 1);
+	CHECK(!r.t.zero.store && r.t.torque_nm.status == SIGNAL_INVALID);
+}
+
+static void test_zero_first_boot_in_core(void) {
+	params_t p;
+	params_defaults(&p);
+	core_state_t state;
+	core_init(&state);
+	core_inputs_t in = { .params = &p, .adc_ref_v = REF_V };
+	core_outputs_t out;
+	in.pins[0].role = PARAMS_PIN_ROLE_TORQUE_ANALOG;
+	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
+	in.pins[0].analog = samples_at(1.51f);
+	for (; in.now_ms < 200; in.now_ms++) {
+		core_step(&state, &in, &out);
+		CHECK(!state.torque.zero.zero_valid && !out.store_torque_zero);
+		CHECK(state.torque.torque_nm.status == SIGNAL_INVALID);
+	}
+	core_step(&state, &in, &out);
+	CHECK(out.store_torque_zero);
+	CHECK_NEAR(out.torque_zero_v, 1.51f, 0.0001f);
+	inputs_view_t view = { 0 };
+	inputs_view_fold_signals(&view, &state);
+	CHECK(view.torque.zero_valid && view.torque.measured);
+	CHECK_NEAR(view.torque.zero_v, out.torque_zero_v, 0.0001f);
+	in.now_ms++;
+	in.pins[0].analog = samples_at(1.81f);
+	p.torque_filter_ms = 0;
+	core_step(&state, &in, &out);
+	CHECK(!out.store_torque_zero);
+	CHECK_NEAR(state.torque.torque_nm.value, 20.0f, 0.01f);
+}
+
 void run_torque_tests(void) {
+	RUN_TEST(test_zero_boot);
+	RUN_TEST(test_zero_rest);
+	RUN_TEST(test_zero_first_boot_in_core);
 	RUN_TEST(test_torque_slope_presets);
 	RUN_TEST(test_torque_negative_clamped);
 	RUN_TEST(test_torque_half_rev_ripple);

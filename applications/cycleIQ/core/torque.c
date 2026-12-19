@@ -47,10 +47,78 @@ float torque_slope_nm_per_v(const params_t *p) {
 	return isfinite(slope) && slope > 0.0f ? slope : 0.0f;
 }
 
+static bool in_bounds(float v, params_id_t id) {
+	return v >= params_meta[id].min_f32 && v <= params_meta[id].max_f32;
+}
+
+static bool zero_params_ok(const params_t *p) {
+	const params_meta_t *window = &params_meta[PARAMS_ID_TORQUE_ZERO_WINDOW_MS];
+	return p->torque_zero_window_ms >= window->min_int && p->torque_zero_window_ms <= window->max_int &&
+			in_bounds(p->torque_zero_v, PARAMS_ID_TORQUE_ZERO_V) &&
+			in_bounds(p->torque_zero_spread_v, PARAMS_ID_TORQUE_ZERO_SPREAD_V) &&
+			in_bounds(p->torque_zero_tolerance_v, PARAMS_ID_TORQUE_ZERO_TOLERANCE_V) &&
+			in_bounds(p->torque_zero_low_v, PARAMS_ID_TORQUE_ZERO_LOW_V);
+}
+
+static void interrupt_zero(torque_zero_t *z) {
+	z->collecting = false;
+	z->boot_done = true;
+}
+
+static void measure_zero(torque_zero_t *z, const params_t *p, const torque_input_t *in, float v, uint32_t now_ms) {
+	const signal_f32_t *rpm = in->cadence_rpm;
+	bool stopped = signal_ok(rpm, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && rpm->value == 0.0f;
+	bool no_pas = rpm == NULL || rpm->status == SIGNAL_ABSENT;
+	// Keep the original anchor even after refinement so successive small loads cannot walk the zero up.
+	float anchor = in->stored_zero_v != 0.0f ? in->stored_zero_v : p->torque_zero_v;
+	float current = z->zero_valid ? z->zero_v : anchor;
+	if ((!stopped && (z->boot_done || !no_pas)) || fabsf(v - anchor) > p->torque_zero_tolerance_v ||
+			(z->boot_done && fabsf(v - current) > p->torque_zero_low_v)) {
+		interrupt_zero(z);
+		return;
+	}
+	if (z->collecting && (v - z->min_v > p->torque_zero_spread_v || z->max_v - v > p->torque_zero_spread_v)) {
+		interrupt_zero(z);
+		return;
+	}
+	if (in->samples.n == 0) {
+		return;
+	}
+	if (!z->collecting) {
+		z->collecting = true;
+		z->start_ms = now_ms;
+		z->min_v = z->max_v = v;
+		z->sum_v = 0.0f;
+		z->count = 0;
+	}
+	if (v < z->min_v) {
+		z->min_v = v;
+	}
+	if (v > z->max_v) {
+		z->max_v = v;
+	}
+	z->sum_v += v;
+	z->count++;
+	if (now_ms - z->start_ms < p->torque_zero_window_ms) {
+		return;
+	}
+	float mean = z->sum_v / (float)z->count;
+	interrupt_zero(z);
+	z->measured = true;
+	// Ignore sub-count noise to avoid repeated writes at rest.
+	if (!z->zero_valid || fabsf(mean - z->zero_v) >= in->adc_ref_v / (float)INPUT_PLAN_ADC_MAX) {
+		z->zero_v = mean;
+		z->zero_valid = true;
+		z->store = true;
+	}
+}
+
 void torque_set_missing(torque_t *t, bool invalid, uint32_t now_ms) {
 	if (t == NULL) {
 		return;
 	}
+	t->zero.store = false;
+	interrupt_zero(&t->zero);
 	if (invalid) {
 		signal_set_invalid(&t->torque_nm, now_ms);
 		signal_set_invalid(&t->rider_power_w, now_ms);
@@ -116,18 +184,34 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 	if (t == NULL) {
 		return;
 	}
+	t->zero.store = false;
 	float slope = torque_slope_nm_per_v(p);
 	float ref_v = in != NULL ? in->adc_ref_v : 0.0f;
 	if (in == NULL || slope <= 0.0f || p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS || !isfinite(ref_v) ||
-			ref_v <= 2.0f * TORQUE_RAIL_MARGIN_V ||
-			!(in->zero_v >= TORQUE_RAIL_MARGIN_V && in->zero_v <= ref_v - TORQUE_RAIL_MARGIN_V)) {
+			ref_v <= 2.0f * TORQUE_RAIL_MARGIN_V || !zero_params_ok(p) ||
+			(in->stored_zero_v != 0.0f &&
+					!(in->stored_zero_v >= TORQUE_RAIL_MARGIN_V &&
+							in->stored_zero_v <= ref_v - TORQUE_RAIL_MARGIN_V)) ||
+			(t->zero.zero_valid && t->zero.zero_v > ref_v - TORQUE_RAIL_MARGIN_V)) {
 		torque_set_missing(t, true, now_ms);
 		return;
+	}
+	if (!t->zero.zero_valid && in->stored_zero_v != 0.0f) {
+		t->zero.zero_valid = true;
+		t->zero.zero_v = in->stored_zero_v;
+	}
+	if (t->zero.collecting && now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
+		interrupt_zero(&t->zero);
 	}
 	if (in->samples.n > 0) {
 		t->voltage_v = (float)in->samples.sum / (float)in->samples.n / (float)INPUT_PLAN_ADC_MAX * ref_v;
 		t->voltage_ms = now_ms;
-	} else if (!t->running || now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
+	} else if (!t->zero.boot_done && !t->zero.collecting) {
+		// The control thread can start before the first ADC batch.
+		signal_set_invalid(&t->torque_nm, now_ms);
+		signal_set_invalid(&t->rider_power_w, now_ms);
+		return;
+	} else if ((!t->running && !t->zero.collecting) || now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
 		torque_set_missing(t, true, now_ms);
 		return;
 	}
@@ -139,7 +223,17 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 		return;
 	}
 
-	float raw_nm = (voltage_v - in->zero_v) * slope;
+	measure_zero(&t->zero, p, in, voltage_v, now_ms);
+	if (t->zero.store) {
+		t->running = false;
+		t->method = TORQUE_METHOD_NONE;
+	}
+	if (!t->zero.zero_valid) {
+		signal_set_invalid(&t->torque_nm, now_ms);
+		signal_set_invalid(&t->rider_power_w, now_ms);
+		return;
+	}
+	float raw_nm = (voltage_v - t->zero.zero_v) * slope;
 	if (!t->running) {
 		t->smooth_nm = raw_nm;
 		t->last_ms = now_ms;

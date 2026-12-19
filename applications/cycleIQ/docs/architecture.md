@@ -274,6 +274,20 @@ OFF command: from any state, FAULT included
 - With no stored zero (first boot), TORQUE is unavailable until a good zero is
   measured.
 
+The boot window starts with the first ADC batch. By default the readings
+must span at most 10 mV and stay within 50 mV of the stored zero (or
+`torque_zero_v` on first boot). A missing PAS is allowed during boot.
+Motion, stale or invalid cadence, an implausible reading or a sample gap
+over 10 ms interrupts calibration. Further attempts require fresh 0 rpm
+and readings within 20 mV of the active zero (or the expected voltage
+while uncalibrated). The original 50 mV bound still applies. These limits
+and the window duration are tuner settings applied at boot.
+
+The window mean becomes the zero. Changes smaller than one ADC count are
+ignored. A new zero resets smoothing and raises `store_torque_zero` for one
+tick. Until #54 supplies the stored value, each startup is a first boot.
+`cycleiq_inputs` shows whether the zero is unavailable, stored or measured.
+
 ## Input capture
 
 ### One sampling ISR (`hal_sampler`)

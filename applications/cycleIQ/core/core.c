@@ -30,10 +30,9 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 
 	signal_status_t source = torque_source(in->params, in->pin_roles.error, &pin);
 	if (source == SIGNAL_OK && in->pins[pin].role == PARAMS_PIN_ROLE_TORQUE_ANALOG) {
-		// The measured zero replaces the parameter in #39.
 		torque_input_t torque = { .samples = in->pins[pin].analog,
 			.adc_ref_v = in->adc_ref_v,
-			.zero_v = in->params->torque_zero_v,
+			.stored_zero_v = in->stored_torque_zero_v,
 			.cadence_rpm = &state->pas.cadence_rpm };
 		torque_step(&state->torque, in->params, &torque, in->now_ms);
 	} else {
@@ -76,6 +75,8 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 
 	// Step 2: signals only until assist is wired in.
 	sensors_step(state, inputs);
+	outputs->store_torque_zero = state->torque.zero.store;
+	outputs->torque_zero_v = state->torque.zero.zero_v;
 
 	outputs->motor_temp_override_c =
 			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);

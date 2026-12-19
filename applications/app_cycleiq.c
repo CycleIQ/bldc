@@ -283,6 +283,11 @@ static void terminal_inputs(int argc, const char **argv) {
 	}
 
 	const torque_view_t *torque = &view->torque;
+	if (torque->zero_valid) {
+		commands_printf("  zero:     %.4f V (%s)", (double)torque->zero_v, torque->measured ? "measured" : "stored");
+	} else if (torque->torque_nm.status != SIGNAL_ABSENT) {
+		commands_printf("  zero:     unavailable");
+	}
 	if (torque->torque_nm.status == SIGNAL_OK) {
 		commands_printf("  torque:   %.1f Nm (%s), raw %.1f Nm at %.3f V", (double)torque->torque_nm.value,
 				torque->method == TORQUE_METHOD_HALF_REV ? "half rev" : "low-pass", (double)torque->raw_nm,
@@ -295,7 +300,7 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else if (torque->torque_nm.status == SIGNAL_ABSENT) {
 		commands_printf("  torque:   none (no torque_analog role)");
 	} else if (torque->voltage_v > 0.0f) {
-		commands_printf("  torque:   INVALID at %.3f V (at a rail)", (double)torque->voltage_v);
+		commands_printf("  torque:   INVALID at %.3f V", (double)torque->voltage_v);
 	} else {
 		commands_printf("  torque:   INVALID (roles rejected or not sampled, bad parameters, or no samples)");
 	}

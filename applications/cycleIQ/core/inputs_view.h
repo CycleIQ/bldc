@@ -37,6 +37,9 @@ typedef struct {
 	signal_f32_t rider_power_w;
 	float voltage_v;
 	float raw_nm;
+	float zero_v;
+	bool zero_valid;
+	bool measured;
 	uint8_t method; // torque_method_t
 } torque_view_t;
 

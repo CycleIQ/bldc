@@ -89,8 +89,8 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
   and a zero offset measured at boot with the pedals unloaded.
   - Presets from the datasheets: T9 68.65 Nm/V (0.025 V/kgf on a 175 mm
     crank), T15/T17 68.03 Nm/V (14.7 mV/Nm). The custom default is 66.67 Nm/V
-    (15 mV/Nm) with a 1.5 V zero; until the zero is measured (#39) it is a
-    parameter.
+    (15 mV/Nm) with an expected unloaded voltage of 1.5 V. This helps
+    reject pedal load on first boot. TORQUE needs a measured or stored zero.
   - Negative torque reads 0. A reading within 0.1 V of either ADC rail (a
     broken wire or a short) is invalid, as is no sample for 10 ms.
 - `T_full`, the deadband and the exponent (default 1) are per mode, for Normal
