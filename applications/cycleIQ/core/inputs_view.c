@@ -41,6 +41,9 @@ void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state) {
 		.measured = state->torque.zero.measured,
 		.method = state->torque.method };
 	view->motor_temp_c = state->motor_temp_c;
+	view->speed_cutoff_kph = state->speed.speed_cutoff_kph;
+	view->speed_display_kph = state->speed.speed_display_kph;
+	view->wheel_sensor_lost = state->speed.wheel_sensor_lost;
 	view->wheel = (wheel_view_t){ .speed_kph = state->wheel.speed_kph,
 		.pulse_age_ms = state->wheel.pulse_age_ms,
 		.pulse_count = state->wheel.pulse_count };

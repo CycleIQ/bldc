@@ -707,6 +707,19 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.001f,
 		.max_f32 = 0.1f,
 	},
+	[PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS] = {
+		.id = PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
+		.name = "hub_effective_pole_pairs",
+		.unit = "",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 1.0f,
+		.max_f32 = 1000.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -790,6 +803,7 @@ static const params_t defaults = {
 	.torque_zero_spread_v = 0.01f,
 	.torque_zero_tolerance_v = 0.05f,
 	.torque_zero_low_v = 0.02f,
+	.hub_effective_pole_pairs = 36.0f,
 };
 
 void params_defaults(params_t *p) {
@@ -1018,6 +1032,9 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->torque_zero_low_v >= 0.001f && p->torque_zero_low_v <= 0.1f)) {
 		return reject(PARAMS_ID_TORQUE_ZERO_LOW_V, bad_id);
+	}
+	if (!(p->hub_effective_pole_pairs >= 1.0f && p->hub_effective_pole_pairs <= 1000.0f)) {
+		return reject(PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS, bad_id);
 	}
 	return true;
 }

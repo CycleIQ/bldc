@@ -60,7 +60,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `wheel` | wheel pulses → wheel speed |
 | `motor_temp` | NTC samples → motor °C, staleness |
 | `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |
-| `speed` | eRPM and wheel fusion, the learned reduction ratio |
+| `speed` | cut-off and display speeds, wheel sensor loss |
 | `modes` | the mode registry and the mode functions (PAS, TORQUE) |
 | `assist` | gear tables, speed fade, ramp |
 | `batt_limit` | per-gear battery current: feed-forward plus a PI trim |
@@ -101,8 +101,8 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
   tick; `link` spreads them), hand persistence requests to the service thread,
   and finally `timeout_reset()`, only on ticks that drove the motor.
 - The service thread only works from a copied snapshot of what to store. It
-  never writes while current flows: writes happen at OFF, when a fault latches
-  (fault log), and when the learned ratio is accepted (at most once per ride).
+  never writes while current flows: writes happen at OFF and when a fault
+  latches (fault log).
 - In OFF the control thread drops to about 10 Hz and only watches CAN.
 
 ## Data flow in one tick
@@ -120,7 +120,7 @@ Inside `core_step`, in order:
 1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
    heartbeat), validated by `cycleiq-protocol`'s readers.
 2. Sensors to signals: `pas`, `brake`, `torque`, `wheel`, `motor_temp`, `can_sensors`.
-3. `speed`: fused speed for the cut-off, displayed speed, ratio learning.
+3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
 6. Assist (only in READY): `modes` gives `f`, then `assist` applies gear
@@ -204,14 +204,22 @@ battery-side limiters are the app's job:
 
 ### Speed
 
-- Sources: motor eRPM through the learned reduction ratio, and the optional
-  wheel sensor.
-- **For the cut-off,** the higher of the two when both are fresh (less assist
-  is the safe side); either one alone when only one is fresh; on a mid-drive,
-  the wheel only, and "unknown" means zero assist.
-- **For the display,** the wheel speed when fresh, otherwise eRPM.
-- **Ratio learning:** accepted only when stable over several revolutions and
-  within ±15% of the configured seed; otherwise rejected.
+- **Hub drives:** `hub_effective_pole_pairs` is a positive, finite float
+  set by the tuner at boot (motor pole pairs × motor turns per wheel turn).
+  Board defaults give 36 for Mini and 59 for 75/100. The app uses the build-time
+  motor settings only to initialise this parameter. An invalid value makes motor speed unavailable.
+  With fresh eRPM, compute
+  `speed_kph = abs(erpm) * wheel_circumference_mm * 0.00006 / hub_effective_pole_pairs`.
+- **Hub cut-off and display:** when both sources are fresh, use the higher
+  speed for the cut-off and the wheel for the display. With one fresh source,
+  use it for both. With neither, both are `INVALID`.
+- **Hub sensor loss:** if a configured wheel sensor sends no pulses for
+  6 s while motor speed stays at or above the wheel module's
+  2 km/h floor, flag `wheel_sensor_lost` and use motor speed until pulses
+  return. At 2 km/h a 3000 mm wheel with one pulse per turn takes 5400 ms
+  between pulses. An unconfigured sensor never raises this flag.
+- **Mid-drive (later):** ignore the hub parameter and use only fresh wheel
+  speed for both outputs. Otherwise both are `INVALID` and assist is zero.
 
 ### Limiters and faults
 
@@ -445,8 +453,7 @@ lowest-gear policy for unknown temperature is separate future work (#52).
 ### Persistent runtime state
 
 - Stored in VESC's custom EEPROM vars, separate from configuration. Holds:
-  last mode, learned ratio, SoC and the time of OFF, the torque zero, and the
-  fault log.
+  last mode, SoC and the time of OFF, the torque zero, and the fault log.
 - Starts with a layout magic and version, so the old v1.0.0 app's leftover
   vars are detected and ignored.
 - **Fault log:** a ring of 16 entries `{code, boot_id, uptime_s, speed_kph,

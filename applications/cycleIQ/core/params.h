@@ -80,6 +80,7 @@ typedef enum {
 	PARAMS_ID_TORQUE_ZERO_SPREAD_V,
 	PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
 	PARAMS_ID_TORQUE_ZERO_LOW_V,
+	PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -385,6 +386,10 @@ typedef struct {
 	// Maximum deviation from the active zero for refinement at rest [V]
 	// range 0.001..0.1, default 0.02, access tuner, apply boot
 	float torque_zero_low_v;
+
+	// Hub motor pole pairs times motor turns per driven wheel turn
+	// range 1..1000, default 36, access tuner, apply boot
+	float hub_effective_pole_pairs;
 } params_t;
 
 typedef struct {

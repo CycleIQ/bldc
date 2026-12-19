@@ -76,6 +76,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 
 	// Step 2: signals only until assist is wired in.
 	sensors_step(state, inputs);
+	speed_step(&state->speed, inputs->params, inputs->erpm, &state->wheel, inputs->now_ms);
 	outputs->store_torque_zero = state->torque.zero.store;
 	outputs->torque_zero_v = state->torque.zero.zero_v;
 

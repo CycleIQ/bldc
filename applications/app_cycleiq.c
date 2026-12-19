@@ -72,6 +72,8 @@ void app_custom_start(void) {
 
 	// Until stored parameters exist, the defaults apply.
 	params_defaults(&params);
+	// Seed the tuner setting from the board defaults before any stored overrides.
+	params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
 	hal_sampler_start(&params);
 	hal_service_start();
 	control_tp =
@@ -310,6 +312,12 @@ static void terminal_inputs(int argc, const char **argv) {
 		commands_printf("  motor:    %.1f C%s", (double)temp->value, temp->status == SIGNAL_STALE ? " STALE" : "");
 	} else {
 		commands_printf("  motor:    %s", temp->status == SIGNAL_ABSENT ? "ABSENT" : "INVALID");
+	}
+	if (view->speed_cutoff_kph.status == SIGNAL_OK) {
+		commands_printf("  speed:    cutoff %.1f, display %.1f km/h%s", (double)view->speed_cutoff_kph.value,
+				(double)view->speed_display_kph.value, view->wheel_sensor_lost ? ", wheel sensor lost" : "");
+	} else {
+		commands_printf("  speed:    INVALID%s", view->wheel_sensor_lost ? ", wheel sensor lost" : "");
 	}
 	const wheel_view_t *wheel = &view->wheel;
 	if (wheel->speed_kph.status == SIGNAL_OK) {
