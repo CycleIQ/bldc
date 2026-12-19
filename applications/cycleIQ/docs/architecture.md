@@ -351,8 +351,11 @@ hard floor on the app's clean reading.
 Both boards default to VESC sensor type `TEMP_SENSOR_DISABLED`, which selects
 the override. VESC filters it again before applying its motor limits. The
 app averages each batch before conversion, rejects the outer 1% at either
-ADC rail and filters in °C (500 ms time constant by default). A first or
-recovered reading seeds the filter directly.
+ADC rail and checks the converted temperature before filtering. A high-resistance
+fault can read below −40 °C even within the ADC margins. Readings below −40 °C
+or above VESC's 600 °C ceiling are invalid and bypass the hold. The first
+valid reading after startup or recovery seeds the filter directly (500 ms
+time constant by default).
 
 An empty batch holds a good reading through the configured age (30 s by
 default). While absent, invalid or stale, the app sends VESC's configured

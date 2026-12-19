@@ -29,8 +29,9 @@ void motor_temp_step(signal_f32_t *temp_c, const params_t *p, sampler_analog_t s
 	}
 	float resistance_ohm = (float)p->ntc_divider_ohm * adc / (INPUT_PLAN_ADC_MAX - adc);
 	float reading_c = 1.0f / (1.0f / 298.15f + logf(resistance_ohm / p->ntc_r25_ohm) / p->ntc_beta_k) - 273.15f;
-	// VESC substitutes -100 C for out-of-range overrides.
-	if (!(reading_c >= -200.0f && reading_c <= 600.0f)) {
+	// A high-resistance fault can look colder than -40 C even inside the rails.
+	// Above 600 C VESC would substitute -100 C.
+	if (!(reading_c >= -40.0f && reading_c <= 600.0f)) {
 		signal_set_invalid(temp_c, now_ms);
 		return;
 	}

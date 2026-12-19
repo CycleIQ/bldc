@@ -102,6 +102,32 @@ static void test_ntc_rejected_roles(void) {
 	CHECK(out.motor_temp_override_c == 112);
 }
 
+static void test_ntc_cold_limit(void) {
+	params_t p;
+	params_defaults(&p);
+	core_inputs_t in = { .params = &p, .motor_cutoff_c = 112 };
+	core_state_t state;
+	core_init(&state);
+	core_outputs_t out;
+	core_pin_input_t *pin = &in.pins[5];
+	pin->role = p.pin_role[5];
+
+	// Adjacent counts straddle -40 C with the boards' default divider.
+	pin->analog = (sampler_analog_t){ 3928, 1 };
+	core_step(&state, &in, &out);
+	CHECK(state.motor_temp_c.status == SIGNAL_OK);
+	CHECK_NEAR(out.motor_temp_override_c, -39.96f, 0.01f);
+	in.now_ms++;
+	pin->analog = (sampler_analog_t){ 3929, 1 };
+	core_step(&state, &in, &out);
+	CHECK(state.motor_temp_c.status == SIGNAL_INVALID);
+	CHECK(out.motor_temp_override_c == 112);
+	in.now_ms++;
+	pin->analog = (sampler_analog_t){ 4095, 2 };
+	core_step(&state, &in, &out);
+	CHECK_NEAR(out.motor_temp_override_c, 25, 0.05f);
+}
+
 static void test_ntc_override(void) {
 	params_t p;
 	params_defaults(&p);
@@ -175,5 +201,6 @@ void run_motor_temp_tests(void) {
 	RUN_TEST(test_ntc_zero_hold);
 	RUN_TEST(test_ntc_bad_params);
 	RUN_TEST(test_ntc_rejected_roles);
+	RUN_TEST(test_ntc_cold_limit);
 	RUN_TEST(test_ntc_override);
 }
