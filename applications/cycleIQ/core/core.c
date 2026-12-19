@@ -11,6 +11,7 @@ void core_init(core_state_t *state) {
 	}
 	memset(state, 0, sizeof(*state));
 	pas_init(&state->pas);
+	torque_init(&state->torque);
 	wheel_init(&state->wheel);
 	brake_init(&state->brake);
 }
@@ -26,6 +27,18 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 		}
 	}
 	pas_step(&state->pas, in->params, &pas, in->now_ms);
+
+	signal_status_t source = torque_source(in->params, in->pin_roles.error, &pin);
+	if (source == SIGNAL_OK && in->pins[pin].role == PARAMS_PIN_ROLE_TORQUE_ANALOG) {
+		// The measured zero replaces the parameter in #39.
+		torque_input_t torque = { .samples = in->pins[pin].analog,
+			.adc_ref_v = in->adc_ref_v,
+			.zero_v = in->params->torque_zero_v,
+			.cadence_rpm = &state->pas.cadence_rpm };
+		torque_step(&state->torque, in->params, &torque, in->now_ms);
+	} else {
+		torque_set_missing(&state->torque, source != SIGNAL_ABSENT, in->now_ms);
+	}
 
 	wheel_input_t wheel = { .source = wheel_source(in->params, in->pin_roles.error, &pin),
 		.sample_tick = in->sample_tick };
@@ -44,7 +57,7 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	}
 	brake_step(&state->brake, in->params, &brake, in->now_ms);
 
-	signal_status_t source = motor_temp_source(in->params, in->pin_roles.error, &pin);
+	source = motor_temp_source(in->params, in->pin_roles.error, &pin);
 	if (source == SIGNAL_ABSENT) {
 		signal_set_absent(&state->motor_temp_c);
 	} else if (source == SIGNAL_OK && in->pins[pin].role == in->params->pin_role[pin]) {

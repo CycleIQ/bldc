@@ -71,6 +71,11 @@ typedef enum {
 	PARAMS_ID_NTC_PULL,
 	PARAMS_ID_NTC_FILTER_MS,
 	PARAMS_ID_NTC_HOLD_MS,
+	PARAMS_ID_TORQUE_PRESET,
+	PARAMS_ID_TORQUE_SLOPE_NM_PER_V,
+	PARAMS_ID_TORQUE_ZERO_V,
+	PARAMS_ID_TORQUE_SMOOTHING,
+	PARAMS_ID_TORQUE_FILTER_MS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -146,6 +151,19 @@ typedef enum {
 	PARAMS_NTC_PULL_UP,
 	PARAMS_NTC_PULL_DOWN,
 } params_ntc_pull_t;
+
+// torque_preset: values of params_t.torque_preset
+typedef enum {
+	PARAMS_TORQUE_PRESET_CUSTOM,
+	PARAMS_TORQUE_PRESET_T9,
+	PARAMS_TORQUE_PRESET_T15_T17,
+} params_torque_preset_t;
+
+// torque_smoothing: values of params_t.torque_smoothing
+typedef enum {
+	PARAMS_TORQUE_SMOOTHING_HALF_REV,
+	PARAMS_TORQUE_SMOOTHING_LOW_PASS,
+} params_torque_smoothing_t;
 
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
@@ -327,6 +345,26 @@ typedef struct {
 	// Maximum age of a held motor temperature [ms]
 	// range 0..60000, default 30000, access tuner, apply boot
 	uint16_t ntc_hold_ms;
+
+	// Torque sensor slope preset; custom uses torque_slope_nm_per_v
+	// range custom..t15_t17, default custom, access tuner, apply live, enum params_torque_preset_t
+	uint8_t torque_preset;
+
+	// Custom torque sensor slope: pedal torque per volt above the zero [Nm/V]
+	// range 10..500, default 66.67, access tuner, apply live
+	float torque_slope_nm_per_v;
+
+	// Torque sensor output with the pedals unloaded, until the zero is measured [V]
+	// range 0.2..3, default 1.5, access tuner, apply live
+	float torque_zero_v;
+
+	// Torque smoothing while the crank turns: half-revolution average, or low-pass
+	// range half_rev..low_pass, default half_rev, access tuner, apply live, enum params_torque_smoothing_t
+	uint8_t torque_smoothing;
+
+	// Torque low-pass time constant, used without cadence (0 disables filtering) [ms]
+	// range 0..1000, default 100, access tuner, apply live
+	uint16_t torque_filter_ms;
 } params_t;
 
 typedef struct {
