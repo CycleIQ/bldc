@@ -95,11 +95,75 @@ static void phase_bound_and_reset(void) {
 	CHECK_NEAR(batt_limit_step(&s, &p, &in, DT_S).phase_a, 20.0f, 0.001f);
 }
 
-static void expect_cut(const params_t *p, const batt_limit_inputs_t *in, float dt_s) {
-	batt_limit_state_t s = { .integral = 0.3f, .filtered_a = 2.0f, .filter_ready = true };
+static void sub_amp_error_floor(void) {
+	params_t p;
+	params_defaults(&p);
+	batt_limit_state_t s = { 0 };
+	batt_limit_inputs_t in = inputs(0.5f, 0.0f);
+	in.battery_target_a = 0.5f;
+	CHECK_NEAR(batt_limit_step(&s, &p, &in, DT_S).phase_a, 1.125f, 0.0001f);
+}
+
+static void integral_stops_and_reverses(void) {
+	params_t p;
+	params_defaults(&p);
+	p.batt_limit_kp = 0.0f;
+	p.batt_limit_ki_per_s = 50.0f;
+	batt_limit_state_t s = { 0 };
+	batt_limit_inputs_t in = inputs(0.5f, -5.0f);
+	for (int i = 0; i < 2; i++) {
+		signal_update(&in.battery_current_a, i ? 25.0f : -5.0f, in.now_ms);
+		for (int tick = 0; tick < 10; tick++) {
+			batt_limit_output_t out = batt_limit_step(&s, &p, &in, 0.01f);
+			CHECK(out.bound == BATT_LIMIT_BATTERY);
+			CHECK(fabsf(s.integral) <= 0.5f);
+			if (tick >= 5) {
+				CHECK(s.integral == (i ? -0.5f : 0.5f));
+				CHECK_NEAR(out.phase_a, i ? 10.0f : 30.0f, 0.001f);
+			}
+		}
+	}
+}
+
+static void expect_cut_from(batt_limit_state_t s, const params_t *p, const batt_limit_inputs_t *in, float dt_s) {
 	batt_limit_output_t out = batt_limit_step(&s, p, in, dt_s);
 	CHECK(out.bound == BATT_LIMIT_CUT && out.phase_a == 0.0f);
 	CHECK(!s.filter_ready && s.filtered_a == 0.0f && s.integral == 0.0f);
+}
+
+static void expect_cut(const params_t *p, const batt_limit_inputs_t *in, float dt_s) {
+	batt_limit_state_t s = { .integral = 0.3f, .filtered_a = 2.0f, .filter_ready = true };
+	expect_cut_from(s, p, in, dt_s);
+}
+
+static void corrupted_state_cuts(void) {
+	params_t p;
+	params_defaults(&p);
+	batt_limit_inputs_t in = inputs(0.5f, 5.0f);
+	batt_limit_state_t s = { .integral = 0.6f, .filtered_a = 2.0f, .filter_ready = true };
+	expect_cut_from(s, &p, &in, DT_S);
+	s.integral = NAN;
+	expect_cut_from(s, &p, &in, DT_S);
+	s.integral = 0.0f;
+	s.filtered_a = INFINITY;
+	expect_cut_from(s, &p, &in, DT_S);
+}
+
+static void input_boundaries(void) {
+	params_t p;
+	params_defaults(&p);
+	for (int sign = -1; sign <= 1; sign += 2) {
+		batt_limit_state_t s = { 0 };
+		batt_limit_inputs_t in = inputs((float)sign, 10.0f);
+		in.now_ms += 2;
+		batt_limit_output_t out = batt_limit_step(&s, &p, &in, 0.01f);
+		CHECK(out.bound == BATT_LIMIT_BATTERY && out.phase_a == 10.0f);
+		expect_cut(&p, &in, 0.0f);
+		expect_cut(&p, &in, -DT_S);
+		expect_cut(&p, &in, nextafterf(0.01f, INFINITY));
+		in.duty.value *= nextafterf(1.0f, INFINITY);
+		expect_cut(&p, &in, DT_S);
+	}
 }
 
 static void invalid_inputs_cut(void) {
@@ -148,5 +212,9 @@ void run_batt_limit_tests(void) {
 	RUN_TEST(feed_forward_and_trim);
 	RUN_TEST(settles_with_noise_and_lag);
 	RUN_TEST(phase_bound_and_reset);
+	RUN_TEST(sub_amp_error_floor);
+	RUN_TEST(integral_stops_and_reverses);
+	RUN_TEST(corrupted_state_cuts);
+	RUN_TEST(input_boundaries);
 	RUN_TEST(invalid_inputs_cut);
 }

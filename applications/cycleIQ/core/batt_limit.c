@@ -3,6 +3,7 @@
 #include <math.h>
 
 #define SAMPLE_MAX_AGE_MS 2
+#define STEP_MAX_S 0.01f
 #define FILTER_TAU_S 0.01f
 #define TRIM_RANGE 0.5f
 
@@ -30,7 +31,7 @@ static float clamp_trim(float offset) {
 
 batt_limit_output_t batt_limit_step(
 		batt_limit_state_t *state, const params_t *params, const batt_limit_inputs_t *in, float dt_s) {
-	if (!state || !valid_inputs(in, params) || !(dt_s > 0.0f && dt_s <= 0.01f) ||
+	if (!state || !valid_inputs(in, params) || !(dt_s > 0.0f && dt_s <= STEP_MAX_S) ||
 			!(fabsf(state->integral) <= TRIM_RANGE) || !isfinite(state->filtered_a)) {
 		batt_limit_reset(state);
 		return (batt_limit_output_t){ 0 };
