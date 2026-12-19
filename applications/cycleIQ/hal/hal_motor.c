@@ -14,6 +14,7 @@ void hal_motor_init(void) {
 }
 
 bool hal_motor_apply(const core_outputs_t *outputs) {
+	mc_interface_override_temp_motor(outputs->motor_temp_override_c);
 	float current_a = outputs->phase_current_a;
 	if (!outputs->output_fault && isfinite(current_a) && current_a > 0.0f) {
 		mc_interface_set_current(current_a);

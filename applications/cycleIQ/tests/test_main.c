@@ -16,6 +16,7 @@ int main(void) {
 	run_assist_tests();
 	run_pas_tests();
 	run_wheel_tests();
+	run_motor_temp_tests();
 	run_brake_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);

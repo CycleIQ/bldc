@@ -42,6 +42,7 @@ typedef struct {
 	pin_view_t pins[PIN_ROLES_MAX_PINS];
 	pas_view_t pas;
 	wheel_view_t wheel;
+	signal_f32_t motor_temp_c;
 	brake_view_t brake;
 } inputs_view_t;
 

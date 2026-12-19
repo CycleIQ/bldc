@@ -349,6 +349,19 @@ filters it, the thermal limiter derates on it, and `hal_motor` feeds it to VESC
 with `mc_interface_override_temp_motor()`, so VESC's motor limit stays as a
 hard floor on the app's clean reading.
 
+Both boards default to VESC sensor type `TEMP_SENSOR_DISABLED`, which selects
+the override. VESC filters it again before applying its motor limits. The
+app averages each batch before conversion, rejects the outer 1% at either
+ADC rail and filters in °C (500 ms time constant by default). A first or
+recovered reading seeds the filter directly.
+
+An empty batch holds a good reading through the configured age (30 s by
+default). While absent, invalid or stale, the app sends VESC's configured
+motor cutoff every tick. This can cause an overtemperature fault, including
+at startup with the magnet over the sensor. On the shared wire a continuous
+low is indistinguishable from a pulse, so it produces empty batches. The
+lowest-gear policy for unknown temperature is separate future work (#52).
+
 ### Pin roles
 
 - Each board has a `const` capability table in

@@ -512,6 +512,84 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
 	},
+	[PARAMS_ID_NTC_BETA_K] = {
+		.id = PARAMS_ID_NTC_BETA_K,
+		.name = "ntc_beta_k",
+		.unit = "K",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 2000,
+		.max_int = 6000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_NTC_R25_OHM] = {
+		.id = PARAMS_ID_NTC_R25_OHM,
+		.name = "ntc_r25_ohm",
+		.unit = "ohm",
+		.type = PARAMS_TYPE_U32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 100,
+		.max_int = 200000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_NTC_DIVIDER_OHM] = {
+		.id = PARAMS_ID_NTC_DIVIDER_OHM,
+		.name = "ntc_divider_ohm",
+		.unit = "ohm",
+		.type = PARAMS_TYPE_U32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 100,
+		.max_int = 200000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_NTC_PULL] = {
+		.id = PARAMS_ID_NTC_PULL,
+		.name = "ntc_pull",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_NTC_FILTER_MS] = {
+		.id = PARAMS_ID_NTC_FILTER_MS,
+		.name = "ntc_filter_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 5000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_NTC_HOLD_MS] = {
+		.id = PARAMS_ID_NTC_HOLD_MS,
+		.name = "ntc_hold_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 60000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -580,6 +658,12 @@ static const params_t defaults = {
 	.brake_analog_threshold_v = 1.5f,
 	.brake_analog_hysteresis_v = 0.2f,
 	.wheel_pulses_per_rev = 1,
+	.ntc_beta_k = 3380,
+	.ntc_r25_ohm = 10000u,
+	.ntc_divider_ohm = 10000u,
+	.ntc_pull = PARAMS_NTC_PULL_UP,
+	.ntc_filter_ms = 500,
+	.ntc_hold_ms = 30000,
 };
 
 void params_defaults(params_t *p) {
@@ -763,6 +847,24 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (p->wheel_pulses_per_rev < 1 || p->wheel_pulses_per_rev > 64) {
 		return reject(PARAMS_ID_WHEEL_PULSES_PER_REV, bad_id);
+	}
+	if (p->ntc_beta_k < 2000 || p->ntc_beta_k > 6000) {
+		return reject(PARAMS_ID_NTC_BETA_K, bad_id);
+	}
+	if (p->ntc_r25_ohm < 100u || p->ntc_r25_ohm > 200000u) {
+		return reject(PARAMS_ID_NTC_R25_OHM, bad_id);
+	}
+	if (p->ntc_divider_ohm < 100u || p->ntc_divider_ohm > 200000u) {
+		return reject(PARAMS_ID_NTC_DIVIDER_OHM, bad_id);
+	}
+	if (p->ntc_pull > PARAMS_NTC_PULL_DOWN) {
+		return reject(PARAMS_ID_NTC_PULL, bad_id);
+	}
+	if (p->ntc_filter_ms > 5000) {
+		return reject(PARAMS_ID_NTC_FILTER_MS, bad_id);
+	}
+	if (p->ntc_hold_ms > 60000) {
+		return reject(PARAMS_ID_NTC_HOLD_MS, bad_id);
 	}
 	return true;
 }
