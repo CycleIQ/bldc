@@ -103,8 +103,13 @@ python3 applications/cycleIQ/params/gen_params.py   # regenerate core/params.{h,
   [`applications/cycleIQ/params/README.md`](applications/cycleIQ/params/README.md).
 - Adding a module or a test, and matching CI's compilers and sanitizers:
   [`applications/cycleIQ/tests/README.md`](applications/cycleIQ/tests/README.md).
-- Agents can't flash or ride: anything that needs the controller goes in the
-  issue's HW test checklist.
+- Agents can't flash or ride. For deferred checks, create one
+  `needs-hw-test` sub-issue in `bldc` per PR under each applicable tracker
+  before review ([bench](https://github.com/CycleIQ/.github/issues/26) or
+  [ride](https://github.com/CycleIQ/.github/issues/27)).
+  Link the sub-issues in the PR and use `Resolves CycleIQ/bldc#<n>`
+  for the implementation issue only. Follow the shared
+  [handoff instructions](https://github.com/CycleIQ/.github/blob/main/CONTRIBUTING.md#hardware-and-ride-checks).
 
 ## AI review
 
@@ -128,8 +133,8 @@ it treats a thread someone else resolved as still open. What it checks is
   [assist pipeline and safety](https://github.com/CycleIQ/bldc/issues/25),
   [battery, storage and configuration](https://github.com/CycleIQ/bldc/issues/26),
   [display link on protocol v1](https://github.com/CycleIQ/bldc/issues/27).
-  New app issues go under one of them as sub-issues, with GitHub "blocked by"
-  relations to the issues they depend on (CONTRIBUTING has the REST calls).
+  Group app implementation issues under these epics. Set GitHub "blocked by"
+  relations for dependencies (CONTRIBUTING has the REST calls).
 - **One issue, one PR, about 400 lines of feature code at most.** Feature code
   is our C in `applications/cycleIQ/`, `applications/app_cycleiq.c` and
   `hwconf/cycleIQ/`. Tests, generated files, tooling (scripts, generators,

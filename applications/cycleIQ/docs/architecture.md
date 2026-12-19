@@ -492,7 +492,7 @@ lowest-gear policy for unknown temperature is separate future work (#52).
 | Unit | each `core/` module | `tests/test_<module>.c` |
 | Scenario | `core_step` with scripted input timelines and asserts on outputs and reasons ("pedal at 60 rpm, brake at 3 s, display silent at 5 s") | `tests/` |
 | Replay (later) | `core_step` over logged rides, from the tuning log | `tests/` |
-| HW | `hal/` and anything on the controller | the issue's HW test checklist |
+| HW | `hal/` and anything on the controller | [bench](https://github.com/CycleIQ/.github/issues/26) and [ride](https://github.com/CycleIQ/.github/issues/27) test sub-issues as applicable |
 
 ## Needs other repos
 
