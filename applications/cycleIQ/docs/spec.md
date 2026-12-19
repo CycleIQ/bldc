@@ -245,10 +245,12 @@ the low-voltage foldback needs the SoC.
 - **When changes apply:**
   - Tuning parameters (ramps, PAS timings, `T_full`, ...) apply live and are
     smoothed by the ramps. That's how parameters get tuned while riding.
-  - Structural parameters (pin roles, sensor types, motor pole count,
+  - Structural parameters (pin roles, sensor types, `hub_effective_pole_pairs`,
     `drive_type`) take effect at the next OFF/ON.
-- Motor pole count and the other motor parameters are configurable from the
-  app (VESC's motor config).
+- Until stored tuner settings are available, the app initialises
+  `hub_effective_pole_pairs` from the board's build-time motor defaults.
+  Changing the pole count or gear ratio in VESC Tool's motor configuration
+  does not change the app's speed calculation.
 
 ## Mid-drive
 

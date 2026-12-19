@@ -82,6 +82,10 @@ static void test_speed_loss(void) {
 	speed_step(&s, &p, 4000, &w, 499);
 	CHECK(s.wheel_sensor_lost);
 	check_speeds(&s, 499, 26.4, 26.4);
+	speed_step(&s, &p, NAN, &w, 499);
+	check_invalid(&s);
+	speed_step(&s, &p, INFINITY, &w, 499);
+	check_invalid(&s);
 	speed_step(&s, &p, 0, &w, 500);
 	CHECK(s.wheel_sensor_lost);
 	w.pulse_count++;
@@ -100,6 +104,47 @@ static void test_speed_loss(void) {
 	speed_step(&s, &p, 4000, &w, 5000);
 	CHECK(!s.wheel_sensor_lost);
 	check_speeds(&s, 5000, 26.4, 26.4);
+}
+
+static void test_speed_loss_floor(void) {
+	params_t p;
+	params_defaults(&p);
+	p.hub_effective_pole_pairs = 60;
+	p.wheel_circumference_mm = 2000;
+	p.wheel_sensor_lost_ms = 1000;
+	speed_t s = { 0 };
+	wheel_t w;
+	wheel_init(&w);
+
+	// 1000 eRPM gives 2 km/h with this gearing.
+	speed_step(&s, &p, 1001, &w, 0);
+	speed_step(&s, &p, 999, &w, 999);
+	speed_step(&s, &p, 1001, &w, 1000);
+	speed_step(&s, &p, 1001, &w, 1999);
+	CHECK(!s.wheel_sensor_lost);
+	speed_step(&s, &p, 1001, &w, 2000);
+	CHECK(s.wheel_sensor_lost);
+
+	s = (speed_t){ 0 };
+	speed_step(&s, &p, 1000, &w, 0);
+	speed_step(&s, &p, 1000, &w, 1000);
+	CHECK(s.wheel_sensor_lost);
+}
+
+static void test_speed_loss_stale_wheel(void) {
+	params_t p;
+	params_defaults(&p);
+	p.hub_effective_pole_pairs = 20;
+	speed_t s = { 0 };
+	wheel_t w = { .pulse_count = 1, .pulse_age_ms = 0 };
+	signal_update(&w.speed_kph, 30, 0);
+	speed_step(&s, &p, 4000, &w, 0);
+	check_speeds(&s, 0, 30, 30);
+
+	// A stale snapshot still carries the old pulse age of zero.
+	speed_step(&s, &p, 4000, &w, p.wheel_sensor_lost_ms);
+	CHECK(s.wheel_sensor_lost);
+	check_speeds(&s, p.wheel_sensor_lost_ms, 26.4, 26.4);
 }
 
 static void test_speed_pulse_timeout(void) {
@@ -145,6 +190,8 @@ static void test_speed_core(void) {
 void run_speed_tests(void) {
 	RUN_TEST(test_speed_sources);
 	RUN_TEST(test_speed_loss);
+	RUN_TEST(test_speed_loss_floor);
+	RUN_TEST(test_speed_loss_stale_wheel);
 	RUN_TEST(test_speed_pulse_timeout);
 	RUN_TEST(test_speed_core);
 }
