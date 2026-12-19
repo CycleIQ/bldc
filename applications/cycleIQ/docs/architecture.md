@@ -56,7 +56,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `inputs_view` | folds each tick's pin inputs and sensor signals into what `cycleiq_inputs` shows |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
 | `brake` | brake pin levels and voltages → braking; an analog brake at a rail is invalid |
-| `torque` | raw torque → Nm: slope, zero offset, smoothing |
+| `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
 | `wheel` | wheel pulses → wheel speed |
 | `motor_temp` | NTC samples → motor °C, staleness |
 | `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |

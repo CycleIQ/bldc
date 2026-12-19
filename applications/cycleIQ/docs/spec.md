@@ -87,11 +87,23 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
 
 - Torque is calibrated in Nm: a volts-to-Nm slope from config (with presets)
   and a zero offset measured at boot with the pedals unloaded.
+  - Presets from the datasheets: T9 68.65 Nm/V (0.025 V/kgf on a 175 mm
+    crank), T15/T17 68.03 Nm/V (14.7 mV/Nm). The custom default is 66.67 Nm/V
+    (15 mV/Nm) with a 1.5 V zero; until the zero is measured (#39) it is a
+    parameter.
+  - Negative torque reads 0. A reading within 0.1 V of either ADC rail (a
+    broken wire or a short) is invalid, as is no sample for 10 ms.
 - `T_full`, the deadband and the exponent (default 1) are per mode, for Normal
   and Mountain.
 - Smoothing: averaged over half a crank revolution when cadence is known (this
   removes per-stroke pulsing without heavy lag), a time-based low-pass
   otherwise. Both stay switchable during development.
+  - The average needs fresh cadence above 0. The window stops at 1 s, so
+    below 30 rpm it is shorter than half a revolution.
+  - A stopped crank uses the low-pass (100 ms by default), so a standing start
+    isn't held back by a long window. The low-pass continues from the last
+    output, so switching between methods doesn't jump.
+  - Rider watts are torque × cadence, only with fresh cadence.
 - Torque gives full assist from standstill: it doesn't wait for a cadence
   pulse. This matters most on steep climbs.
 - Supported torque sensors: analog and CAN. A torque sensor is expected to

@@ -590,6 +590,71 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
 	},
+	[PARAMS_ID_TORQUE_PRESET] = {
+		.id = PARAMS_ID_TORQUE_PRESET,
+		.name = "torque_preset",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 2,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_TORQUE_SLOPE_NM_PER_V] = {
+		.id = PARAMS_ID_TORQUE_SLOPE_NM_PER_V,
+		.name = "torque_slope_nm_per_v",
+		.unit = "Nm/V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 10.0f,
+		.max_f32 = 500.0f,
+	},
+	[PARAMS_ID_TORQUE_ZERO_V] = {
+		.id = PARAMS_ID_TORQUE_ZERO_V,
+		.name = "torque_zero_v",
+		.unit = "V",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.2f,
+		.max_f32 = 3.0f,
+	},
+	[PARAMS_ID_TORQUE_SMOOTHING] = {
+		.id = PARAMS_ID_TORQUE_SMOOTHING,
+		.name = "torque_smoothing",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_TORQUE_FILTER_MS] = {
+		.id = PARAMS_ID_TORQUE_FILTER_MS,
+		.name = "torque_filter_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -664,6 +729,11 @@ static const params_t defaults = {
 	.ntc_pull = PARAMS_NTC_PULL_UP,
 	.ntc_filter_ms = 500,
 	.ntc_hold_ms = 30000,
+	.torque_preset = PARAMS_TORQUE_PRESET_CUSTOM,
+	.torque_slope_nm_per_v = 66.67f,
+	.torque_zero_v = 1.5f,
+	.torque_smoothing = PARAMS_TORQUE_SMOOTHING_HALF_REV,
+	.torque_filter_ms = 100,
 };
 
 void params_defaults(params_t *p) {
@@ -865,6 +935,21 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (p->ntc_hold_ms > 60000) {
 		return reject(PARAMS_ID_NTC_HOLD_MS, bad_id);
+	}
+	if (p->torque_preset > PARAMS_TORQUE_PRESET_T15_T17) {
+		return reject(PARAMS_ID_TORQUE_PRESET, bad_id);
+	}
+	if (!(p->torque_slope_nm_per_v >= 10.0f && p->torque_slope_nm_per_v <= 500.0f)) {
+		return reject(PARAMS_ID_TORQUE_SLOPE_NM_PER_V, bad_id);
+	}
+	if (!(p->torque_zero_v >= 0.2f && p->torque_zero_v <= 3.0f)) {
+		return reject(PARAMS_ID_TORQUE_ZERO_V, bad_id);
+	}
+	if (p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS) {
+		return reject(PARAMS_ID_TORQUE_SMOOTHING, bad_id);
+	}
+	if (p->torque_filter_ms > 1000) {
+		return reject(PARAMS_ID_TORQUE_FILTER_MS, bad_id);
 	}
 	return true;
 }

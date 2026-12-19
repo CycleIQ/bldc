@@ -18,6 +18,7 @@ int main(void) {
 	run_wheel_tests();
 	run_motor_temp_tests();
 	run_brake_tests();
+	run_torque_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);
 	return test_failures == 0 ? 0 : 1;

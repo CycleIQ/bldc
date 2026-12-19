@@ -282,6 +282,23 @@ static void terminal_inputs(int argc, const char **argv) {
 		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
 	}
 
+	const torque_view_t *torque = &view->torque;
+	if (torque->torque_nm.status == SIGNAL_OK) {
+		commands_printf("  torque:   %.1f Nm (%s), raw %.1f Nm at %.3f V", (double)torque->torque_nm.value,
+				torque->method == TORQUE_METHOD_HALF_REV ? "half rev" : "low-pass", (double)torque->raw_nm,
+				(double)torque->voltage_v);
+		if (torque->rider_power_w.status == SIGNAL_OK) {
+			commands_printf("  rider:    %.0f W", (double)torque->rider_power_w.value);
+		} else {
+			commands_printf("  rider:    no cadence");
+		}
+	} else if (torque->torque_nm.status == SIGNAL_ABSENT) {
+		commands_printf("  torque:   none (no torque_analog role)");
+	} else {
+		commands_printf("  torque:   INVALID at %.3f V (roles rejected or not sampled, bad parameters, or at a rail)",
+				(double)torque->voltage_v);
+	}
+
 	const signal_f32_t *temp = &view->motor_temp_c;
 	if (temp->status == SIGNAL_OK || temp->status == SIGNAL_STALE) {
 		commands_printf("  motor:    %.1f C%s", (double)temp->value, temp->status == SIGNAL_STALE ? " STALE" : "");

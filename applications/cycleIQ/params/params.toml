@@ -535,3 +535,57 @@ default = 30000
 access = "tuner"
 apply = "boot"
 description = "Maximum age of a held motor temperature"
+
+# Torque sensor (docs/spec.md, "TORQUE"). core/torque.c reads them.
+[[param]]
+name = "torque_preset"
+type = "enum"
+values = ["custom", "t9", "t15_t17"]
+unit = ""
+default = "custom"
+access = "tuner"
+apply = "live"
+description = "Torque sensor slope preset; custom uses torque_slope_nm_per_v"
+
+[[param]]
+name = "torque_slope_nm_per_v"
+type = "f32"
+unit = "Nm/V"
+min = 10.0
+max = 500.0
+default = 66.67
+access = "tuner"
+apply = "live"
+description = "Custom torque sensor slope: pedal torque per volt above the zero"
+
+[[param]]
+name = "torque_zero_v"
+type = "f32"
+unit = "V"
+min = 0.2
+max = 3.0
+default = 1.5
+access = "tuner"
+apply = "live"
+description = "Torque sensor output with the pedals unloaded, until the zero is measured"
+
+[[param]]
+name = "torque_smoothing"
+type = "enum"
+values = ["half_rev", "low_pass"]
+unit = ""
+default = "half_rev"
+access = "tuner"
+apply = "live"
+description = "Torque smoothing while the crank turns: half-revolution average, or low-pass"
+
+[[param]]
+name = "torque_filter_ms"
+type = "u16"
+unit = "ms"
+min = 0
+max = 1000
+default = 100
+access = "tuner"
+apply = "live"
+description = "Torque low-pass time constant, used without cadence (0 disables filtering)"
