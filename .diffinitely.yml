@@ -1,0 +1,14 @@
+# AI review by Diffinitely (https://github.com/dkomeza/diffinitely), read
+# from master. Settings: its docs/configuration.md. What it checks:
+# .github/diffinitely/guide.md.
+instructions: .github/diffinitely/guide.md
+context: [UPSTREAM.md, scripts/update-upstream.sh]
+trusted_bots: [cycleiq-spoke]
+# Firmware gets more thought than Diffinitely's default (medium).
+effort: high
+rules:
+  - when: { label: safety }
+    instructions: .github/diffinitely/safety.md
+    block_on: should-fix
+    effort: max
+    caps: { turns: 150, minutes: 50 }

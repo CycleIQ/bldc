@@ -1,8 +1,9 @@
 # bldc review guide
 
-What the AI reviewer checks on every pull request in `CycleIQ/bldc`. The
-reviewer reads this file from `master`, so a change here takes effect once it
-is merged. How the reviewer runs is in [`README.md`](README.md).
+What the AI reviewer ([Diffinitely](https://github.com/dkomeza/diffinitely))
+checks on every pull request in `CycleIQ/bldc`. It reads this file and
+`.diffinitely.yml` from `master`, so a change here takes effect once it is
+merged. On a PR labelled `safety`, [`safety.md`](safety.md) is added to it.
 
 This guide says where to look. It is not the truth about the code: verify
 every claim against the source in the checkout (`hwconf/`, `motor/`,
@@ -40,8 +41,8 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 On a PR labelled `safety`, `should-fix` findings also block, so keep that
 severity for code. Comments, header comments, docs and PR text are never
 more than `nit`, in any mode, with one exception: on a `safety` PR, a
-behaviour change the PR body doesn't explain is a `should-fix` (Safety
-mode). Only the first three nits of a full review are
+behaviour change the PR body doesn't explain is a `should-fix`
+([`safety.md`](safety.md)). Only the first three nits of a full review are
 posted, and a follow-up review posts none.
 
 Categories: `bug`, `safety`, `quality`, `perf`.
@@ -94,8 +95,9 @@ Categories: `bug`, `safety`, `quality`, `perf`.
 ## VESC
 
 - Upstream files are read-only (UPSTREAM.md). Any diff outside the fork paths
-  except the one `applications.mk` line is `blocking`; the PR context lists
-  such files under "upstream files touched".
+  except the one `applications.mk` line is `blocking`. Check `files.txt`
+  against the fork paths in `UPSTREAM.md` (the copy from `master` is in the
+  context directory under `repo/`).
 - Reach VESC through its APIs: `mc_interface_*`, `comm_can_*`, `app_*`
   configuration, terminal commands. Calls that are only safe from a given
   thread (most `mc_interface_set_*` from one control thread, config writes
@@ -151,7 +153,8 @@ Categories: `bug`, `safety`, `quality`, `perf`.
   by `format.sh`; don't comment on what the formatter decides.
 - Units in names: `current_a`, `voltage_v`, `speed_kph`, `erpm`, `period_ms`.
 - A change that alters how the motor behaves for the rider (limits, assist,
-  walk, timeouts, faults) without the `safety` label: say it needs the label.
+  walk, timeouts, faults) without the `safety` label is a `blocking`
+  `safety` finding: it needs the label and a safety review.
 
 ## Performance
 
@@ -162,20 +165,9 @@ Categories: `bug`, `safety`, `quality`, `perf`.
   the snapshot.
 - Stack use of new code in threads with small working areas.
 
-## Safety mode
-
-On a PR labelled `safety`, also:
-
-- Trace every path from each input the change touches to the motor command,
-  including startup, OFF, fault latch and stale input. State the worst case.
-- Check each limit and timeout against `spec.md`, with units.
-- Check the PR explains each behaviour change and has tests for the edges
-  (exactly at the limit, just above, stale, NaN).
-- Only approve when you would ride on it.
-
 ## Learnings
 
-General rules learned from past reviews. Added only when Dawid asks the
-reviewer to remember something; each comes through its own PR.
+General rules learned from past reviews. Added only when Dawid asks for
+it; each comes through its own PR.
 
 <!-- New learnings are appended below this line. -->
