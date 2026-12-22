@@ -55,8 +55,7 @@ typedef struct {
 	float stored_torque_zero_v; // boot snapshot, 0 until storage (#54)
 	sensor_inputs_t sensors;
 	// The rest is for the sensors that have no named input yet.
-	uint32_t sample_tick; // the sampler's clock now (SAMPLER_TICK_US ticks, wraps), for edge ages
-	float adc_ref_v;      // pin voltage at full ADC scale
+	float adc_ref_v; // pin voltage at full ADC scale
 	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
 	pin_roles_result_t pin_roles;
 	pin_sample_t pins[PIN_ROLES_MAX_PINS]; // by board pin index

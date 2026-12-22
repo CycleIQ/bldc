@@ -31,6 +31,7 @@ typedef struct {
 // The board pin of each configured sensor, INPUT_MAP_NONE without one.
 typedef struct {
 	uint8_t pas; // pas_a, or a pas_b left alone, which is always rejected
+	uint8_t wheel;
 } input_map_t;
 
 // Once at BOOT, from the same parameters as the input plan. Needs no accepted

@@ -46,7 +46,7 @@ void speed_step(speed_t *s, const params_t *p, float erpm, const wheel_t *wheel,
 	bool motor_ok = isfinite(motor_kph);
 	bool wheel_ok = wheel && signal_ok(&wheel->speed_kph, now_ms, 0) && isfinite(wheel->speed_kph.value) &&
 			wheel->speed_kph.value >= 0;
-	if (hub && wheel_source(p, PIN_ROLES_OK, 0) != WHEEL_SOURCE_NONE) {
+	if (hub && wheel && wheel->speed_kph.status != SIGNAL_ABSENT) {
 		check_loss(s, wheel, wheel_ok, motor_ok && motor_kph >= WHEEL_SPEED_MIN_KPH, now_ms);
 	} else {
 		s->timing = false;

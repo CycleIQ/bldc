@@ -51,8 +51,8 @@ New code follows the principles above. These parts don't yet:
 - Nothing calls `params_validate()` in the firmware. It runs on the defaults,
   with `hub_effective_pole_pairs` overridden from the board's motor settings.
   Until boot validation blocks drive, the parameter checks in the modules stay.
-- `wheel`, `torque`, `brake`, `motor_temp` and `speed` look up their own pins in
-  the role table, and the first four read raw sampler output.
+- `torque`, `brake` and `motor_temp` look up their own pins in the role table and
+  read raw sampler output.
 - `modes`, `assist` and `batt_limit` have no caller but their tests.
 - Most modules check their pointers for NULL.
 
@@ -392,12 +392,13 @@ or a period.
 
 `input_map` turns that per-pin data into one input per sensor
 (`core/inputs.h`): pulse counts, period and age in µs. It finds each sensor's
-pin once at BOOT, from the role parameters. So far only PAS has one.
+pin once at BOOT, from the role parameters. So far only PAS and the wheel
+have one.
 
 - A sensor without a role is `ABSENT`, also when the roles were rejected. One
   with a role that was rejected, at BOOT or by an upstream conflict since, or
   whose pin isn't sampled, is `INVALID`.
-- A sensor without direction (1-wire PAS) counts its pulses as forward.
+- A sensor without direction (1-wire PAS, wheel) counts its pulses as forward.
 - An age or period stops at the top of the µs range (about 71 minutes), just
   below the value that means no pulse.
 
