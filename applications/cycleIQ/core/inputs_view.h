@@ -45,6 +45,12 @@ typedef struct {
 } torque_view_t;
 
 typedef struct {
+	signal_f32_t torque_v;
+	signal_f32_t cadence_rpm;
+	uint32_t frames;
+} can_view_t;
+
+typedef struct {
 	signal_f32_t braking;
 	float analog_v;
 } brake_view_t;
@@ -53,6 +59,7 @@ typedef struct {
 	pin_roles_result_t roles;
 	pin_view_t pins[PIN_ROLES_MAX_PINS];
 	pas_view_t pas;
+	can_view_t can;
 	torque_view_t torque;
 	wheel_view_t wheel;
 	signal_f32_t speed_cutoff_kph;

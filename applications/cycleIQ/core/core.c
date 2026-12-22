@@ -16,13 +16,33 @@ void core_init(core_state_t *state) {
 	brake_init(&state->brake);
 }
 
-static void sensors_step(core_state_t *state, const core_inputs_t *in) {
-	const sensor_inputs_t *s = &in->sensors;
-	pas_step(&state->pas, in->params, &s->pas, in->now_ms);
-	torque_input_t torque = { .sensor = s->torque,
+// A configured CAN sensor is the only torque source: if it fails, torque is
+// invalid even with a torque_analog pin.
+static torque_input_t torque_source(const core_state_t *state, const core_inputs_t *in) {
+	torque_input_t torque = { .sensor = in->sensors.torque,
 		.stored_zero_v = in->stored_torque_zero_v,
 		.recent_pas_edge = state->pas.recent_edge,
 		.cadence_rpm = &state->pas.cadence_rpm };
+	const signal_f32_t *can_v = &state->can.torque_v;
+	if (can_v->status != SIGNAL_ABSENT) {
+		// can_sensors already applied the timeout, so a held value counts as a sample.
+		bool ok = can_v->status == SIGNAL_OK;
+		torque.sensor = (analog_input_t){ .status = ok ? SIGNAL_OK : SIGNAL_INVALID,
+			.fresh = ok,
+			.voltage_v = can_v->value,
+			.ref_v = state->can.torque_ref_v };
+		torque.cadence_rpm = &state->can.cadence_rpm;
+	}
+	return torque;
+}
+
+static void sensors_step(core_state_t *state, const core_inputs_t *in) {
+	const sensor_inputs_t *s = &in->sensors;
+	pas_step(&state->pas, in->params, &s->pas, in->now_ms);
+	if (in->params != NULL) {
+		can_sensors_step(&state->can, in->params, &s->can_torque, in->now_ms);
+	}
+	torque_input_t torque = torque_source(state, in);
 	torque_step(&state->torque, in->params, &torque, in->now_ms);
 	wheel_step(&state->wheel, in->params, &s->wheel, in->now_ms);
 	brake_step(&state->brake, in->params, &s->brake_analog, &s->brake_digital, in->now_ms);

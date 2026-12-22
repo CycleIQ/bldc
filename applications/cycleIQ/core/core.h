@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include "brake.h"
+#include "can_sensors.h"
 #include "inputs.h"
 #include "params.h"
 #include "pas.h"
@@ -65,7 +66,8 @@ typedef struct {
 
 typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
-	pas_t pas;                   // step 2 sensor signals
+	can_torque_sensor_t can;     // step 2 sensor signals
+	pas_t pas;
 	torque_t torque;
 	wheel_t wheel;
 	speed_t speed;

@@ -18,6 +18,7 @@
 
 #include "core/core.h"
 #include "core/inputs_view.h"
+#include "hal/hal_can.h"
 #include "hal/hal_inputs.h"
 #include "hal/hal_motor.h"
 #include "hal/hal_pins.h"
@@ -76,6 +77,7 @@ void app_custom_start(void) {
 	// Seed the tuner setting from the board defaults before any stored overrides.
 	params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
 	hal_sampler_start(&params);
+	hal_can_start(&params);
 	hal_service_start();
 	control_tp =
 			chThdCreateStatic(control_thread_wa, sizeof(control_thread_wa), CYCLEIQ_CONTROL_PRIO, control_thread, NULL);
@@ -99,6 +101,7 @@ void app_custom_stop(void) {
 	control_tp = NULL;
 	hal_motor_release();
 
+	hal_can_stop();
 	hal_sampler_stop();
 	hal_service_stop();
 }
@@ -285,6 +288,17 @@ static void terminal_inputs(int argc, const char **argv) {
 		commands_printf("  pas:      INVALID (roles rejected or not sampled)");
 	}
 
+	const can_view_t *can = &view->can;
+	if (can->torque_v.status == SIGNAL_OK) {
+		commands_printf("  can:      torque %.3f V, cadence %.0f rpm, %u frames", (double)can->torque_v.value,
+				(double)can->cadence_rpm.value, (unsigned)can->frames);
+	} else if (can->torque_v.status == SIGNAL_ABSENT) {
+		commands_printf("  can:      none (no CAN torque sensor)");
+	} else {
+		commands_printf("  can:      %s, %u frames",
+				can->torque_v.status == SIGNAL_STALE ? "STALE" : "INVALID (malformed frame)", (unsigned)can->frames);
+	}
+
 	const torque_view_t *torque = &view->torque;
 	if (torque->zero_valid) {
 		commands_printf("  zero:     %.4f V (%s)", (double)torque->zero_v, torque->measured ? "measured" : "stored");
@@ -301,11 +315,12 @@ static void terminal_inputs(int argc, const char **argv) {
 			commands_printf("  rider:    no cadence");
 		}
 	} else if (torque->torque_nm.status == SIGNAL_ABSENT) {
-		commands_printf("  torque:   none (no torque_analog role)");
+		commands_printf("  torque:   none (no torque_analog role or CAN sensor)");
 	} else if (torque->voltage_v > 0.0f) {
 		commands_printf("  torque:   INVALID at %.3f V", (double)torque->voltage_v);
 	} else {
-		commands_printf("  torque:   INVALID (roles rejected or not sampled, bad parameters, or no samples)");
+		commands_printf(
+				"  torque:   INVALID (roles rejected or not sampled, bad parameters, or no samples or CAN frames)");
 	}
 
 	const signal_f32_t *temp = &view->motor_temp_c;

@@ -107,7 +107,8 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
   - Rider watts are torque × cadence, only with fresh cadence.
 - Torque gives full assist from standstill: it doesn't wait for a cadence
   pulse. This matters most on steep climbs.
-- Supported torque sensors: analog and CAN. A torque sensor is expected to
+- Supported torque sensors: analog and CAN
+  ([Bafang](architecture.md#can-torque-sensors)). A torque sensor is expected to
   report cadence too; without cadence it still works, but with the low-pass
   only and no rider watts.
 
