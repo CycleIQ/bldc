@@ -345,9 +345,9 @@ access = "tuner"
 apply = "live"
 description = "Mountain TORQUE: ramp-down rate of both currents, gears 1-5"
 
-# PAS (docs/spec.md, "PAS"). core/pas.h reads them. A 2-wire sensor counts one
-# pulse per full quadrature cycle, so pas_magnets is the pulses per crank
-# revolution on one line.
+# PAS (docs/spec.md, "PAS"). core/pas.h reads them. A pas_b pin role makes the
+# sensor 2-wire. It counts one pulse per full quadrature cycle, so pas_magnets
+# is the pulses per crank revolution on one line.
 [[param]]
 name = "pas_magnets"
 type = "u8"
@@ -358,16 +358,6 @@ default = 36
 access = "tuner"
 apply = "live"
 description = "PAS: magnets (pulses on one line) per crank revolution"
-
-[[param]]
-name = "pas_sensor"
-type = "enum"
-values = ["one_wire", "two_wire"]
-unit = ""
-default = "one_wire"
-access = "tuner"
-apply = "boot"
-description = "PAS: sensor type; must match the pin roles (two_wire needs pas_b), else PAS is invalid"
 
 [[param]]
 name = "pas_start_pulses"

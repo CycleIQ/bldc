@@ -382,19 +382,6 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 0.0f,
 	},
-	[PARAMS_ID_PAS_SENSOR] = {
-		.id = PARAMS_ID_PAS_SENSOR,
-		.name = "pas_sensor",
-		.unit = "",
-		.type = PARAMS_TYPE_ENUM,
-		.access = PARAMS_ACCESS_TUNER,
-		.apply = PARAMS_APPLY_BOOT,
-		.count = 1,
-		.min_int = 0,
-		.max_int = 1,
-		.min_f32 = 0.0f,
-		.max_f32 = 0.0f,
-	},
 	[PARAMS_ID_PAS_START_PULSES] = {
 		.id = PARAMS_ID_PAS_START_PULSES,
 		.name = "pas_start_pulses",
@@ -804,7 +791,6 @@ static const params_t defaults = {
 	.mountain_torque_gear_ramp_up_a_per_s = { 80.0f, 80.0f, 80.0f, 80.0f, 80.0f },
 	.mountain_torque_gear_ramp_down_a_per_s = { 40.0f, 40.0f, 40.0f, 40.0f, 40.0f },
 	.pas_magnets = 36,
-	.pas_sensor = PARAMS_PAS_SENSOR_ONE_WIRE,
 	.pas_start_pulses = 9,
 	.pas_stop_delay_ms = 250,
 	.pas_cadence_min_rpm = 15.0f,
@@ -985,9 +971,6 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (p->pas_magnets < 1 || p->pas_magnets > 64) {
 		return reject(PARAMS_ID_PAS_MAGNETS, bad_id);
-	}
-	if (p->pas_sensor > PARAMS_PAS_SENSOR_TWO_WIRE) {
-		return reject(PARAMS_ID_PAS_SENSOR, bad_id);
 	}
 	if (p->pas_start_pulses < 1 || p->pas_start_pulses > 64) {
 		return reject(PARAMS_ID_PAS_START_PULSES, bad_id);

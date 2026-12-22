@@ -1,0 +1,171 @@
+#include "test.h"
+
+#include "core/core.h"
+#include "core/input_map.h"
+#include "core/input_plan.h"
+#include "cycleiq_pins_cycleiq_mini.h"
+
+#include <string.h>
+
+#define REF_V 3.3f
+
+enum { PB6 = 2, PB10, PB11 };
+
+// The plan, the per-pin samples and the map of one boot, as hal_sampler and
+// hal_inputs hold them.
+typedef struct {
+	params_t p;
+	input_ch_t plan[PIN_ROLES_MAX_PINS];
+	pin_samples_t s;
+	input_map_t map;
+	sensor_inputs_t in;
+} rig_t;
+
+static void no_roles(rig_t *r) {
+	memset(r, 0, sizeof(*r));
+	params_defaults(&r->p);
+	memset(r->p.pin_role, PARAMS_PIN_ROLE_NONE, sizeof(r->p.pin_role));
+}
+
+static bool boot(rig_t *r) {
+	bool ok = input_plan_build(&cycleiq_pins_cycleiq_mini, &r->p, 0, REF_V, r->plan, &r->s.roles);
+	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
+		r->s.pins[i] = (pin_sample_t){ .role = r->plan[i].role };
+	}
+	input_map_init(&r->map, &r->p);
+	return ok;
+}
+
+// An upstream peripheral takes a pin while sampling, as hal_sampler_take() handles it.
+static bool take_over(rig_t *r, uint32_t upstream) {
+	bool conflict = input_plan_upstream_conflict(&cycleiq_pins_cycleiq_mini, r->plan, upstream, &r->s.roles, NULL);
+	if (conflict) {
+		memset(r->s.pins, 0, sizeof(r->s.pins));
+	}
+	return conflict;
+}
+
+static const sensor_inputs_t *read(rig_t *r) {
+	input_map_read(&r->map, &r->s, &r->in);
+	return &r->in;
+}
+
+static void test_default_roles_in_physical_units(void) {
+	rig_t r;
+	no_roles(&r);
+	params_defaults(&r.p);
+	CHECK(boot(&r));
+	r.s.tick = 1000;
+	r.s.pins[PB11].pulse = (sampler_pulse_out_t){
+		.edge_count = 2, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true
+	}; // 1-wire: no direction
+	CHECK(read(&r)->pas.status == SIGNAL_OK);
+	CHECK(r.in.pas.forward_pulses == 2 && r.in.pas.backward_pulses == 0 && !r.in.pas.backward);
+	CHECK(r.in.pas.period_us == 27800 && r.in.pas.age_us == 1000);
+}
+
+// pas_b alone makes the sensor 2-wire, on either side of pas_a; its pulses come on the pas_a pin.
+static void test_two_wire_pas(void) {
+	for (int swap = 0; swap < 2; swap++) {
+		uint8_t a = swap ? PB10 : PB11;
+		rig_t r;
+		no_roles(&r);
+		r.p.pin_role[a] = PARAMS_PIN_ROLE_PAS_A;
+		r.p.pin_role[swap ? PB11 : PB10] = PARAMS_PIN_ROLE_PAS_B;
+		CHECK(boot(&r));
+		r.s.tick = 100;
+		r.s.pins[a].pulse = (sampler_pulse_out_t){ .edge_count = 1,
+			.reverse_edge_count = 2,
+			.last_edge_tick = 100,
+			.last_period_ticks = 50,
+			.direction = -1,
+			.has_edge = true };
+		CHECK(read(&r)->pas.status == SIGNAL_OK && r.in.pas.backward);
+		CHECK(r.in.pas.forward_pulses == 1 && r.in.pas.backward_pulses == 2);
+		CHECK(r.in.pas.period_us == 5000 && r.in.pas.age_us == 0);
+		r.s.pins[a].pulse.direction = 1;
+		CHECK(!read(&r)->pas.backward);
+	}
+}
+
+static void test_rejected_roles_are_invalid_and_missing_ones_absent(void) {
+	rig_t r;
+	no_roles(&r);
+	CHECK(boot(&r) && read(&r)->pas.status == SIGNAL_ABSENT);
+	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_PAS_B; // without pas_a
+	CHECK(!boot(&r) && r.s.roles.error == PIN_ROLES_ERR_PAS_B_ALONE);
+	CHECK(read(&r)->pas.status == SIGNAL_INVALID);
+
+	// One bad role rejects them all; a PAS that isn't configured stays absent.
+	no_roles(&r);
+	params_defaults(&r.p);
+	r.p.pin_role[PB6] = PARAMS_PIN_ROLE_TORQUE_ANALOG;
+	CHECK(!boot(&r) && r.s.roles.error == PIN_ROLES_ERR_CAPABILITY);
+	CHECK(read(&r)->pas.status == SIGNAL_INVALID);
+	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_NONE;
+	CHECK(!boot(&r) && read(&r)->pas.status == SIGNAL_ABSENT);
+
+	// The rejection counts even if a pin still carries its role.
+	no_roles(&r);
+	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_PAS_A;
+	CHECK(boot(&r) && read(&r)->pas.status == SIGNAL_OK);
+	r.s.roles.error = PIN_ROLES_ERR_UPSTREAM;
+	CHECK(read(&r)->pas.status == SIGNAL_INVALID);
+
+	// Accepted, but the pin isn't sampled.
+	CHECK(boot(&r));
+	r.s.pins[PB11].role = PARAMS_PIN_ROLE_NONE;
+	CHECK(read(&r)->pas.status == SIGNAL_INVALID);
+}
+
+static void test_upstream_conflict_while_running(void) {
+	rig_t r;
+	no_roles(&r);
+	params_defaults(&r.p);
+	CHECK(boot(&r));
+	r.s.tick = 1000;
+	r.s.pins[PB11].pulse =
+			(sampler_pulse_out_t){ .edge_count = 1, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true };
+	CHECK(!take_over(&r, PIN_UPSTREAM_SERVO_ICU)); // owns PB6, which has no role
+	CHECK(read(&r)->pas.status == SIGNAL_OK);
+
+	CHECK(take_over(&r, PIN_UPSTREAM_I2C2) && r.s.roles.error == PIN_ROLES_ERR_UPSTREAM);
+	CHECK(read(&r)->pas.status == SIGNAL_INVALID);
+	CHECK(r.in.pas.forward_pulses == 0 && r.in.pas.age_us == INPUT_NO_PULSE);
+}
+
+static void test_pulse_age_across_the_wrap_and_past_the_range(void) {
+	rig_t r;
+	no_roles(&r);
+	params_defaults(&r.p);
+	CHECK(boot(&r));
+	sampler_pulse_out_t *o = &r.s.pins[PB11].pulse;
+
+	// No pulse yet, whatever the other fields say.
+	*o = (sampler_pulse_out_t){ .last_edge_tick = 3, .last_period_ticks = 9 };
+	r.s.tick = 5;
+	CHECK(read(&r)->pas.age_us == INPUT_NO_PULSE && r.in.pas.period_us == 0);
+
+	o->has_edge = true;
+	o->last_edge_tick = UINT32_MAX - 4;
+	CHECK(read(&r)->pas.age_us == 1000 && r.in.pas.period_us == 900);
+
+	const uint32_t last_exact = UINT32_MAX / SAMPLER_TICK_US;
+	r.s.tick = o->last_edge_tick + last_exact;
+	CHECK(read(&r)->pas.age_us == last_exact * SAMPLER_TICK_US);
+	const uint32_t old[] = { last_exact + 1, 2 * last_exact, SAMPLER_EDGE_MAX_AGE_TICKS };
+	for (unsigned i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+		r.s.tick = o->last_edge_tick + old[i];
+		o->last_period_ticks = old[i];
+		CHECK(read(&r)->pas.age_us == INPUT_NO_PULSE - 1);
+		CHECK(r.in.pas.period_us == INPUT_NO_PULSE - 1);
+	}
+}
+
+void run_input_map_tests(void) {
+	RUN_TEST(test_default_roles_in_physical_units);
+	RUN_TEST(test_two_wire_pas);
+	RUN_TEST(test_rejected_roles_are_invalid_and_missing_ones_absent);
+	RUN_TEST(test_upstream_conflict_while_running);
+	RUN_TEST(test_pulse_age_across_the_wrap_and_past_the_range);
+}

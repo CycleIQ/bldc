@@ -136,7 +136,7 @@ static THD_FUNCTION(control_thread, arg) {
 
 	core_init(&core_state);
 	core_inputs.params = &params;
-	hal_inputs_init();
+	hal_inputs_init(&params);
 	hal_motor_init();
 
 	const systime_t period = MS2ST(CYCLEIQ_TICK_PERIOD_MS);
@@ -282,7 +282,7 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else if (pas->cadence_rpm.status == SIGNAL_ABSENT) {
 		commands_printf("  pas:      none (no pas_a role)");
 	} else {
-		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
+		commands_printf("  pas:      INVALID (roles rejected or not sampled)");
 	}
 
 	const torque_view_t *torque = &view->torque;
