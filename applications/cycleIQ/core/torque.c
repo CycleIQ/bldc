@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#define ADC_STEPS 4095.0f // of the 12-bit ADC over ref_v
+// A new zero closer to the last one than this is noise, not worth a write.
+#define ZERO_STORE_MIN_V 0.001f
 #define RPM_TO_RAD_PER_S (2.0f * 3.14159265f / 60.0f)
 
 // From the datasheets: T15/T17 14.7 mV/Nm; T9 0.025 V/kgf on a 175 mm crank.
@@ -100,8 +101,7 @@ static void measure_zero(torque_zero_t *z, const params_t *p, const torque_input
 	z->collecting = false;
 	z->boot_done = true;
 	z->measured = true;
-	// Ignore sub-count noise to avoid repeated writes at rest.
-	if (!z->zero_valid || fabsf(mean - z->zero_v) >= in->sensor.ref_v / ADC_STEPS) {
+	if (!z->zero_valid || fabsf(mean - z->zero_v) >= ZERO_STORE_MIN_V) {
 		z->zero_v = mean;
 		z->zero_valid = true;
 		z->store = true;
