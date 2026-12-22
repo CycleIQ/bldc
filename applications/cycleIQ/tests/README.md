@@ -62,6 +62,10 @@ host.
   not, fails. State goes in a struct the caller owns and passes by pointer.
   `static const` tables are fine; `static const char *p` is not (the pointer
   can change).
+- **No pins outside the input layer:** only the modules in its `INPUT_LAYER`
+  may include `pin_roles.h`, `sampler.h`, `input_plan.h` or `input_map.h`,
+  directly or through another header. The rest get named inputs
+  (`inputs.h`).
 
 It is a small parser, not a compiler, and errs on the strict side. It also
 runs its own cases first (`--self-test`); add a case there when you change a
@@ -81,8 +85,8 @@ rule.
    calls each with `RUN_TEST`.
 3. Declare `run_<module>_tests()` in `test.h` and call it from `main()` in
    `test_main.c`.
-4. Call the module from `core_step()` in the same PR: no code lands without a
-   caller in the firmware.
+4. Wire the module into its caller in the same PR (usually `core_step()`, or the
+   glue for the input layer): no code lands without a caller in the firmware.
 
 ## Scenario tests
 

@@ -51,13 +51,14 @@ capture, configuration) is in
   ChibiOS, VESC or STM32 header and take their inputs (time, speeds, sensor
   values) as arguments, so host tests cover them. `core/` has no file-level
   variable that isn't `const`: state lives in structs the caller passes in.
-  `tests/check_core.py` enforces both and runs first in
-  `make -C applications/cycleIQ/tests run`, so CI fails on a violation. The
-  glue to hardware and VESC stays thin.
+  `tests/check_core.py` enforces both, and who may know about pins (below). It
+  runs first in `make -C applications/cycleIQ/tests run`, so CI fails on a
+  violation. The glue to hardware and VESC stays thin.
 - **Isolated modules.** A module takes only the values it needs, in physical
   units, and doesn't know where they come from. Only `core.c` connects
-  modules; only the input layer (`pin_roles`, `input_plan`, `sampler` and the
-  glue) knows pins, roles and the sampler. Use plain structs and functions: no
+  modules; only the input layer (`pin_roles`, `input_plan`, `sampler`,
+  `input_map` and the glue) knows pins, roles and the sampler. Sensor modules
+  get named inputs (`core/inputs.h`). Use plain structs and functions: no
   abstraction before its second user, and no code without a caller in the
   firmware. New work extends the path from pedal to motor, but the command
   stays 0 A until the cuts, faults, limiters and display heartbeat are in place.
