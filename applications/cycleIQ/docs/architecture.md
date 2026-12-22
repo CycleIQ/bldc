@@ -51,8 +51,7 @@ New code follows the principles above. These parts don't yet:
 - Nothing calls `params_validate()` in the firmware. It runs on the defaults,
   with `hub_effective_pole_pairs` overridden from the board's motor settings.
   Until boot validation blocks drive, the parameter checks in the modules stay.
-- `torque`, `brake` and `motor_temp` look up their own pins in the role table and
-  read raw sampler output.
+- `brake` looks up its own pins in the role table and reads raw sampler output.
 - `modes`, `assist` and `batt_limit` have no caller but their tests.
 - Most modules check their pointers for NULL.
 
@@ -86,7 +85,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `brake` | brake pin levels and voltages → braking; an analog brake at a rail is invalid |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
 | `wheel` | wheel pulses → wheel speed |
-| `motor_temp` | NTC samples → motor °C, staleness |
+| `motor_temp` | NTC voltage → motor °C, staleness |
 | `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |
 | `speed` | cut-off and display speeds, wheel sensor loss |
 | `modes` | the mode registry and the mode functions (PAS, TORQUE) |
@@ -391,9 +390,9 @@ or a period.
 ### Named inputs
 
 `input_map` turns that per-pin data into one input per sensor
-(`core/inputs.h`): pulse counts, period and age in µs. It finds each sensor's
-pin once at BOOT, from the role parameters. So far only PAS and the wheel
-have one.
+(`core/inputs.h`): pulse counts, period and age in µs, voltages with their
+reference. It finds each sensor's pin once at BOOT, from the role parameters.
+The brake doesn't have one yet.
 
 - A sensor without a role is `ABSENT`, also when the roles were rejected. One
   with a role that was rejected, at BOOT or by an upstream conflict since, or

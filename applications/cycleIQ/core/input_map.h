@@ -32,12 +32,15 @@ typedef struct {
 typedef struct {
 	uint8_t pas; // pas_a, or a pas_b left alone, which is always rejected
 	uint8_t wheel;
+	uint8_t torque;
+	uint8_t motor_ntc;
 } input_map_t;
 
 // Once at BOOT, from the same parameters as the input plan. Needs no accepted
 // plan: a configured sensor has to read as INVALID when the roles are rejected.
 void input_map_init(input_map_t *map, const params_t *p);
 
-void input_map_read(const input_map_t *map, const pin_samples_t *samples, sensor_inputs_t *out);
+// adc_ref_v is the pin voltage at INPUT_PLAN_ADC_MAX.
+void input_map_read(const input_map_t *map, const pin_samples_t *samples, float adc_ref_v, sensor_inputs_t *out);
 
 #endif

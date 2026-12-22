@@ -64,7 +64,7 @@ static void rig_tick(rig_t *r) {
 	pin->role = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
 	sampler_pulse_take(r->ntc ? &r->ntc_ch.pulse.out : &r->digital.out, &pin->pulse);
 	sensor_inputs_t in;
-	input_map_read(&r->map, &samples, &in);
+	input_map_read(&r->map, &samples, 3.3f, &in);
 	in.wheel.status = r->status;
 	wheel_step(&r->wheel, &r->p, &in.wheel, ++r->now_ms);
 }
