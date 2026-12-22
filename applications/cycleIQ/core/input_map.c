@@ -12,6 +12,8 @@ void input_map_init(input_map_t *map, const params_t *p) {
 				map->pas = i;
 			}
 			break;
+		case PARAMS_PIN_ROLE_WHEEL:
+		case PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL: map->wheel = i; break;
 		default: break;
 		}
 	}
@@ -47,5 +49,5 @@ static pulse_input_t read_pulse(const pin_samples_t *s, uint8_t pin) {
 }
 
 void input_map_read(const input_map_t *map, const pin_samples_t *samples, sensor_inputs_t *out) {
-	*out = (sensor_inputs_t){ .pas = read_pulse(samples, map->pas) };
+	*out = (sensor_inputs_t){ .pas = read_pulse(samples, map->pas), .wheel = read_pulse(samples, map->wheel) };
 }

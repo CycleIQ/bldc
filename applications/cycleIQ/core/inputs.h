@@ -28,6 +28,7 @@ typedef struct {
 
 typedef struct {
 	pulse_input_t pas;
+	pulse_input_t wheel;
 } sensor_inputs_t;
 
 #endif

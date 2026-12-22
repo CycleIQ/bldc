@@ -54,7 +54,6 @@ void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->adc_ref_v = (float)V_REG;
 	hal_sampler_take(samples);
 	input_map_read(&input_map, samples, &inputs->sensors);
-	inputs->sample_tick = samples->tick;
 	inputs->pin_roles = samples->roles;
 	memcpy(inputs->pins, samples->pins, sizeof(inputs->pins));
 }

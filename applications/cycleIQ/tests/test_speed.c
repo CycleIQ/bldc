@@ -74,6 +74,7 @@ static void test_speed_loss(void) {
 	speed_t s = { 0 };
 	wheel_t w;
 	wheel_init(&w);
+	signal_set_invalid(&w.speed_kph, 0); // configured, but no reading
 	speed_step(&s, &p, 4000, &w, UINT32_MAX - 5500);
 	speed_step(&s, &p, 4000, &w, 498);
 	CHECK(!s.wheel_sensor_lost);
@@ -97,8 +98,7 @@ static void test_speed_loss(void) {
 	speed_step(&s, &p, 4000, &w, 1500);
 	speed_step(&s, &p, 4000, &w, 1600);
 	CHECK(!s.wheel_sensor_lost);
-	memset(p.pin_role, 0, sizeof(p.pin_role));
-	wheel_init(&w);
+	wheel_init(&w); // ABSENT: no wheel sensor configured
 	speed_step(&s, &p, 4000, &w, 3000);
 	speed_step(&s, &p, 4000, &w, 9000);
 	CHECK(!s.wheel_sensor_lost);
@@ -113,6 +113,7 @@ static void test_speed_loss_floor(void) {
 	speed_t s = { 0 };
 	wheel_t w;
 	wheel_init(&w);
+	signal_set_invalid(&w.speed_kph, 0);
 
 	// 1000 eRPM gives 2 km/h with this gearing.
 	speed_step(&s, &p, 1001, &w, 0);
@@ -167,9 +168,7 @@ static void test_speed_core(void) {
 	params_defaults(&p);
 	p.hub_effective_pole_pairs = 20;
 	core_inputs_t in = { .params = &p, .erpm = 4000 };
-	uint8_t pin;
-	CHECK(wheel_source(&p, PIN_ROLES_OK, &pin) == WHEEL_SOURCE_PULSE);
-	in.pins[pin].role = p.pin_role[pin];
+	in.sensors.wheel = (pulse_input_t){ .status = SIGNAL_OK, .age_us = INPUT_NO_PULSE };
 	core_state_t state;
 	core_outputs_t out;
 	core_init(&state);

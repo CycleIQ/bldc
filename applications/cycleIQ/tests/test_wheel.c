@@ -1,6 +1,7 @@
 #include "test.h"
 
 #include "core/core.h"
+#include "core/input_map.h"
 #include "core/sampler.h"
 #include "core/wheel.h"
 
@@ -21,7 +22,8 @@ typedef struct {
 	sampler_pulse_t digital;
 	sampler_ntc_pulse_t ntc_ch;
 	bool ntc;
-	uint8_t source;
+	uint8_t status; // signal_status_t the sensor input gets
+	input_map_t map;
 	uint32_t tick;
 	uint32_t now_ms;
 	float kph;
@@ -37,7 +39,8 @@ static void rig_init(rig_t *r, uint8_t ppr, bool ntc, uint32_t start_tick) {
 	sampler_pulse_init(&r->digital);
 	sampler_ntc_pulse_init(&r->ntc_ch);
 	r->ntc = ntc;
-	r->source = WHEEL_SOURCE_PULSE;
+	r->status = SIGNAL_OK;
+	input_map_init(&r->map, &r->p);
 	r->tick = start_tick;
 	r->now_ms = 1000;
 	r->pos = 0.5;
@@ -56,9 +59,14 @@ static void rig_tick(rig_t *r) {
 			sampler_digital_step(&r->digital, &r->cfg, magnet, t);
 		}
 	}
-	wheel_input_t in = { .source = r->source, .sample_tick = r->tick };
-	sampler_pulse_take(r->ntc ? &r->ntc_ch.pulse.out : &r->digital.out, &in.pulse);
-	wheel_step(&r->wheel, &r->p, &in, ++r->now_ms);
+	pin_samples_t samples = { .tick = r->tick };
+	pin_sample_t *pin = &samples.pins[r->map.wheel];
+	pin->role = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
+	sampler_pulse_take(r->ntc ? &r->ntc_ch.pulse.out : &r->digital.out, &pin->pulse);
+	sensor_inputs_t in;
+	input_map_read(&r->map, &samples, &in);
+	in.wheel.status = r->status;
+	wheel_step(&r->wheel, &r->p, &in.wheel, ++r->now_ms);
 }
 
 static void rig_run(rig_t *r, uint32_t ms) {
@@ -147,13 +155,13 @@ static void test_pulse_count(void) {
 	CHECK(r.wheel.pulse_count - moving >= 45 && r.wheel.pulse_count - moving <= 46); // 60 s at 1 km/h: 45.5 pulses
 
 	uint32_t before = r.wheel.pulse_count;
-	wheel_input_t in = { .source = WHEEL_SOURCE_INVALID, .pulse = { .edge_count = 3 } };
+	pulse_input_t in = { .status = SIGNAL_INVALID, .forward_pulses = 3, .age_us = INPUT_NO_PULSE };
 	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
-	in.source = WHEEL_SOURCE_NONE;
+	in.status = SIGNAL_ABSENT;
 	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
 	CHECK(r.wheel.pulse_count == before);
 	r.wheel.pulse_count = UINT32_MAX;
-	in.source = WHEEL_SOURCE_PULSE;
+	in.status = SIGNAL_OK;
 	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
 	CHECK(r.wheel.pulse_count == 2);
 }
@@ -210,21 +218,6 @@ static void test_minimum_speed(void) {
 	check_steady(6, false, 2.5, 0);
 }
 
-static void test_source_from_roles(void) {
-	params_t p;
-	params_defaults(&p);
-	uint8_t pin = 0xFF;
-	CHECK(wheel_source(&p, PIN_ROLES_OK, &pin) == WHEEL_SOURCE_PULSE && pin == 5); // motor_ntc_wheel on PC4
-	p.pin_role[5] = PARAMS_PIN_ROLE_MOTOR_NTC;
-	CHECK(wheel_source(&p, PIN_ROLES_OK, &pin) == WHEEL_SOURCE_NONE);
-	CHECK(wheel_source(&p, PIN_ROLES_ERR_UPSTREAM, &pin) == WHEEL_SOURCE_NONE); // rejected, but no wheel configured
-	p.pin_role[3] = PARAMS_PIN_ROLE_WHEEL;
-	CHECK(wheel_source(&p, PIN_ROLES_OK, &pin) == WHEEL_SOURCE_PULSE && pin == 3);
-	CHECK(wheel_source(&p, PIN_ROLES_ERR_UPSTREAM, &pin) == WHEEL_SOURCE_INVALID);
-	CHECK(wheel_source(&p, PIN_ROLES_OK, NULL) == WHEEL_SOURCE_PULSE);
-	CHECK(wheel_source(NULL, PIN_ROLES_OK, &pin) == WHEEL_SOURCE_INVALID);
-}
-
 static void test_absent_and_invalid(void) {
 	rig_t r;
 	rig_init(&r, 1, false, 0);
@@ -232,23 +225,23 @@ static void test_absent_and_invalid(void) {
 	rig_run(&r, 2000);
 	CHECK(signal_ok(&r.wheel.speed_kph, r.now_ms, 0) && r.wheel.speed_kph.value > 19.0f);
 
-	r.source = WHEEL_SOURCE_INVALID;
+	r.status = SIGNAL_INVALID;
 	rig_tick(&r);
 	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID && r.wheel.speed_kph.t_ms == r.now_ms);
 	CHECK(r.wheel.pulse_age_ms == WHEEL_NO_PULSE_MS);
 
-	r.source = WHEEL_SOURCE_NONE;
+	r.status = SIGNAL_ABSENT;
 	rig_tick(&r);
 	CHECK(r.wheel.speed_kph.status == SIGNAL_ABSENT && r.wheel.pulse_age_ms == WHEEL_NO_PULSE_MS);
 
-	r.source = WHEEL_SOURCE_PULSE;
+	r.status = SIGNAL_OK;
 	rig_tick(&r);
 	CHECK(signal_ok(&r.wheel.speed_kph, r.now_ms, 0) && r.wheel.speed_kph.value > 19.0f);
 
-	wheel_input_t in = { .source = 200 };
+	pulse_input_t in = { .status = 200 };
 	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
 	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
-	in.source = WHEEL_SOURCE_PULSE;
+	in.status = SIGNAL_OK;
 	wheel_step(&r.wheel, NULL, &in, r.now_ms);
 	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
 	wheel_step(&r.wheel, &r.p, NULL, r.now_ms);
@@ -260,47 +253,27 @@ static void test_absent_and_invalid(void) {
 	wheel_init(NULL);
 }
 
-// core_step() reads the wheel pin of the snapshot.
 static void test_core_step_wiring(void) {
 	params_t p;
 	params_defaults(&p);
 	core_state_t state;
 	core_init(&state);
 	CHECK(state.wheel.speed_kph.status == SIGNAL_ABSENT && state.wheel.pulse_age_ms == WHEEL_NO_PULSE_MS);
-	core_inputs_t in;
-	memset(&in, 0, sizeof(in));
+	core_inputs_t in = { .params = &p, .now_ms = 5 };
 	core_outputs_t out;
-	in.params = &p;
-	in.now_ms = 5;
-	in.sample_tick = 1000;
-	in.pins[5].role = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
-	in.pins[5].pulse = (sampler_pulse_out_t){
-		.edge_count = 1, .last_edge_tick = 990, .last_period_ticks = 3168, .has_edge = true
-	}; // 25 km/h at 2200 mm, 1 pulse per revolution
-	core_step(&state, &in, &out);
+	in.sensors.wheel = (pulse_input_t){ .status = SIGNAL_OK, .forward_pulses = 1, .period_us = 316800, .age_us = 1000 };
+	core_step(&state, &in, &out); // 25 km/h at 2200 mm, 1 pulse per revolution
 	CHECK(signal_ok(&state.wheel.speed_kph, 5, 0));
 	CHECK_NEAR(state.wheel.speed_kph.value, 25.0, 0.01);
 	CHECK(state.wheel.pulse_age_ms == 1 && state.wheel.pulse_count == 1);
 	CHECK(out.phase_current_a == 0.0f);
 
-	p.pin_role[5] = PARAMS_PIN_ROLE_MOTOR_NTC;
-	p.pin_role[3] = PARAMS_PIN_ROLE_WHEEL;
-	core_step(&state, &in, &out);
-	CHECK(state.wheel.speed_kph.status == SIGNAL_INVALID); // planned but not sampled on pin 3
-	in.pins[3] = in.pins[5];
-	in.pins[3].role = PARAMS_PIN_ROLE_WHEEL;
-	core_step(&state, &in, &out);
-	CHECK(signal_ok(&state.wheel.speed_kph, 5, 0));
-
-	in.pin_roles.error = PIN_ROLES_ERR_UPSTREAM;
+	in.sensors.wheel.status = SIGNAL_INVALID;
 	core_step(&state, &in, &out);
 	CHECK(state.wheel.speed_kph.status == SIGNAL_INVALID);
-
-	in.pin_roles.error = PIN_ROLES_OK;
-	p.pin_role[3] = PARAMS_PIN_ROLE_NONE;
+	in.sensors.wheel.status = SIGNAL_ABSENT;
 	core_step(&state, &in, &out);
 	CHECK(state.wheel.speed_kph.status == SIGNAL_ABSENT);
-
 	in.params = NULL;
 	core_step(&state, &in, &out);
 	CHECK(state.wheel.speed_kph.status == SIGNAL_INVALID);
@@ -313,7 +286,6 @@ void run_wheel_tests(void) {
 	RUN_TEST(test_pulse_count);
 	RUN_TEST(test_decay_after_a_stop);
 	RUN_TEST(test_minimum_speed);
-	RUN_TEST(test_source_from_roles);
 	RUN_TEST(test_absent_and_invalid);
 	RUN_TEST(test_core_step_wiring);
 }

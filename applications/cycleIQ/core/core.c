@@ -32,16 +32,8 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 		torque_set_missing(&state->torque, source != SIGNAL_ABSENT, in->now_ms);
 	}
 
-	wheel_input_t wheel = { .source = wheel_source(in->params, in->pin_roles.error, &pin),
-		.sample_tick = in->sample_tick };
-	if (wheel.source == WHEEL_SOURCE_PULSE) {
-		if (in->pins[pin].role == in->params->pin_role[pin]) {
-			wheel.pulse = in->pins[pin].pulse;
-		} else {
-			wheel.source = WHEEL_SOURCE_INVALID;
-		}
-	}
-	wheel_step(&state->wheel, in->params, &wheel, in->now_ms);
+	wheel_step(&state->wheel, in->params, &in->sensors.wheel, in->now_ms);
+
 	brake_input_t brake = { .roles = in->pin_roles.error, .adc_ref_v = in->adc_ref_v };
 	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
 		brake.pins[i] =
