@@ -2,24 +2,26 @@
 
 #include <stdbool.h>
 
-#define BAFANG_FRAME_ID 0x01F83100U
-#define BAFANG_FRAME_LEN 4
+#include "bafang_pa232.h"
 
 uint32_t can_sensors_frame_id(const params_t *p) {
-	return p->can_torque_sensor == PARAMS_CAN_TORQUE_SENSOR_BAFANG ? BAFANG_FRAME_ID : 0;
-}
-
-// Torque in mV (little-endian), cadence in rpm, and a byte of unknown meaning.
-static bool bafang_decode(const can_frame_input_t *frame, float *torque_v, float *cadence_rpm) {
-	if (frame->len != BAFANG_FRAME_LEN) {
-		return false;
+	switch (p->can_torque_sensor) {
+	case PARAMS_CAN_TORQUE_SENSOR_BAFANG: return BAFANG_PA232_FRAME_ID;
+	default: return 0;
 	}
-	*torque_v = (float)(frame->data[0] | (frame->data[1] << 8)) / 1000.0f;
-	*cadence_rpm = (float)frame->data[2];
-	return true;
 }
 
-void can_sensors_step(can_sensors_t *c, const params_t *p, const can_frame_input_t *frame, uint32_t now_ms) {
+static bool decode(can_torque_sensor_t *c, const params_t *p, const can_frame_input_t *frame, float *torque_v,
+		float *cadence_rpm) {
+	switch (p->can_torque_sensor) {
+	case PARAMS_CAN_TORQUE_SENSOR_BAFANG:
+		c->torque_ref_v = BAFANG_PA232_TORQUE_REF_V;
+		return bafang_pa232_decode(frame, torque_v, cadence_rpm);
+	default: return false;
+	}
+}
+
+void can_sensors_step(can_torque_sensor_t *c, const params_t *p, const can_frame_input_t *frame, uint32_t now_ms) {
 	if (can_sensors_frame_id(p) == 0) {
 		signal_set_absent(&c->torque_v);
 		signal_set_absent(&c->cadence_rpm);
@@ -29,7 +31,7 @@ void can_sensors_step(can_sensors_t *c, const params_t *p, const can_frame_input
 		uint32_t rx_ms = now_ms - frame->age_ms;
 		float torque_v, cadence_rpm;
 		c->frames++;
-		if (bafang_decode(frame, &torque_v, &cadence_rpm)) {
+		if (decode(c, p, frame, &torque_v, &cadence_rpm)) {
 			signal_update(&c->torque_v, torque_v, rx_ms);
 			signal_update(&c->cadence_rpm, cadence_rpm, rx_ms);
 		} else {

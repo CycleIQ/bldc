@@ -8,7 +8,7 @@
 #define TIMEOUT_MS 50
 
 typedef struct {
-	can_sensors_t c;
+	can_torque_sensor_t c;
 	params_t p;
 	uint32_t now_ms;
 } rig_t;
@@ -37,8 +37,7 @@ static bool both(const rig_t *r, signal_status_t status) {
 
 static const can_frame_input_t no_frame = { 0 };
 
-// An M500/M600 sensor at rest (docs/architecture.md, "CAN torque sensors").
-static void test_bafang_captured_frame(void) {
+static void test_bafang_frame(void) {
 	rig_t r = rig();
 	CHECK(can_sensors_frame_id(&r.p) == 0x01F83100U);
 	step(&r, (can_frame_input_t){ .fresh = true, .len = 4, .data = { 0xEE, 0x02, 0x00, 0x01 } });
@@ -89,7 +88,7 @@ static void test_age_counts_from_reception(void) {
 	CHECK(both(&r, SIGNAL_STALE));
 }
 
-static void test_malformed_frame_is_invalid_until_the_next_good_one(void) {
+static void test_malformed_frame_is_invalid_until_a_good_one_or_the_timeout(void) {
 	const uint8_t lens[] = { 0, 3, 5, 8, 15 };
 	rig_t r = rig();
 	for (unsigned i = 0; i < sizeof(lens); i++) {
@@ -103,6 +102,9 @@ static void test_malformed_frame_is_invalid_until_the_next_good_one(void) {
 		step(&r, no_frame);
 		CHECK(both(&r, SIGNAL_INVALID));
 	}
+	r.now_ms += TIMEOUT_MS;
+	step(&r, no_frame);
+	CHECK(both(&r, SIGNAL_STALE));
 }
 
 // core_step() with a frame every 10 ms.
@@ -208,11 +210,11 @@ static void test_core_turning_crank_blocks_the_zero(void) {
 }
 
 void run_can_sensors_tests(void) {
-	RUN_TEST(test_bafang_captured_frame);
+	RUN_TEST(test_bafang_frame);
 	RUN_TEST(test_absent_when_not_configured);
 	RUN_TEST(test_stale_until_the_first_frame_and_after_the_timeout);
 	RUN_TEST(test_age_counts_from_reception);
-	RUN_TEST(test_malformed_frame_is_invalid_until_the_next_good_one);
+	RUN_TEST(test_malformed_frame_is_invalid_until_a_good_one_or_the_timeout);
 	RUN_TEST(test_core_zeroes_and_reads_torque_from_can);
 	RUN_TEST(test_core_full_scale_is_valid_and_a_rail_is_not);
 	RUN_TEST(test_core_silent_sensor_never_falls_back_to_the_pin);

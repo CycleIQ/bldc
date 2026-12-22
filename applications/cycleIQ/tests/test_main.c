@@ -22,6 +22,7 @@ int main(void) {
 	run_motor_temp_tests();
 	run_brake_tests();
 	run_torque_tests();
+	run_bafang_pa232_tests();
 	run_can_sensors_tests();
 
 	printf("%d checks, %d failed\n", test_checks, test_failures);

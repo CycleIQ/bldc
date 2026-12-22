@@ -86,7 +86,8 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
 | `wheel` | wheel pulses → wheel speed |
 | `motor_temp` | NTC voltage → motor °C, staleness |
-| `can_sensors` | decoder for the CAN torque sensor (raw payload → torque voltage and cadence) |
+| `can_sensors` | the configured CAN torque sensor: picks its frame ID and decoder, freshness → torque voltage and cadence |
+| `bafang_pa232` | the Bafang SR PA232 CAN frame |
 | `speed` | cut-off and display speeds, wheel sensor loss |
 | `modes` | the mode registry and the mode functions (PAS, TORQUE) |
 | `assist` | gear tables, speed fade, ramp |
@@ -481,17 +482,21 @@ lowest-gear policy for unknown temperature is separate future work (#52).
   payload, with a timestamp, into a one-slot mailbox.
 - `can_torque_sensor` picks the model, and with it the frame ID and decoder.
   `none`, the default, matches no frame.
-- A pure decoder in `can_sensors` turns the payload into torque voltage and
-  cadence signals. They are STALE before the first frame and once
-  `can_sensor_timeout_ms` passes without one, and INVALID after a malformed
-  frame until the next good one.
+- `can_sensors` picks the configured sensor's decoder, which turns the payload
+  into torque voltage and cadence signals. A new sensor is a module like
+  `bafang_pa232`, a `can_torque_sensor` value and a case in `can_sensors`.
+- The signals are INVALID after a malformed frame, until the next good one or
+  the timeout. They are STALE before the first frame and once
+  `can_sensor_timeout_ms` passes without one.
 - `torque` treats the voltage like an analog sensor's: same slope, zero,
-  smoothing and rail check (against 3.4 V, not the board's ADC reference).
+  smoothing and rail check, against the full scale the sensor's module gives
+  (3.4 V for Bafang) instead of the board's ADC reference.
 - A configured CAN sensor is the only torque source, and torque uses its
   cadence. If it goes silent, torque is INVALID; the app never falls back to a
   `torque_analog` pin. PAS mode still reads only the PAS pins.
 
-**Bafang** (`bafang`): the CAN bottom brackets, SR PA2x1.32.ST.C.
+**Bafang** (`bafang`, module `bafang_pa232`): the CAN version of the SR PA232
+and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 
 | | |
 | --- | --- |

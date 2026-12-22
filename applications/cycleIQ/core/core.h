@@ -66,7 +66,7 @@ typedef struct {
 
 typedef struct {
 	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
-	can_sensors_t can;           // step 2 sensor signals
+	can_torque_sensor_t can;     // step 2 sensor signals
 	pas_t pas;
 	torque_t torque;
 	wheel_t wheel;

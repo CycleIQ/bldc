@@ -30,7 +30,7 @@ static torque_input_t torque_source(const core_state_t *state, const core_inputs
 		torque.sensor = (analog_input_t){ .status = ok ? SIGNAL_OK : SIGNAL_INVALID,
 			.fresh = ok,
 			.voltage_v = can_v->value,
-			.ref_v = CAN_SENSORS_TORQUE_REF_V };
+			.ref_v = state->can.torque_ref_v };
 		torque.cadence_rpm = &state->can.cadence_rpm;
 	}
 	return torque;
