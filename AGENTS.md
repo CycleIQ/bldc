@@ -57,11 +57,12 @@ capture, configuration) is in
 - **Isolated modules.** A module takes only the values it needs, in physical
   units, and doesn't know where they come from. Only `core.c` connects
   modules; only the input layer (`pin_roles`, `input_plan`, `sampler`,
-  `input_map` and the glue) knows pins, roles and the sampler. Sensor modules
-  get named inputs (`core/inputs.h`). Use plain structs and functions: no
-  abstraction before its second user, and no code without a caller in the
-  firmware. New work extends the path from pedal to motor, but the command
-  stays 0 A until the cuts, faults, limiters and display heartbeat are in place.
+  `input_map`, the diagnostic `inputs_view` and the glue) knows pins, roles and
+  the sampler. Sensor modules get named inputs (`core/inputs.h`). Use plain
+  structs and functions: no abstraction before its second user, and no code
+  without a caller in the firmware. New work extends the path from pedal to
+  motor, but the command stays 0 A until the cuts, faults, limiters and display
+  heartbeat are in place.
 - **Validate once, at the boundary.** Parameters are validated as a whole
   before use, and a failure blocks drive. Inside `core/` modules trust them:
   no parameter range checks, and no NULL checks on pointers our own code
