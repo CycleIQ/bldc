@@ -6,7 +6,7 @@
 #ifndef CYCLEIQ_HAL_SAMPLER_H
 #define CYCLEIQ_HAL_SAMPLER_H
 
-#include "core/core.h"
+#include "core/input_map.h"
 #include "core/params.h"
 
 #include <stdint.h>

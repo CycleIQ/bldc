@@ -9,8 +9,10 @@
 #define CYCLEIQ_HAL_INPUTS_H
 
 #include "core/core.h"
+#include "core/input_map.h"
 
-void hal_inputs_init(void);
+// p: the parameters hal_sampler_start() got.
+void hal_inputs_init(const params_t *p);
 // samples gets the per-pin data the sensor inputs were built from, for cycleiq_inputs.
 void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples);
 

@@ -6,6 +6,7 @@
 #define CYCLEIQ_CORE_INPUTS_VIEW_H
 
 #include "core.h"
+#include "input_map.h"
 
 typedef struct {
 	uint8_t role;

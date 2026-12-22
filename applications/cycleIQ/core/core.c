@@ -18,15 +18,7 @@ void core_init(core_state_t *state) {
 
 static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	uint8_t pin = 0;
-	pas_input_t pas = { .source = pas_source(in->params, in->pin_roles.error, &pin), .sample_tick = in->sample_tick };
-	if (pas.source == PAS_SOURCE_ONE_WIRE || pas.source == PAS_SOURCE_TWO_WIRE) {
-		if (in->pins[pin].role == PARAMS_PIN_ROLE_PAS_A) {
-			pas.pulse = in->pins[pin].pulse;
-		} else {
-			pas.source = PAS_SOURCE_INVALID;
-		}
-	}
-	pas_step(&state->pas, in->params, &pas, in->now_ms);
+	pas_step(&state->pas, in->params, &in->sensors.pas, in->now_ms);
 
 	signal_status_t source = torque_source(in->params, in->pin_roles.error, &pin);
 	if (source == SIGNAL_OK && in->pins[pin].role == PARAMS_PIN_ROLE_TORQUE_ANALOG) {

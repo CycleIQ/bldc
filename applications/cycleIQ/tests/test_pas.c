@@ -1,6 +1,7 @@
 #include "test.h"
 
 #include "core/core.h"
+#include "core/input_map.h"
 #include "core/pas.h"
 #include "core/sampler.h"
 
@@ -19,7 +20,9 @@ typedef struct {
 	sampler_cfg_t cfg;
 	sampler_pulse_t one;
 	sampler_quad_t quad;
-	uint8_t source;
+	bool two_wire;
+	uint8_t status; // signal_status_t the sensor input gets
+	input_map_t map;
 	uint32_t tick;
 	uint32_t now_ms;
 	float rpm; // 2-wire: negative is backward
@@ -37,16 +40,17 @@ typedef struct {
 	uint32_t edges; // forward edges pas has been given
 } rig_t;
 
-static void rig_init(rig_t *r, uint8_t source, uint32_t start_tick) {
+static void rig_init(rig_t *r, bool two_wire, uint32_t start_tick) {
 	memset(r, 0, sizeof(*r));
 	params_defaults(&r->p);
 	r->p.pas_magnets = MAGNETS;
-	r->p.pas_sensor = source == PAS_SOURCE_TWO_WIRE ? PARAMS_PAS_SENSOR_TWO_WIRE : PARAMS_PAS_SENSOR_ONE_WIRE;
+	input_map_init(&r->map, &r->p);
 	pas_init(&r->pas);
 	r->cfg = (sampler_cfg_t){ .debounce_samples = 3, .active_high = true };
 	sampler_pulse_init(&r->one);
 	sampler_quad_init(&r->quad);
-	r->source = source;
+	r->two_wire = two_wire;
+	r->status = SIGNAL_OK;
 	r->tick = start_tick;
 	r->now_ms = 1000;
 	r->seed = 12345;
@@ -69,7 +73,7 @@ static void schedule_edge(rig_t *r) {
 
 static void rig_set_rpm(rig_t *r, float rpm) {
 	r->rpm = rpm;
-	if (r->source == PAS_SOURCE_ONE_WIRE && rpm > 0.0) {
+	if (!r->two_wire && rpm > 0.0) {
 		// The new period counts from the last pulse, as a crank changing speed would.
 		bool recent = r->pulsed && (float)(r->tick - r->last_pulse) < period_samples(rpm);
 		r->base_tick = recent ? r->last_pulse : r->tick;
@@ -84,7 +88,7 @@ static void rig_set_rpm(rig_t *r, float rpm) {
 
 static void rig_sample(rig_t *r) {
 	uint32_t t = ++r->tick;
-	if (r->source == PAS_SOURCE_TWO_WIRE) {
+	if (r->two_wire) {
 		r->pos += r->rpm * MAGNETS / 60.0 / (1e6f / (float)SAMPLER_TICK_US);
 		// Kept in 0..1, so float precision doesn't drift over a long run.
 		r->pos -= floorf(r->pos);
@@ -107,10 +111,15 @@ static void rig_tick(rig_t *r) {
 	for (int i = 0; i < SAMPLES_PER_MS; i++) {
 		rig_sample(r);
 	}
-	pas_input_t in = { .source = r->source, .sample_tick = r->tick };
-	sampler_pulse_take(r->source == PAS_SOURCE_TWO_WIRE ? &r->quad.out : &r->one.out, &in.pulse);
-	r->edges += in.pulse.edge_count;
-	pas_step(&r->pas, &r->p, &in, ++r->now_ms);
+	pin_samples_t samples = { .tick = r->tick };
+	pin_sample_t *pin = &samples.pins[r->map.pas];
+	pin->role = PARAMS_PIN_ROLE_PAS_A;
+	sampler_pulse_take(r->two_wire ? &r->quad.out : &r->one.out, &pin->pulse);
+	r->edges += pin->pulse.edge_count;
+	sensor_inputs_t in;
+	input_map_read(&r->map, &samples, &in);
+	in.pas.status = r->status;
+	pas_step(&r->pas, &r->p, &in.pas, ++r->now_ms);
 }
 
 static void rig_run(rig_t *r, uint32_t ms) {
@@ -145,7 +154,7 @@ static void test_steady_cadence_one_wire(void) {
 	for (unsigned i = 0; i < 3; i++) {
 		rig_t r;
 		// 90 rpm also crosses the sampler tick's wrap.
-		rig_init(&r, PAS_SOURCE_ONE_WIRE, i == 1 ? UINT32_MAX - 20000 : 0);
+		rig_init(&r, false, i == 1 ? UINT32_MAX - 20000 : 0);
 		rig_set_rpm(&r, rpms[i]);
 		rig_run(&r, 1000);
 		check_steady(&r, rpms[i], 2000);
@@ -157,7 +166,7 @@ static void test_steady_cadence_two_wire(void) {
 	const float rpms[] = { 60.0, 90.0, 120.0 };
 	for (unsigned i = 0; i < 3; i++) {
 		rig_t r;
-		rig_init(&r, PAS_SOURCE_TWO_WIRE, 0);
+		rig_init(&r, true, 0);
 		rig_set_rpm(&r, rpms[i]);
 		rig_run(&r, 1000);
 		check_steady(&r, rpms[i], 2000);
@@ -168,7 +177,7 @@ static void test_jitter_of_one_sample_on_every_edge(void) {
 	const float rpms[] = { 60.0, 90.0, 120.0 };
 	for (unsigned i = 0; i < 3; i++) {
 		rig_t r;
-		rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+		rig_init(&r, false, 0);
 		r.jitter = 1;
 		rig_set_rpm(&r, rpms[i]);
 		rig_run(&r, 1000);
@@ -178,7 +187,7 @@ static void test_jitter_of_one_sample_on_every_edge(void) {
 
 static void test_start_threshold(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+	rig_init(&r, false, 0);
 	r.p.pas_start_pulses = 9;
 	rig_tick(&r);
 	CHECK(!pedalling(&r) && r.pas.direction == PAS_DIRECTION_UNKNOWN);
@@ -197,7 +206,7 @@ static void test_start_threshold(void) {
 // No pulse for the stop delay ends pedalling, and a restart needs the start threshold again.
 static void test_stop_delay(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+	rig_init(&r, false, 0);
 	r.p.pas_cadence_min_rpm = 0.0f; // only the stop delay can end it
 	r.p.pas_stop_delay_ms = 400;
 	rig_set_rpm(&r, 60.0);
@@ -230,7 +239,7 @@ static void test_stop_delay(void) {
 
 static void test_minimum_cadence(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+	rig_init(&r, false, 0);
 	r.p.pas_cadence_min_rpm = 15.0f;
 	r.p.pas_stop_delay_ms = 1000;
 
@@ -262,7 +271,7 @@ static void test_minimum_cadence(void) {
 
 static void test_two_wire_backward(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_TWO_WIRE, 0);
+	rig_init(&r, true, 0);
 	rig_set_rpm(&r, 60.0);
 	rig_run(&r, 1000);
 	CHECK(pedalling(&r) && r.pas.direction == PAS_DIRECTION_FORWARD);
@@ -293,9 +302,25 @@ static void test_two_wire_backward(void) {
 	CHECK(pedalling(&r) && r.pas.direction == PAS_DIRECTION_FORWARD);
 }
 
+// A backward pulse stops pedalling even if a forward one followed in the same tick.
+static void test_backward_pulse_inside_a_forward_tick(void) {
+	params_t p;
+	params_defaults(&p);
+	pas_t pas;
+	pas_init(&pas);
+	pulse_input_t in = { .status = SIGNAL_OK, .forward_pulses = 20, .period_us = 27800 };
+	pas_step(&pas, &p, &in, 1);
+	CHECK(pas.pedalling.value == 1.0f);
+	in.forward_pulses = 1;
+	in.backward_pulses = 1;
+	pas_step(&pas, &p, &in, 2);
+	CHECK(pas.pedalling.status == SIGNAL_OK && pas.pedalling.value == 0.0f && pas.cadence_rpm.value == 0.0f);
+	CHECK(pas.direction == PAS_DIRECTION_FORWARD);
+}
+
 static void test_max_cadence_cut_with_hysteresis(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+	rig_init(&r, false, 0);
 	r.p.pas_cadence_max_rpm = 150.0f;
 	r.p.pas_cadence_max_hysteresis_rpm = 10.0f;
 
@@ -326,58 +351,32 @@ static void test_max_cadence_cut_with_hysteresis(void) {
 	CHECK(!r.pas.over_max_cadence);
 }
 
-static void test_source_from_roles(void) {
-	params_t p;
-	params_defaults(&p);
-	uint8_t pin = 0xFF;
-	CHECK(pas_source(&p, PIN_ROLES_OK, &pin) == PAS_SOURCE_ONE_WIRE && pin == 4);
-
-	p.pin_role[3] = PARAMS_PIN_ROLE_PAS_B;
-	CHECK(pas_source(&p, PIN_ROLES_OK, &pin) == PAS_SOURCE_INVALID); // pas_sensor still one_wire
-	p.pas_sensor = PARAMS_PAS_SENSOR_TWO_WIRE;
-	pin = 0xFF;
-	CHECK(pas_source(&p, PIN_ROLES_OK, &pin) == PAS_SOURCE_TWO_WIRE && pin == 4);
-	p.pin_role[3] = PARAMS_PIN_ROLE_NONE;
-	CHECK(pas_source(&p, PIN_ROLES_OK, &pin) == PAS_SOURCE_INVALID); // two_wire without pas_b
-
-	params_defaults(&p);
-	CHECK(pas_source(&p, PIN_ROLES_ERR_UPSTREAM, &pin) == PAS_SOURCE_INVALID);
-	p.pin_role[4] = PARAMS_PIN_ROLE_NONE;
-	CHECK(pas_source(&p, PIN_ROLES_OK, &pin) == PAS_SOURCE_NONE);
-	CHECK(pas_source(&p, PIN_ROLES_ERR_UPSTREAM, &pin) == PAS_SOURCE_NONE); // rejected, but no PAS configured
-	p.pin_role[4] = PARAMS_PIN_ROLE_PAS_B;
-	CHECK(pas_source(&p, PIN_ROLES_ERR_PAS_B_ALONE, &pin) == PAS_SOURCE_INVALID);
-	CHECK(pas_source(NULL, PIN_ROLES_OK, &pin) == PAS_SOURCE_INVALID);
-	params_defaults(&p);
-	CHECK(pas_source(&p, PIN_ROLES_OK, NULL) == PAS_SOURCE_ONE_WIRE);
-}
-
 static void test_absent_and_invalid(void) {
 	rig_t r;
-	rig_init(&r, PAS_SOURCE_ONE_WIRE, 0);
+	rig_init(&r, false, 0);
 	rig_set_rpm(&r, 60.0);
 	rig_run(&r, 1000);
 	CHECK(pedalling(&r));
 
-	r.source = PAS_SOURCE_INVALID;
+	r.status = SIGNAL_INVALID;
 	rig_tick(&r);
 	CHECK(r.pas.cadence_rpm.status == SIGNAL_INVALID && r.pas.pedalling.status == SIGNAL_INVALID);
 	CHECK(r.pas.cadence_rpm.t_ms == r.now_ms);
 	CHECK(r.pas.direction == PAS_DIRECTION_UNKNOWN && !r.pas.over_max_cadence);
 
-	r.source = PAS_SOURCE_NONE;
+	r.status = SIGNAL_ABSENT;
 	rig_tick(&r);
 	CHECK(r.pas.cadence_rpm.status == SIGNAL_ABSENT && r.pas.pedalling.status == SIGNAL_ABSENT);
 
-	// Back to a valid source: the start threshold applies again.
-	r.source = PAS_SOURCE_ONE_WIRE;
+	// Back to a sensor that is read: the start threshold applies again.
+	r.status = SIGNAL_OK;
 	rig_tick(&r);
 	CHECK(signal_ok(&r.pas.cadence_rpm, r.now_ms, 0) && !pedalling(&r));
 
-	pas_input_t in = { .source = 200 };
+	pulse_input_t in = { .status = 200 };
 	pas_step(&r.pas, &r.p, &in, r.now_ms);
 	CHECK(r.pas.pedalling.status == SIGNAL_INVALID);
-	in.source = PAS_SOURCE_ONE_WIRE;
+	in.status = SIGNAL_OK;
 	pas_step(&r.pas, NULL, &in, r.now_ms);
 	CHECK(r.pas.pedalling.status == SIGNAL_INVALID);
 	pas_step(&r.pas, &r.p, NULL, r.now_ms);
@@ -389,43 +388,27 @@ static void test_absent_and_invalid(void) {
 	pas_init(NULL);
 }
 
-// core_step() reads the pas_a pin of the snapshot.
 static void test_core_step_wiring(void) {
 	params_t p;
 	params_defaults(&p);
 	core_state_t state;
 	core_init(&state);
 	CHECK(state.pas.cadence_rpm.status == SIGNAL_ABSENT);
-	core_inputs_t in;
-	memset(&in, 0, sizeof(in));
+	core_inputs_t in = { .params = &p, .now_ms = 5 };
 	core_outputs_t out;
-	in.params = &p;
-	in.now_ms = 5;
-	in.sample_tick = 1000;
-	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
-	in.pins[4].pulse = (sampler_pulse_out_t){
-		.edge_count = 1, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true
-	}; // 60 rpm at 36 magnets
-	core_step(&state, &in, &out);
+	in.sensors.pas = (pulse_input_t){ .status = SIGNAL_OK, .forward_pulses = 1, .period_us = 27800, .age_us = 1000 };
+	core_step(&state, &in, &out); // 60 rpm at 36 magnets
 	CHECK(signal_ok(&state.pas.cadence_rpm, 5, 0));
 	CHECK_NEAR(state.pas.cadence_rpm.value, 60.0, 0.3);
 	CHECK(state.pas.direction == PAS_DIRECTION_FORWARD);
 	CHECK(out.phase_current_a == 0.0f);
 
-	in.pins[4].role = PARAMS_PIN_ROLE_NONE; // planned but not sampled
+	in.sensors.pas.status = SIGNAL_INVALID;
 	core_step(&state, &in, &out);
-	CHECK(state.pas.cadence_rpm.status == SIGNAL_INVALID);
-
-	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
-	in.pin_roles.error = PIN_ROLES_ERR_UPSTREAM;
-	core_step(&state, &in, &out);
-	CHECK(state.pas.pedalling.status == SIGNAL_INVALID);
-
-	in.pin_roles.error = PIN_ROLES_OK;
-	p.pin_role[4] = PARAMS_PIN_ROLE_NONE;
+	CHECK(state.pas.cadence_rpm.status == SIGNAL_INVALID && state.pas.pedalling.status == SIGNAL_INVALID);
+	in.sensors.pas.status = SIGNAL_ABSENT;
 	core_step(&state, &in, &out);
 	CHECK(state.pas.cadence_rpm.status == SIGNAL_ABSENT);
-
 	in.params = NULL;
 	core_step(&state, &in, &out);
 	CHECK(state.pas.cadence_rpm.status == SIGNAL_INVALID);
@@ -439,8 +422,8 @@ void run_pas_tests(void) {
 	RUN_TEST(test_stop_delay);
 	RUN_TEST(test_minimum_cadence);
 	RUN_TEST(test_two_wire_backward);
+	RUN_TEST(test_backward_pulse_inside_a_forward_tick);
 	RUN_TEST(test_max_cadence_cut_with_hysteresis);
-	RUN_TEST(test_source_from_roles);
 	RUN_TEST(test_absent_and_invalid);
 	RUN_TEST(test_core_step_wiring);
 }
