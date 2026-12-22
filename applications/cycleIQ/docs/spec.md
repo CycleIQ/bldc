@@ -41,11 +41,13 @@ Each mode is a function that returns a value `f` from 0 to 1:
 | HYBRID (post-v1) | a 2D map `M(torque, cadence)` | torque and cadence |
 
 - v1 ships PAS and TORQUE. HYBRID comes after v1.
-- The ESC works out which modes the bike offers from the configured inputs and
-  advertises them; the display offers only those. A bike with both sensors
-  can switch between all three on the display.
-- If a config change removes the current mode, the ESC falls back to the first
-  available mode at the next OFF/ON.
+- The ESC offers a mode while its sensor is configured and working (torque also
+  needs a zero) and advertises the list; the display offers only those. A bike
+  with both sensors can switch between all three on the display. A sensor counts
+  as failed after about 1 s of bad readings, so a glitch doesn't change the list.
+- The mode at power-on is picked when the self-test ends: the last mode the
+  rider picked, or the first one offered if that one isn't. A fallback isn't
+  saved as the last mode. From then on only the rider changes the mode.
 - The mode list is open-ended: adding a mode is not a protocol break.
 
 ### Gears
@@ -63,16 +65,22 @@ Each mode is a function that returns a value `f` from 0 to 1:
 ### The command
 
 ```
-f      = mode_fn(inputs)                         // 0..1
-target = f × speed_fade × gear[g].{phase, battery}
-out    = ramp(target, gear[g].ramp_up, gear[g].ramp_down)
-out    = min(out, global caps, thermal, low voltage, stall, traction)
+f       = mode_fn(inputs)                         // 0..1
+target  = f × speed_fade × gear[g].{phase, battery}
+ramped  = min(ramp(target, gear[g].ramp_up, gear[g].ramp_down), caps)
+limited = ramped × min(thermal, low voltage, stall, traction)
+out     = battery_loop(limited.phase, limited.battery)
 ```
 
 - Both currents scale with `f`.
-- The ramp applies to the final current, so gear and mode changes ramp too.
+- Both are ramped, so gear and mode changes ramp too.
+- **Caps:** the phase current never exceeds VESC's motor current limit, and the
+  battery current never exceeds the pack's cap or, in Normal, the region's. A
+  gear set higher than a cap gives the cap.
 - Limiters apply after the ramp and taper smoothly. The lowest active limiter
   is reported as the **assist-limited reason**.
+- The battery loop holds the measured battery current at the limited value. It
+  comes last, so it can't win back what a limiter took away.
 - Brake, faults and OFF cut straight to 0 without the ramp.
 
 ### PAS
@@ -166,9 +174,10 @@ out    = min(out, global caps, thermal, low voltage, stall, traction)
   upstream peripheral (UART, SPI, servo) is enabled in the VESC configuration
   can't take a role ([architecture](architecture.md#pin-roles)).
 - Role changes take effect at the next OFF/ON.
-- An input that reads out of range at boot (for example, an analog brake
-  sitting at a rail) raises a fault for that input, and the modes that depend
-  on it are disabled.
+- An input that reads out of range at boot counts as failed, and the modes that
+  depend on it aren't offered. The other modes still work. It is a fault if no
+  mode is left, or if the input is a brake (for example, an analog one sitting
+  at a rail).
 - No thumb throttle in v1.
 
 ## Walk mode
@@ -192,17 +201,24 @@ loses power on its own.
   - the next display frame is a fresh boot: Normal, last mode, gear 1, a new
     boot ID, and the startup self-test.
 - **Display silent:**
-  - For 2–5 s, the current state is held (this covers a display reboot).
+  - For 2–5 s assist works as normal with the gear and mode frozen (this covers
+    a display reboot). The brake, stopping pedalling, limiters and faults act as
+    always.
   - Then assist goes to zero. A configurable limp-home level (default off) can
     hold a fixed gear instead.
-  - After about 60 s of silence, the ESC enters OFF.
+  - If the display comes back before OFF, assist ramps up again in the same gear
+    and mode.
+  - After about 60 s of silence, the ESC enters OFF, also with a fault latched.
 
 ## Safety, faults and limiters
 
-- **Startup self-test:** torque zero offset; refusing assist if the torque or
-  brake reading is stuck; a Hall sanity check.
+- **Startup self-test:** torque zero offset; a Hall sanity check. Holding the
+  brake or a pedal through it isn't a fault: the brake cuts assist anyway, and
+  TORQUE waits for its zero.
 - **While riding:**
-  - stuck torque (high torque with zero cadence for more than N s);
+  - stuck torque (high torque with zero cadence for more than N s). The time
+    counts only while assist is on, so waiting at the lights with the brake held
+    and a foot on the pedal isn't a fault;
   - stall protection: current is limited after a few seconds near zero speed,
     so a hub stuck on a rock doesn't overheat;
   - the maximum-cadence cut (see PAS);
@@ -210,12 +226,19 @@ loses power on its own.
     from eRPM and cross-checked with the wheel sensor when it's fresh. Assist
     cuts to about 30% and ramps back over about 300 ms. Thresholds are
     configurable; it's on by default in both modes and can be disabled.
+- **Bad sensor readings** cut assist at once, for a sensor the current mode
+  needs or a configured brake. They latch a fault only after about 1 s without
+  a good reading, so one bad frame costs a moment of assist, not the ride.
 - **Sensor and Hall faults** latch until OFF/ON and give zero assist. If the
   torque sensor fails in TORQUE or HYBRID, the ESC does **not** switch to PAS
-  on its own: that could mean more assist. The display tells the rider to
-  switch mode.
+  while running: that could mean more assist. After OFF/ON, TORQUE is no longer
+  offered if the sensor is still bad, and the bike starts in PAS, gear 1.
 - **Limiters** (thermal, low voltage, stall, traction) recover on their own,
   with hysteresis.
+- **The app does the thermal and low-voltage tapers itself**, with its own
+  parameters. VESC's tapers start only where the app's end, as a hard floor:
+  they scale the motor's maximum current, not the gear's, so in a low gear they
+  act late.
 - **Hall failure** is a fault; there's no sensorless fallback.
 - **Fault log:** the last N faults with timestamps, readable from VESC Tool.
 
@@ -232,7 +255,7 @@ the low-voltage foldback needs the SoC.
   before the cut-off. VESC's own battery cut-off stays as the hard floor below
   it.
 - **Global caps:** a battery-current cap above all gears, set from the pack's
-  rating.
+  rating. In Normal the region's maximum battery current applies too.
 - The ESC still sends the raw counters of ADR 0008 (distance, Wh and Ah drawn
   and regenerated, boot ID); the display still owns trips and range.
 

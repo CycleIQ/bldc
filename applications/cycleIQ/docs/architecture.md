@@ -51,8 +51,12 @@ New code follows the principles above. These parts don't yet:
 
 - Nothing calls `params_validate()` in the firmware. It runs on the defaults,
   with `hub_effective_pole_pairs` overridden from the board's motor settings.
-  Until boot validation blocks drive, the parameter checks in the modules stay.
-- `modes`, `assist` and `batt_limit` have no caller but their tests.
+  Until boot validation blocks drive, the parameter checks in the modules stay
+  (CycleIQ/bldc#125).
+- `modes`, `assist` and `batt_limit` have no caller but their tests, and don't
+  match [Assist pipeline](#assist-pipeline) yet: `modes` is a registry,
+  `batt_limit` leaves out the fixed factor and trims by ±50%, and there are no
+  caps (CycleIQ/bldc#50).
 - Most modules check their pointers for NULL.
 
 ## Layout
@@ -89,13 +93,14 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `can_sensors` | the configured CAN torque sensor: picks its frame ID and decoder, freshness → torque voltage and cadence |
 | `bafang_pa232` | the Bafang SR PA232 CAN frame |
 | `speed` | cut-off and display speeds, wheel sensor loss |
-| `modes` | the mode registry and the mode functions (PAS, TORQUE) |
-| `assist` | gear tables, speed fade, ramp |
-| `batt_limit` | per-gear battery current: feed-forward plus a PI trim |
+| `modes` | the mode functions (PAS, TORQUE) |
+| `assist` | gear tables, speed fade, ramp, caps |
+| `batt_limit` | the battery loop: feed-forward plus a PI trim |
 | `limiters` | thermal (motor, FET), low voltage, stall, traction, and others |
 | `faults` | latched faults and the fault-log entries they produce |
-| `selftest` | the BOOT self-test |
+| `selftest` | the self-test: waits for the torque zero, checks the Halls |
 | `soc` | state of charge |
+| `ride_state` | gear, mode and ride mode; the regional profiles |
 | `walk` | walk mode: a speed PI loop |
 | `link` | display protocol: commands in, telemetry schedule out |
 | `power` | the top-level state machine |
@@ -152,15 +157,17 @@ Inside `core_step`, in order:
 3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
-6. Assist (only in READY): `modes` gives `f`, then `assist` applies gear
-   targets and the speed fade and ramps them; `walk` instead when walk is
-   active.
-7. `batt_limit`: turns the ramped phase and battery targets into one phase
+6. Assist (in READY and HOLD, and at the limp-home gear in DEGRADED): `modes`
+   gives `f`, then `assist` applies gear targets and the speed fade, ramps them
+   and applies the caps; `walk` instead when walk is active.
+7. `limiters`: scale the ramped targets; the lowest is the assist-limited
+   reason.
+8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
-8. `limiters`: scale the result; the lowest is the assist-limited reason.
-9. Cuts: brake, faults, OFF, VESC's app-output disable and a timeout that
-   isn't armed (not 1–50 ms with 0 A brake) force 0 without the ramp and
-   reset it.
+9. Cuts: brake, maximum cadence, faults, OFF, VESC's app-output disable and a
+   timeout that isn't armed (not 1–50 ms with 0 A brake) force 0 without the
+   ramp and reset it. A bad reading from a sensor the mode needs also forces 0,
+   but [without the reset](#limiters-and-faults).
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
     configured motor current, is a fault and gives 0.
@@ -180,74 +187,86 @@ typedef struct {
 - Only the sensor modules write signals. Consumers never read raw values.
 - `signal_ok(&s, now_ms, max_age_ms)` is the gate every consumer uses; a stale
   signal counts as missing.
-- The healthy-inputs mask, built from the signals and the BOOT input checks,
-  decides which modes are available.
+- A mode is offered while the sensor it needs is configured and hasn't been bad
+  for the fault time (about 1 s); TORQUE also needs a zero. The current
+  reading still decides `f` on every tick.
 
 ## Assist pipeline
 
 ```
-f      = mode_fn(inputs)                                 // 0..1
-target = f × speed_fade × gear[g].{phase_a, battery_a}   // two targets
-ramped = ramp(target, gear[g].ramp_up, gear[g].ramp_down)
-cmd    = batt_limit(ramped.phase_a, ramped.battery_a, duty, i_in)
-cmd    = cmd × min(limiters)
+f       = mode_fn(inputs)                                 // 0..1
+target  = f × speed_fade × gear[g].{phase_a, battery_a}   // two targets
+ramped  = min(ramp(target, gear[g].ramp_up, gear[g].ramp_down), caps)
+limited = ramped × min(limiters)
+cmd     = batt_limit(limited.phase_a, limited.battery_a, duty, i_in)
 ```
+
+The order matters. `batt_limit` closes a loop on battery current, so anything
+that scales its output looks like an error to it, and the trim wins it back. In
+a simulation of the old order (limiters last), a limiter asking for 8 A of a
+10 A gear still got 10 A. Scaling its targets makes it regulate to the limited
+value.
+
+`core_step()` is one 1 ms tick, and the ramp and the loop use that fixed step.
+After an overrun the tick runs late, not longer.
 
 ### Modes
 
-- A `const` registry of descriptors:
-  `{ id, name, required_inputs_mask, fn(const mode_inputs *, const mode_params *) → f }`.
-- A mode is available when `required_inputs_mask ⊆ healthy_inputs_mask`. The
-  ESC advertises the available modes to the display.
-- Adding a mode means one descriptor, one function, its gear tables in the
-  parameter table (`<ride>_<mode>_gear_*`, one element per gear) and their row
-  in `core/assist.c`, and a test. Nothing else switches on the mode.
+- One plain function per mode returns `f`; a `switch` on the mode picks it.
+  Adding a mode means an id, a function, its gear tables in the parameter table
+  (`<ride>_<mode>_gear_*`, one element per gear) and a test.
+- `ride_state` picks the mode once, when the self-test ends: the stored last
+  mode, or the first one offered. A fallback isn't stored. The ESC advertises
+  the offered modes to the display.
 - v1 has PAS and TORQUE. HYBRID is post-v1.
 
-### Gears and ramp
+### Gears, ramp and caps
 
 - Gear tables per mode, separately for Normal and Mountain: phase current,
   battery current, ramp up, ramp down (A/s). Gear 0 is no assist.
 - Both targets ramp together, so gear and mode changes ramp too. Each target
   moves at the selected gear's rate in A/s; gear 0 ramps down at gear 1's rate.
+- The caps hold the ramped values themselves, so a lower cap acts at once and
+  the ramp never runs on above it:
+  - phase: VESC's `l_current_max`. Without it, Mountain gear 5 (60 A) on the
+    Mini (50 A) would trip the output check;
+  - battery: `battery_current_max_a` and, in Normal, the region's maximum.
 - The speed limit is an input: Normal's region cap, Mountain's own limit, or
   none. A speed that isn't fresh gives zero assist even with no limit.
 
 ### Battery current (`batt_limit`)
 
 VESC enforces one battery limit (`l_in_current_max`), which the app sets once
-to the global pack cap as the hard floor. Per-gear battery current and the
-battery-side limiters are the app's job:
+to the global pack cap as the hard floor. Per-gear battery current is the app's
+job:
 
-- **Feed-forward:** `phase_from_batt = battery_target / max(|duty|, 0.05)`,
-  capped by the phase target.
-- **PI trim:** a multiplier from 0.5 to 1.5 on the feed-forward, acting on
-  VESC's input current, low-passed in `core` (on FOC, VESC's "filtered"
-  getter returns one unfiltered per-cycle sample). It corrects the small errors of the
-  `I_batt = I_phase × duty` model.
-- **Anti-windup:** the integrator runs only while the battery limit is the
-  binding constraint, and resets on cuts.
+- **Feed-forward:** `phase_from_batt = battery_target / max(0.866 × |duty|, 0.05)`.
+  The factor is √3/2: VESC's duty is 2/√3 times the modulation that the battery
+  current follows. It is fixed, so the trim doesn't have to learn it after
+  every start.
+- **PI trim:** a multiplier from 0.8 to 1.2 on the feed-forward, acting on
+  VESC's input current, low-passed in `core` (on FOC, VESC's "filtered" getter
+  returns one unfiltered per-cycle sample). It corrects what the fixed factor
+  can't know.
+- **What it corrects today is small.** Our boards have no battery current
+  sensor: VESC calculates the input current from the same modulation and phase
+  current. The loop starts to matter with field weakening (d-axis current adds
+  to the battery current) or a board that measures battery current.
+- **Anti-windup:** the integrator runs only while the battery target is the
+  binding constraint, and resets on cuts. If VESC's own limits hold the current
+  down, the trim climbs to its stop, and the current overshoots by up to 20%
+  for about 0.1 s when they let go. That is why the range is narrow.
 - Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
-- Gains are tuner parameters. The module is tested against a plant model with
-  noise and lag.
-
-The limiter requires finite positive targets, gains in their tuner ranges
-and a step in (0, 10] ms. Duty and bus current must be valid, finite and
-at most 2 ms old, with duty in [−1, 1]. Missing arguments or any violation
-return `BATT_LIMIT_CUT` with zero output and reset any supplied state.
-The same applies if the integral is outside [−0.5, 0.5] or the integral,
-filtered current, feed-forward or error is non-finite.
-
-The first sample seeds a 10 ms low-pass filter. The PI error is the battery
-target minus filtered current, divided by the target with a 1 A floor to
-limit noise near zero.
-The default gains are 0.25 proportional and 10/s integral. The phase cap
-applies after trim and wins ties.
-
-The per-gear battery target is a soft limit. If downstream limits suppress
-current, the integral can reach its upper stop. When those limits lift, the
-command can reach 1.5 times the feed-forward value, subject to the phase
-cap. Pack and regional hard limits need independent enforcement.
+- Duty and bus current must be valid, finite and at most 2 ms old, with duty in
+  [−1, 1]; otherwise the output is 0 and the loop resets. Zero targets give 0.
+- The first sample seeds a 10 ms low-pass filter. The PI error is the battery
+  target minus filtered current, divided by the target with a 1 A floor to
+  limit noise near zero. The default gains, 0.25 proportional and 10/s
+  integral, are tuner parameters.
+- The per-gear target is a soft limit. The caps above bound the target, and
+  VESC's `l_in_current_max` bounds the current.
+- The tests use a plant with VESC's own current equation, noise and lag, and
+  run the limiters in front of the loop.
 
 ### Speed
 
@@ -270,13 +289,27 @@ cap. Pack and regional hard limits need independent enforcement.
 
 ### Limiters and faults
 
-- **Limiters** are an ordered array of `{ reason_id, fn → scale 0..1 }`, each
-  with its own hysteresis state, applied after the ramp. They taper smoothly
-  and recover on their own. The lowest scale wins and its reason is reported.
-  v1: motor thermal, controller (FET) thermal, low voltage, stall, traction,
-  wheel sensor lost, motor temperature unknown.
+- **Limiters** each return a scale from 0 to 1, with their own hysteresis
+  state. They taper smoothly and recover on their own. The lowest scale wins,
+  its reason is reported, and it scales both ramped targets before
+  `batt_limit`. v1: motor thermal, controller (FET) thermal, low voltage, stall
+  and traction.
+- **The app owns the thermal and low-voltage tapers.** VESC tapers its maximum
+  current, not the gear's: with 50 A allowed and a 10 A gear, nothing happens
+  until its taper is 80% done. The app scales the gear's own current. VESC's
+  tapers must start no earlier than the app's end, or they act first. The board
+  defaults start at 85 °C, but at about 76 °C while accelerating
+  (`l_temp_accel_dec` 0.15), and at 44.2 V (3.4 V per cell on 13 cells).
+- **Lowest-gear limits** (wheel sensor lost, motor temperature unknown) use
+  gear 1's currents in place of the selected gear's. The ramp handles the
+  change.
 - **Faults** are a latched bitmask. Any set bit forces 0 without the ramp.
   Faults clear only at OFF/ON. Each latch appends a fault-log entry.
+- **A bad sensor reading isn't a fault yet.** While a sensor the mode needs, or
+  a configured brake, reads bad, the command is 0. The ramp keeps running down
+  underneath, so a one-tick glitch costs one tick and a longer one ramps up
+  from lower down. The fault latches after about 1 s without a good reading.
+  A bad sensor the mode doesn't need only takes its modes off the list.
 
 ### Walk mode (`walk`)
 
@@ -293,20 +326,24 @@ cap. Pack and regional hard limits need independent enforcement.
 BOOT → SELFTEST → READY ⇄ HOLD → DEGRADED → OFF
                     ▲                         │
                     └──── next display frame ─┘ (via BOOT)
-FAULT: from any state; zero assist, telemetry runs
-OFF command: from any state, FAULT included
+display heartbeat back in HOLD or DEGRADED: READY, same gear and mode
+OFF command: from any state, also with a fault latched
 ```
 
 | State | Assist | Notes |
 | --- | --- | --- |
-| BOOT | 0 | new boot ID; Normal, last mode, gear 1; structural parameters applied |
-| SELFTEST | 0 | torque zero, stuck torque and brake, Hall sanity |
-| READY | yes | the only state with assist (and walk) |
-| HOLD | held | display silent up to the hold time (default 3 s) |
+| BOOT | 0 | new boot ID; Normal, gear 1; structural parameters applied |
+| SELFTEST | 0 | torque zero, Hall sanity; the mode is picked when it ends |
+| READY | yes | the only state that accepts gear and mode commands |
+| HOLD | yes | display silent up to the hold time (default 3 s); gear and mode frozen, walk already dropped |
 | DEGRADED | 0 or limp-home | display still silent; OFF after about 60 s |
 | OFF | 0 | gate driver off, no telemetry, state saved; quiet, not MCU STOP mode |
-| FAULT | 0 | latched; only OFF/ON clears it |
 
+- **FAULT isn't a state.** A latched fault forces 0 whatever the state, and the
+  display is told FAULT while any fault bit is set. The state machine keeps
+  running underneath, so a fault with a silent display still reaches OFF.
+- **No heartbeat since BOOT:** the self-test leads to DEGRADED, with no assist
+  even with limp-home on, then OFF.
 - The **OFF command** from the display reaches OFF from any state. It cuts
   without the ramp and saves state.
 - An **app restart** by VESC (`app_custom_stop`/`start`) counts as BOOT, after
@@ -324,8 +361,8 @@ OFF command: from any state, FAULT included
 - Otherwise the stored zero is used, and the zero is re-measured whenever
   cadence is 0 and the reading is steady and low; a better zero then replaces
   it.
-- "Stuck torque" is a fault only if the reading stays implausible for the
-  self-test timeout.
+- A foot on the pedal at boot isn't a fault. The self-test ends with the stored
+  zero, or without one.
 - With no stored zero (first boot), TORQUE is unavailable until a good zero is
   measured.
 
@@ -468,9 +505,9 @@ lowest-gear policy for unknown temperature is separate future work (#52).
   twice (all but the digital brake; NTC + pulse counts as both the wheel and
   the NTC), NTC + pulse anywhere but the motor-temperature pin, 2-wire PAS
   (`pas_b`) without `pas_a`, or a pin whose upstream owner is enabled in the
-  VESC configuration. It names the first rejected pin and applies nothing. A
-  rejected role is an input fault, and the modes that need it are disabled.
-  The app never silently takes a pin.
+  VESC configuration. It names the first rejected pin and applies nothing:
+  every sensor with a pin role then counts as failed, and the modes that need
+  one aren't offered. The app never silently takes a pin.
 - A `pas_b` role is all that makes the PAS 2-wire.
 - Pull-up or pull-down is part of the role. The default is the internal
   pull-up, for open-collector Hall sensors. Pins read through the ADC ignore it.
@@ -543,8 +580,9 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 - VESC Tool's `set_cfg` callback runs in VESC's comm thread. It validates into
   a staging copy, rejecting the whole write if any value is out of range or a
   locked value changed, and raises a flag.
-- BOOT runs the same validation on the active parameters; a failure blocks
-  drive ([not built yet](#not-there-yet)).
+- BOOT runs the same validation on the active parameters. A failure blocks
+  drive until a BOOT that passes, and loads the defaults, so the modules never
+  see an invalid value ([not built yet](#not-there-yet)).
 - The control thread swaps the staging copy in at a tick boundary.
 - **Tuning parameters** apply on the next tick, smoothed by the ramps.
 - **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,
@@ -567,8 +605,8 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 - Resyncs from the rested voltage at OFF→ON after enough rest (the time of OFF
   is stored), through the chemistry's open-circuit voltage table. At or above
   the full threshold, SoC is 100%.
-- The low-voltage foldback is a limiter that reads loaded cell voltage. VESC's
-  battery cut-off stays below it as the hard floor.
+- The low-voltage foldback is a [limiter](#limiters-and-faults) that reads
+  loaded cell voltage. VESC's battery cut-off stays below it as the hard floor.
 
 ## Display link (`link`)
 
