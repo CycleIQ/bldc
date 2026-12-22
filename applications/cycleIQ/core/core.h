@@ -21,7 +21,6 @@
 #include <stdint.h>
 
 #include "brake.h"
-#include "input_map.h"
 #include "inputs.h"
 #include "params.h"
 #include "pas.h"
@@ -54,11 +53,6 @@ typedef struct {
 	bool app_output_disabled;   // app_is_output_disabled()
 	float stored_torque_zero_v; // boot snapshot, 0 until storage (#54)
 	sensor_inputs_t sensors;
-	// The rest is for the brake, which has no named input yet.
-	float adc_ref_v; // pin voltage at full ADC scale
-	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
-	pin_roles_result_t pin_roles;
-	pin_sample_t pins[PIN_ROLES_MAX_PINS]; // by board pin index
 } core_inputs_t;
 
 typedef struct {
