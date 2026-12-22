@@ -4,8 +4,6 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "input_plan.h"
-
 typedef enum {
 	READ_RELEASED,
 	READ_BRAKING,
@@ -19,17 +17,16 @@ void brake_init(brake_t *brake) {
 	memset(brake, 0, sizeof(*brake));
 }
 
-static brake_read_t read_digital(const params_t *p, const brake_pin_t *pin) {
-	if (pin->level == SAMPLER_LEVEL_UNKNOWN) {
+static brake_read_t read_lever(const params_t *p, uint8_t level) {
+	if (level == INPUT_LEVEL_UNKNOWN) {
 		return READ_INVALID;
 	}
 	bool active_high = p->brake_digital_active == PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH;
-	return (pin->level != 0) == active_high ? READ_BRAKING : READ_RELEASED;
+	return (level == INPUT_LEVEL_HIGH) == active_high ? READ_BRAKING : READ_RELEASED;
 }
 
-static brake_read_t read_analog(
-		brake_t *brake, const params_t *p, const brake_input_t *in, const brake_pin_t *pin, uint32_t now_ms) {
-	float ref_v = in->adc_ref_v;
+static brake_read_t read_analog(brake_t *brake, const params_t *p, const analog_input_t *in, uint32_t now_ms) {
+	float ref_v = in->ref_v;
 	// A release point inside the rail band would never be reached: braking would latch.
 	if (!isfinite(ref_v) || ref_v <= 2.0f * BRAKE_RAIL_MARGIN_V ||
 			!(p->brake_analog_threshold_v - p->brake_analog_hysteresis_v >= BRAKE_RAIL_MARGIN_V)) {
@@ -37,8 +34,8 @@ static brake_read_t read_analog(
 		return READ_INVALID;
 	}
 	// A short tick can end before the sampler's next sample: keep the last reading.
-	if (pin->analog.n > 0) {
-		brake->analog_v = (float)pin->analog.sum / (float)pin->analog.n / (float)INPUT_PLAN_ADC_MAX * ref_v;
+	if (in->fresh) {
+		brake->analog_v = in->voltage_v;
 		brake->analog_ms = now_ms;
 		brake->analog_seen = true;
 	}
@@ -64,47 +61,38 @@ static void reset_analog(brake_t *brake) {
 	brake->analog_seen = false;
 }
 
-void brake_step(brake_t *brake, const params_t *p, const brake_input_t *in, uint32_t now_ms) {
+void brake_step(brake_t *brake, const params_t *p, const analog_input_t *analog, const brake_levers_input_t *levers,
+		uint32_t now_ms) {
 	if (brake == NULL) {
 		return;
 	}
-	if (p == NULL || in == NULL) {
+	if (p == NULL || analog == NULL || levers == NULL) {
 		reset_analog(brake);
 		signal_set_invalid(&brake->braking, now_ms);
 		return;
 	}
 
-	bool any = false;
-	bool analog = false;
 	bool braking = false;
-	bool invalid = in->roles != PIN_ROLES_OK;
-	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
-		uint8_t role = p->pin_role[i];
-		if (role != PARAMS_PIN_ROLE_BRAKE_DIGITAL && role != PARAMS_PIN_ROLE_BRAKE_ANALOG) {
-			continue;
-		}
-		any = true;
-		if (in->roles != PIN_ROLES_OK || in->pins[i].role != role) {
-			invalid = true;
-			continue;
-		}
-		brake_read_t r;
-		if (role == PARAMS_PIN_ROLE_BRAKE_DIGITAL) {
-			r = read_digital(p, &in->pins[i]);
-		} else if (!analog) {
-			analog = true;
-			r = read_analog(brake, p, in, &in->pins[i], now_ms);
-		} else {
-			r = READ_INVALID; // pin_roles allows one analog brake
-		}
+	bool invalid = false;
+	if (analog->status == SIGNAL_OK) {
+		brake_read_t r = read_analog(brake, p, analog, now_ms);
 		braking |= r == READ_BRAKING;
 		invalid |= r == READ_INVALID;
-	}
-	if (!analog) {
+	} else {
 		reset_analog(brake);
+		invalid |= analog->status != SIGNAL_ABSENT;
+	}
+	if (levers->status == SIGNAL_OK) {
+		for (size_t i = 0; i < levers->count; i++) {
+			brake_read_t r = read_lever(p, levers->level[i]);
+			braking |= r == READ_BRAKING;
+			invalid |= r == READ_INVALID;
+		}
+	} else {
+		invalid |= levers->status != SIGNAL_ABSENT;
 	}
 
-	if (!any) {
+	if (analog->status == SIGNAL_ABSENT && levers->status == SIGNAL_ABSENT) {
 		signal_set_absent(&brake->braking);
 	} else if (braking) {
 		signal_update(&brake->braking, 1.0f, now_ms);

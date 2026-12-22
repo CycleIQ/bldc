@@ -16,6 +16,7 @@
 
 // age_us without a pulse. A pulse too old for the range stays just below it.
 #define INPUT_NO_PULSE UINT32_MAX
+#define INPUT_BRAKE_LEVERS_MAX 12
 
 typedef struct {
 	uint8_t status;          // signal_status_t
@@ -33,10 +34,24 @@ typedef struct {
 	float ref_v;     // the voltage the ADC reads as full scale
 } analog_input_t;
 
+typedef enum {
+	INPUT_LEVEL_LOW,
+	INPUT_LEVEL_HIGH,
+	INPUT_LEVEL_UNKNOWN, // no level held long enough yet
+} input_level_t;
+
+typedef struct {
+	uint8_t status; // signal_status_t
+	uint8_t count;
+	uint8_t level[INPUT_BRAKE_LEVERS_MAX]; // input_level_t, one per lever
+} brake_levers_input_t;
+
 typedef struct {
 	pulse_input_t pas;
 	pulse_input_t wheel;
 	analog_input_t torque;
+	analog_input_t brake_analog;
+	brake_levers_input_t brake_digital;
 	analog_input_t motor_ntc;
 } sensor_inputs_t;
 

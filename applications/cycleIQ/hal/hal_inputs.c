@@ -8,8 +8,6 @@
 
 #include "hal_sampler.h"
 
-#include <string.h>
-
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
 
 static systime_t last_system_ticks;
@@ -51,9 +49,6 @@ void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
 	inputs->timeout_brake_current_a = timeout_get_brake_current();
 	inputs->app_output_disabled = app_is_output_disabled();
-	inputs->adc_ref_v = (float)V_REG;
 	hal_sampler_take(samples);
-	input_map_read(&input_map, samples, inputs->adc_ref_v, &inputs->sensors);
-	inputs->pin_roles = samples->roles;
-	memcpy(inputs->pins, samples->pins, sizeof(inputs->pins));
+	input_map_read(&input_map, samples, (float)V_REG, &inputs->sensors);
 }

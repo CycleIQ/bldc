@@ -2,47 +2,41 @@
 
 #include "core/brake.h"
 #include "core/core.h"
-#include "core/input_plan.h"
 
 #include <string.h>
 
 #define REF_V 3.3f
-#define DIG 2 // board pin indexes used below
-#define DIG2 3
-#define ANA 0
 
 typedef struct {
 	params_t p;
 	brake_t brake;
-	brake_input_t in;
+	analog_input_t analog;
+	brake_levers_input_t levers;
 	uint32_t now_ms;
 } rig_t;
 
 static void rig_init(rig_t *r) {
 	memset(r, 0, sizeof(*r));
 	params_defaults(&r->p);
-	memset(r->p.pin_role, PARAMS_PIN_ROLE_NONE, sizeof(r->p.pin_role));
 	brake_init(&r->brake);
-	r->in.roles = PIN_ROLES_OK;
-	r->in.adc_ref_v = REF_V;
+	r->analog.ref_v = REF_V;
 	r->now_ms = 1000;
 }
 
-static void rig_role(rig_t *r, size_t pin, uint8_t role) {
-	r->p.pin_role[pin] = role;
-	r->in.pins[pin].role = role;
-	r->in.pins[pin].level = SAMPLER_LEVEL_UNKNOWN;
+static void rig_levers(rig_t *r, uint8_t count) {
+	r->levers.status = SIGNAL_OK;
+	r->levers.count = count;
+	memset(r->levers.level, INPUT_LEVEL_UNKNOWN, sizeof(r->levers.level));
 }
 
-// Ten samples at v, as one 1 ms tick of the 10 kHz sampler.
 static void rig_volts(rig_t *r, float v) {
-	uint32_t counts = (uint32_t)(v / REF_V * (float)INPUT_PLAN_ADC_MAX + 0.5f);
-	r->in.pins[ANA].analog = (sampler_analog_t){ .sum = counts * 10, .n = 10 };
+	r->analog.fresh = true;
+	r->analog.voltage_v = v;
 }
 
 static void rig_step(rig_t *r) {
 	r->now_ms++;
-	brake_step(&r->brake, &r->p, &r->in, r->now_ms);
+	brake_step(&r->brake, &r->p, &r->analog, &r->levers, r->now_ms);
 }
 
 static bool braking(const rig_t *r) {
@@ -53,20 +47,9 @@ static bool released(const rig_t *r) {
 	return signal_ok(&r->brake.braking, r->now_ms, 0) && r->brake.braking.value == 0.0f;
 }
 
-static void test_no_brake_role_is_absent(void) {
+static void test_no_brake_is_absent(void) {
 	rig_t r;
 	rig_init(&r);
-	rig_step(&r);
-	CHECK(r.brake.braking.status == SIGNAL_ABSENT);
-
-	// Other roles don't make a brake.
-	rig_role(&r, 4, PARAMS_PIN_ROLE_PAS_A);
-	rig_role(&r, 0, PARAMS_PIN_ROLE_TORQUE_ANALOG);
-	rig_step(&r);
-	CHECK(r.brake.braking.status == SIGNAL_ABSENT);
-
-	// Rejected roles with no brake among them: still no brake fitted.
-	r.in.roles = PIN_ROLES_ERR_CAPABILITY;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_ABSENT);
 }
@@ -75,18 +58,18 @@ static void test_digital_active_low(void) {
 	rig_t r;
 	rig_init(&r);
 	r.p.brake_digital_active = PARAMS_BRAKE_DIGITAL_ACTIVE_LOW;
-	rig_role(&r, DIG, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
+	rig_levers(&r, 1);
 
 	rig_step(&r); // the sampler hasn't settled on a level yet
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 
-	r.in.pins[DIG].level = 1;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	rig_step(&r);
 	CHECK(released(&r));
-	r.in.pins[DIG].level = 0;
+	r.levers.level[0] = INPUT_LEVEL_LOW;
 	rig_step(&r);
 	CHECK(braking(&r));
-	r.in.pins[DIG].level = 1;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	rig_step(&r);
 	CHECK(released(&r));
 }
@@ -95,15 +78,15 @@ static void test_digital_active_high(void) {
 	rig_t r;
 	rig_init(&r);
 	r.p.brake_digital_active = PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH;
-	rig_role(&r, DIG, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
+	rig_levers(&r, 1);
 
-	r.in.pins[DIG].level = 0;
+	r.levers.level[0] = INPUT_LEVEL_LOW;
 	rig_step(&r);
 	CHECK(released(&r));
-	r.in.pins[DIG].level = 1;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	rig_step(&r);
 	CHECK(braking(&r));
-	r.in.pins[DIG].level = 0;
+	r.levers.level[0] = INPUT_LEVEL_LOW;
 	rig_step(&r);
 	CHECK(released(&r));
 }
@@ -111,24 +94,23 @@ static void test_digital_active_high(void) {
 static void test_two_levers(void) {
 	rig_t r;
 	rig_init(&r);
-	rig_role(&r, DIG, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
-	rig_role(&r, DIG2, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
-	r.in.pins[DIG].level = 1;
-	r.in.pins[DIG2].level = 1;
+	rig_levers(&r, 2);
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
+	r.levers.level[1] = INPUT_LEVEL_HIGH;
 	rig_step(&r);
 	CHECK(released(&r));
 
-	r.in.pins[DIG2].level = 0;
+	r.levers.level[1] = INPUT_LEVEL_LOW;
 	rig_step(&r);
 	CHECK(braking(&r));
 
 	// One lever unreadable and the other released: not known to be released.
-	r.in.pins[DIG2].level = SAMPLER_LEVEL_UNKNOWN;
+	r.levers.level[1] = INPUT_LEVEL_UNKNOWN;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 
 	// One lever unreadable and the other pulled: braking.
-	r.in.pins[DIG].level = 0;
+	r.levers.level[0] = INPUT_LEVEL_LOW;
 	rig_step(&r);
 	CHECK(braking(&r));
 }
@@ -138,7 +120,7 @@ static void test_analog_threshold_with_hysteresis(void) {
 	rig_init(&r);
 	r.p.brake_analog_threshold_v = 1.5f;
 	r.p.brake_analog_hysteresis_v = 0.2f;
-	rig_role(&r, ANA, PARAMS_PIN_ROLE_BRAKE_ANALOG);
+	r.analog.status = SIGNAL_OK;
 
 	rig_step(&r); // no samples yet
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
@@ -173,7 +155,7 @@ static void test_analog_threshold_with_hysteresis(void) {
 
 	// Hysteresis 0: one threshold.
 	r.p.brake_analog_hysteresis_v = 0.0f;
-	rig_volts(&r, 1.502f); // 1.5 V is just under it after ADC rounding
+	rig_volts(&r, 1.5f);
 	rig_step(&r);
 	CHECK(braking(&r));
 	rig_volts(&r, 1.49f);
@@ -184,7 +166,7 @@ static void test_analog_threshold_with_hysteresis(void) {
 static void test_analog_rails_are_invalid(void) {
 	rig_t r;
 	rig_init(&r);
-	rig_role(&r, ANA, PARAMS_PIN_ROLE_BRAKE_ANALOG);
+	r.analog.status = SIGNAL_OK;
 
 	rig_volts(&r, 0.0f); // open, with a pull to ground, or shorted to ground
 	rig_step(&r);
@@ -215,14 +197,14 @@ static void test_analog_rails_are_invalid(void) {
 	CHECK(released(&r));
 
 	// Braking on a digital lever wins over an analog rail.
-	rig_role(&r, DIG, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
-	r.in.pins[DIG].level = 0;
+	rig_levers(&r, 1);
+	r.levers.level[0] = INPUT_LEVEL_LOW;
 	rig_volts(&r, 0.0f);
 	rig_step(&r);
 	CHECK(braking(&r));
 
 	// A release point inside the rail band would latch braking.
-	r.in.pins[DIG].level = 1;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	r.p.brake_analog_threshold_v = 0.6f;
 	r.p.brake_analog_hysteresis_v = 0.55f;
 	rig_volts(&r, 1.0f);
@@ -239,23 +221,12 @@ static void test_analog_rails_are_invalid(void) {
 	CHECK(released(&r));
 
 	// A reference that can't hold the rail margins.
-	r.in.pins[DIG].level = 1;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	rig_volts(&r, 1.0f);
-	r.in.adc_ref_v = 0.0f;
+	r.analog.ref_v = 0.0f;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	r.in.adc_ref_v = NAN;
-	rig_step(&r);
-	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-}
-
-static void test_second_analog_brake_is_invalid(void) {
-	rig_t r;
-	rig_init(&r);
-	rig_role(&r, ANA, PARAMS_PIN_ROLE_BRAKE_ANALOG);
-	rig_role(&r, 1, PARAMS_PIN_ROLE_BRAKE_ANALOG);
-	rig_volts(&r, 0.8f);
-	r.in.pins[1].analog = r.in.pins[ANA].analog;
+	r.analog.ref_v = NAN;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 }
@@ -263,13 +234,14 @@ static void test_second_analog_brake_is_invalid(void) {
 static void test_analog_sample_gaps(void) {
 	rig_t r;
 	rig_init(&r);
-	rig_role(&r, ANA, PARAMS_PIN_ROLE_BRAKE_ANALOG);
+	r.analog.status = SIGNAL_OK;
 	rig_volts(&r, 2.0f);
 	rig_step(&r);
 	CHECK(braking(&r));
 
 	// Ticks without samples keep the last reading for up to the gap.
-	r.in.pins[ANA].analog = (sampler_analog_t){ 0 };
+	r.analog.fresh = false;
+	r.analog.voltage_v = 0.0f;
 	for (int i = 0; i < BRAKE_ANALOG_MAX_GAP_MS; i++) {
 		rig_step(&r);
 		CHECK(braking(&r));
@@ -282,69 +254,85 @@ static void test_analog_sample_gaps(void) {
 	CHECK(released(&r));
 }
 
-static void test_unreadable_roles_are_invalid(void) {
+static void test_unread_brakes_are_invalid(void) {
 	rig_t r;
 	rig_init(&r);
-	rig_role(&r, DIG, PARAMS_PIN_ROLE_BRAKE_DIGITAL);
-	r.in.pins[DIG].level = 0;
+	rig_levers(&r, 1);
+	r.levers.level[0] = INPUT_LEVEL_LOW;
+	rig_step(&r);
+	CHECK(braking(&r));
+	r.levers.status = SIGNAL_INVALID;
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+
+	// One brake unread and the other released: not known to be released.
+	r.levers.status = SIGNAL_OK;
+	r.levers.level[0] = INPUT_LEVEL_HIGH;
+	r.analog.status = SIGNAL_INVALID;
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+	r.analog.status = SIGNAL_OK;
+	r.levers.status = SIGNAL_INVALID;
+	rig_volts(&r, 0.8f);
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID);
+	rig_volts(&r, 2.0f);
 	rig_step(&r);
 	CHECK(braking(&r));
 
-	r.in.roles = PIN_ROLES_ERR_UPSTREAM;
+	// Any status but OK and ABSENT is unread.
+	r.analog.status = SIGNAL_STALE;
+	rig_step(&r);
+	CHECK(r.brake.braking.status == SIGNAL_INVALID && r.brake.analog_v == 0.0f);
+	r.analog.status = SIGNAL_ABSENT;
+	r.levers.status = SIGNAL_STALE;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 
-	r.in.roles = PIN_ROLES_OK;
-	r.in.pins[DIG].role = PARAMS_PIN_ROLE_NONE; // configured but not sampled
-	rig_step(&r);
+	r.levers.status = SIGNAL_OK;
+	brake_step(&r.brake, NULL, &r.analog, &r.levers, ++r.now_ms);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-
-	r.in.pins[DIG].role = PARAMS_PIN_ROLE_BRAKE_DIGITAL;
-	brake_step(&r.brake, NULL, &r.in, ++r.now_ms);
+	brake_step(&r.brake, &r.p, NULL, &r.levers, ++r.now_ms);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	brake_step(&r.brake, &r.p, NULL, ++r.now_ms);
+	brake_step(&r.brake, &r.p, &r.analog, NULL, ++r.now_ms);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	brake_step(NULL, &r.p, &r.in, r.now_ms);
+	brake_step(NULL, &r.p, &r.analog, &r.levers, r.now_ms);
 	brake_init(NULL);
 }
 
 static void test_core_step_wiring(void) {
 	params_t p;
 	params_defaults(&p);
-	memset(p.pin_role, PARAMS_PIN_ROLE_NONE, sizeof(p.pin_role));
 	core_state_t state;
 	core_init(&state);
-	core_inputs_t in;
-	memset(&in, 0, sizeof(in));
+	core_inputs_t in = { .params = &p, .now_ms = 5 };
 	core_outputs_t out;
-	in.params = &p;
-	in.now_ms = 5;
 	core_step(&state, &in, &out);
 	CHECK(state.brake.braking.status == SIGNAL_ABSENT);
 
-	p.pin_role[0] = PARAMS_PIN_ROLE_BRAKE_ANALOG;
-	in.pins[0].role = PARAMS_PIN_ROLE_BRAKE_ANALOG;
-	in.adc_ref_v = REF_V;
-	in.pins[0].analog = (sampler_analog_t){ .sum = 10 * 3000, .n = 10 }; // 2.42 V
+	in.sensors.brake_analog =
+			(analog_input_t){ .status = SIGNAL_OK, .fresh = true, .voltage_v = 2.418f, .ref_v = REF_V };
 	core_step(&state, &in, &out);
 	CHECK(signal_ok(&state.brake.braking, 5, 0) && state.brake.braking.value == 1.0f);
 	CHECK_NEAR(state.brake.analog_v, 2.418, 0.002);
 	CHECK(out.phase_current_a == 0.0f);
 
-	in.adc_ref_v = 0.0f; // the HAL didn't set the reference
+	in.sensors.brake_analog.ref_v = 0.0f; // the HAL didn't set the reference
 	core_step(&state, &in, &out);
 	CHECK(state.brake.braking.status == SIGNAL_INVALID);
+	in.sensors.brake_digital = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1 };
+	core_step(&state, &in, &out); // low: a pulled active-low lever
+	CHECK(signal_ok(&state.brake.braking, 5, 0) && state.brake.braking.value == 1.0f);
 }
 
 void run_brake_tests(void) {
-	RUN_TEST(test_no_brake_role_is_absent);
+	RUN_TEST(test_no_brake_is_absent);
 	RUN_TEST(test_digital_active_low);
 	RUN_TEST(test_digital_active_high);
 	RUN_TEST(test_two_levers);
 	RUN_TEST(test_analog_threshold_with_hysteresis);
 	RUN_TEST(test_analog_rails_are_invalid);
-	RUN_TEST(test_second_analog_brake_is_invalid);
 	RUN_TEST(test_analog_sample_gaps);
-	RUN_TEST(test_unreadable_roles_are_invalid);
+	RUN_TEST(test_unread_brakes_are_invalid);
 	RUN_TEST(test_core_step_wiring);
 }
