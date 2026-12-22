@@ -71,14 +71,18 @@ rule.
 
 1. Put `<module>.{h,c}` in `core/`. Keep comments minimal (AGENTS.md); the
    test is what documents its behaviour, including missing, stale and
-   invalid input. Both makefiles pick it up. Object files share one flat
-   directory in the firmware build, so the file name must be unique in the
-   whole firmware (`signal.c` and `core.c` are; check before you add one).
+   invalid sensor or bus data where it enters. New code trusts its pointers and
+   parameters, so those need no tests. Both makefiles pick it up. Object files
+   share one flat directory in the firmware build, so the file name must be
+   unique in the whole firmware (`signal.c` and `core.c` are; check before you
+   add one).
 2. Write `tests/test_<module>.c` with `static void` test functions using
    `CHECK` and `CHECK_NEAR` from `test.h`, and a `run_<module>_tests()` that
    calls each with `RUN_TEST`.
 3. Declare `run_<module>_tests()` in `test.h` and call it from `main()` in
    `test_main.c`.
+4. Call the module from `core_step()` in the same PR: no code lands without a
+   caller in the firmware.
 
 ## Scenario tests
 

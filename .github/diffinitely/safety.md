@@ -7,6 +7,8 @@ every path to the motor command.
 
 - Trace every path from each input the change touches to the motor command,
   including startup, OFF, fault latch and stale input. State the worst case.
+  The output check catches only invalid or over-limit commands, so follow a
+  wrong but plausible one too.
 - Check each limit and timeout against `spec.md`, with units.
 - Check the PR explains each behaviour change and has tests for the edges
   (exactly at the limit, just above, stale, NaN). An unexplained behaviour

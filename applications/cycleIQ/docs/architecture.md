@@ -15,20 +15,46 @@ and this file gets fixed.
   and every input as arguments. The glue under `hal/` only moves data in and
   out: it reads hardware and VESC into an `inputs` snapshot, calls
   `core_step()`, and applies the `outputs`. Glue has no decisions beyond I/O.
-- **Small, independent modules.** Each module is one `.c`/`.h` pair with its
-  own host test. `core.c` only calls modules in order; its own logic is the drive
-  gate and the output check. A file that grows past about 600 lines gets an issue to split it.
+- **Small, isolated modules.** Each module is one `.c`/`.h` pair with its
+  own host test. It takes only the values it needs, in physical units, and
+  doesn't know where they come from. Only `core.c` connects modules, by calling
+  them in order; its own logic is the drive gate and the output check. Only the
+  input layer (`pin_roles`, `input_plan`, `sampler` and the glue) knows pins,
+  roles and the sampler. A file that grows past about 600 lines gets an issue
+  to split it.
+- **Nothing ahead of its use.** Code lands with its caller in the firmware, and
+  an abstraction with its second user. New work extends the path from pedal to
+  motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
+  the cuts, faults, limiters and the display heartbeat are in place.
+- **Validate once, at the boundary.** Parameters are validated as a whole
+  before use, and a failure blocks drive. Modules then trust them: `core/` has
+  no parameter range checks, and no NULL checks on pointers our own code always
+  passes. Blocking drive matters because the output check catches only an
+  invalid or over-limit command, not a wrong but plausible one.
 - **No hidden state.** Module state lives in structs passed by pointer, never
   in file-level statics in `core/`, so a test can create fresh instances and
   run several side by side.
-- **Fail safe by default.** Missing, stale, invalid or contradictory input
-  means less assist, down to zero. The default code path of every consumer is
-  the safe one.
+- **Fail safe by default.** Missing, stale, invalid or contradictory sensor or
+  bus data means less assist, down to zero. The default code path of every
+  consumer is the safe one. Range, finite and age checks on that data, checks
+  on divisors derived from it, the drive gate and the output check always stay.
 - **C, gnu99, floats.** As the firmware builds (ADR 0004 keeps the ESC in C).
   Single-precision `float` with SI units in names (`current_a`, `speed_kph`,
   `torque_nm`) and `f`-suffixed constants. Fixed-point only at the protocol
   boundary (`speed_ckph`), converted in `link`.
 - **Static memory.** Everything is allocated at start. No heap.
+
+### Not there yet
+
+New code follows the principles above. These parts don't yet:
+
+- Nothing calls `params_validate()` in the firmware. It runs on the defaults,
+  with `hub_effective_pole_pairs` overridden from the board's motor settings.
+  Until boot validation blocks drive, the parameter checks in the modules stay.
+- `pas`, `wheel`, `torque`, `brake`, `motor_temp` and `speed` look up their own
+  pins in the role table, and the first five read raw sampler output.
+- `modes`, `assist` and `batt_limit` have no caller but their tests.
+- Most modules check their pointers for NULL.
 
 ## Layout
 
@@ -173,7 +199,7 @@ cmd    = cmd × min(limiters)
 - Adding a mode means one descriptor, one function, its gear tables in the
   parameter table (`<ride>_<mode>_gear_*`, one element per gear) and their row
   in `core/assist.c`, and a test. Nothing else switches on the mode.
-- v1 has PAS and TORQUE. HYBRID is post-v1; the registry keeps room for it.
+- v1 has PAS and TORQUE. HYBRID is post-v1.
 
 ### Gears and ramp
 
@@ -463,6 +489,8 @@ lowest-gear policy for unknown temperature is separate future work (#52).
 - VESC Tool's `set_cfg` callback runs in VESC's comm thread. It validates into
   a staging copy, rejecting the whole write if any value is out of range or a
   locked value changed, and raises a flag.
+- BOOT runs the same validation on the active parameters; a failure blocks
+  drive ([not built yet](#not-there-yet)).
 - The control thread swaps the staging copy in at a tick boundary.
 - **Tuning parameters** apply on the next tick, smoothed by the ramps.
 - **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,

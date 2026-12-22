@@ -14,7 +14,7 @@ through [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The
 default branch is `master`.
 
 The app starts from scratch: `applications/app_cycleiq.c` runs the 1 kHz
-control tick, but no assist module exists yet, so the command is always 0 A
+control tick, but no assist module is wired in yet, so the command is always 0 A
 and the motor stays off. Build it up as [App design](#app-design) describes; the
 previous app (tag `v1.0.0`) is history, not a template.
 
@@ -54,6 +54,20 @@ capture, configuration) is in
   `tests/check_core.py` enforces both and runs first in
   `make -C applications/cycleIQ/tests run`, so CI fails on a violation. The
   glue to hardware and VESC stays thin.
+- **Isolated modules.** A module takes only the values it needs, in physical
+  units, and doesn't know where they come from. Only `core.c` connects
+  modules; only the input layer (`pin_roles`, `input_plan`, `sampler` and the
+  glue) knows pins, roles and the sampler. Use plain structs and functions: no
+  abstraction before its second user, and no code without a caller in the
+  firmware. New work extends the path from pedal to motor, but the command
+  stays 0 A until the cuts, faults, limiters and display heartbeat are in place.
+- **Validate once, at the boundary.** Parameters are validated as a whole
+  before use, and a failure blocks drive. Inside `core/` modules trust them:
+  no parameter range checks, and no NULL checks on pointers our own code
+  always passes. Still checked: sensor and bus data (range, finite, missing,
+  stale), divisors derived from it, the drive gate and the final output check.
+  [Not everything complies yet](applications/cycleIQ/docs/architecture.md#not-there-yet);
+  existing parameter checks stay until boot validation blocks drive.
 - **Signals.** Sensor values reach consumers as `signal_f32_t`
   (`core/signal.h`), gated by `signal_ok()` with a maximum age.
 - **Comments are minimal.** Only the non-obvious why: a race, a safety
@@ -61,8 +75,8 @@ capture, configuration) is in
   is documented by the tests and `docs/`; a header comment is a few lines
   that point there. What the display relies on (frames, rates, timeouts) is
   documented in `cycleiq-protocol`.
-- **Fail safe.** Missing, stale, invalid or contradictory input means less
-  assist, down to zero.
+- **Fail safe.** Missing, stale, invalid or contradictory sensor or bus data
+  means less assist, down to zero.
 - **Realtime.** ISRs capture data and return; the work runs in a thread.
   Threads and ISRs share state through an explicit hand-off (a lock or a
   queue). Memory is static after start. Values are clamped before they reach
@@ -166,6 +180,7 @@ On top of CONTRIBUTING's list:
 - The PR stays within about 400 lines of feature code, or the issue records
   the split Dawid agreed to.
 - New or changed modules have tests that cover what they do, including
-  missing, stale and invalid input.
+  missing, stale and invalid sensor or bus data where it enters. NULL
+  arguments and out-of-range parameters need no tests in new code.
 - This file and `.github/README.md` still match the code; update them when
   commands, paths or rules change.
