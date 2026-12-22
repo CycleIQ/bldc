@@ -35,8 +35,8 @@ typedef struct {
 	uint8_t torque;
 	uint8_t brake_analog;
 	uint8_t motor_ntc;
-	uint8_t lever_count;
-	uint8_t levers[PIN_ROLES_MAX_PINS];
+	uint8_t brake_lever_count;
+	uint8_t brake_levers[PIN_ROLES_MAX_PINS];
 } input_map_t;
 
 // Once at BOOT, from the same parameters as the input plan. Needs no accepted
