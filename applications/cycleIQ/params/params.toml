@@ -656,3 +656,25 @@ default = 10.0
 access = "tuner"
 apply = "live"
 description = "Integral trim per second per unit of relative battery current error"
+
+# CAN torque sensor (docs/architecture.md, "CAN torque sensors"). core/can_sensors.c reads them.
+[[param]]
+name = "can_torque_sensor"
+type = "enum"
+values = ["none", "bafang"]
+unit = ""
+default = "none"
+access = "tuner"
+apply = "boot"
+description = "CAN torque and cadence sensor; replaces the torque_analog pin when set"
+
+[[param]]
+name = "can_sensor_timeout_ms"
+type = "u16"
+unit = "ms"
+min = 20
+max = 50
+default = 50
+access = "tuner"
+apply = "live"
+description = "CAN torque sensor: torque is invalid this long after the last frame"

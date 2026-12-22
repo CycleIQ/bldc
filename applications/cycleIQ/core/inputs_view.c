@@ -32,6 +32,9 @@ void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state) {
 		.pedalling = state->pas.pedalling,
 		.direction = state->pas.direction,
 		.over_max_cadence = state->pas.over_max_cadence };
+	view->can = (can_view_t){
+		.torque_v = state->can.torque_v, .cadence_rpm = state->can.cadence_rpm, .frames = state->can.frames
+	};
 	view->torque = (torque_view_t){ .torque_nm = state->torque.torque_nm,
 		.rider_power_w = state->torque.rider_power_w,
 		.voltage_v = state->torque.voltage_v,

@@ -46,6 +46,15 @@ typedef struct {
 	uint8_t level[INPUT_BRAKE_LEVERS_MAX]; // input_level_t, one per lever
 } brake_levers_input_t;
 
+// The configured CAN sensor's last frame. No status: only can_sensors knows
+// whether a sensor is configured.
+typedef struct {
+	bool fresh; // received since the last tick; the other fields mean something only then
+	uint8_t len;
+	uint8_t data[8];
+	uint32_t age_ms; // since it was received
+} can_frame_input_t;
+
 typedef struct {
 	pulse_input_t pas;
 	pulse_input_t wheel;
@@ -53,6 +62,7 @@ typedef struct {
 	analog_input_t brake_analog;
 	brake_levers_input_t brake_digital;
 	analog_input_t motor_ntc;
+	can_frame_input_t can_torque;
 } sensor_inputs_t;
 
 #endif

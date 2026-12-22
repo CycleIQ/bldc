@@ -86,7 +86,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
 | `wheel` | wheel pulses → wheel speed |
 | `motor_temp` | NTC voltage → motor °C, staleness |
-| `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |
+| `can_sensors` | decoder for the CAN torque sensor (raw payload → torque voltage and cadence) |
 | `speed` | cut-off and display speeds, wheel sensor loss |
 | `modes` | the mode registry and the mode functions (PAS, TORQUE) |
 | `assist` | gear tables, speed fade, ramp |
@@ -146,7 +146,8 @@ Inside `core_step`, in order:
 
 1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
    heartbeat), validated by `cycleiq-protocol`'s readers.
-2. Sensors to signals: `pas`, `brake`, `torque`, `wheel`, `motor_temp`, `can_sensors`.
+2. Sensors to signals: `can_sensors`, `pas`, `torque`, `wheel`,
+   `brake`, `motor_temp`.
 3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
@@ -478,9 +479,41 @@ lowest-gear policy for unknown temperature is separate future work (#52).
 
 - The CAN rx callback matches the configured sensor's ID and copies the raw
   payload, with a timestamp, into a one-slot mailbox.
-- A pure decoder in `can_sensors` turns it into torque and cadence signals.
-- v1 defines the slot and freshness rules. Which sensor models are supported
-  is a separate issue.
+- `can_torque_sensor` picks the model, and with it the frame ID and decoder.
+  `none`, the default, matches no frame.
+- A pure decoder in `can_sensors` turns the payload into torque voltage and
+  cadence signals. They are STALE before the first frame and once
+  `can_sensor_timeout_ms` passes without one, and INVALID after a malformed
+  frame until the next good one.
+- `torque` treats the voltage like an analog sensor's: same slope, zero,
+  smoothing and rail check (against 3.4 V, not the board's ADC reference).
+- A configured CAN sensor is the only torque source, and torque uses its
+  cadence. If it goes silent, torque is INVALID; the app never falls back to a
+  `torque_analog` pin. PAS mode still reads only the PAS pins.
+
+**Bafang** (`bafang`): the CAN bottom brackets, SR PA2x1.32.ST.C.
+
+| | |
+| --- | --- |
+| Bus | 250 kbit/s, extended ID `0x01F83100`, every 10 ms, 4 bytes |
+| Bytes 0-1 | torque in mV, little-endian; about 750 unloaded |
+| Byte 2 | cadence in rpm |
+| Byte 3 | unknown; `0x01` in every known capture |
+| Wiring | 5 V orange, GND black, CAN H green, CAN L white |
+
+- Bafang doesn't publish the frame. It comes from
+  [M500/M600 captures](https://github.com/OpenSourceEBike/Bafang_M500_M600/tree/main/CANBUS)
+  and open-source tools that agree with them, and is not yet confirmed on a
+  bottom bracket. The wiring and the 0.75-3.2 V range are from the
+  [dealer manual](https://www.bafang-e.com/uploaded/manual/BF-DM-C-SR%20PA2XX.32.ST.C-EN.pdf).
+- Set `torque_zero_v` to 0.75 and `torque_slope_nm_per_v` to 28.57 with the
+  `custom` preset. The slope is the analog SR PA2x2's 35 mV/Nm; the CAN manual
+  gives none, and its range (80 Nm over 2.45 V) suggests 32.65. Check it with a
+  known weight.
+- The sensor and the display share the ESC's one CAN bus, so all of it has to
+  run at 250 kbit/s
+  ([decision](https://github.com/CycleIQ/cycleiq-protocol/issues/29)). Until
+  CycleIQ/bldc#121 changes the boards' default from 500, set it in VESC Tool.
 
 ## Configuration
 
@@ -600,5 +633,5 @@ These come from this design. Each goes through its own issue in its own repo.
 
 - HYBRID mode: grid, breakpoints, interpolation and editing are still open.
 - MCU STOP mode in OFF, after the standby-current measurement.
-- Supported CAN torque-sensor models.
+- More CAN torque-sensor models.
 - Ride replay tests, once there are logs.

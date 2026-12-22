@@ -82,6 +82,8 @@ typedef enum {
 	PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
 	PARAMS_ID_BATT_LIMIT_KP,
 	PARAMS_ID_BATT_LIMIT_KI_PER_S,
+	PARAMS_ID_CAN_TORQUE_SENSOR,
+	PARAMS_ID_CAN_SENSOR_TIMEOUT_MS,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -164,6 +166,12 @@ typedef enum {
 	PARAMS_TORQUE_SMOOTHING_HALF_REV,
 	PARAMS_TORQUE_SMOOTHING_LOW_PASS,
 } params_torque_smoothing_t;
+
+// can_torque_sensor: values of params_t.can_torque_sensor
+typedef enum {
+	PARAMS_CAN_TORQUE_SENSOR_NONE,
+	PARAMS_CAN_TORQUE_SENSOR_BAFANG,
+} params_can_torque_sensor_t;
 
 typedef struct {
 	// Legal profile that sets the locked Normal caps (speed, walk speed, battery current)
@@ -389,6 +397,14 @@ typedef struct {
 	// Integral trim per second per unit of relative battery current error [1/s]
 	// range 0..50, default 10, access tuner, apply live
 	float batt_limit_ki_per_s;
+
+	// CAN torque and cadence sensor; replaces the torque_analog pin when set
+	// range none..bafang, default none, access tuner, apply boot, enum params_can_torque_sensor_t
+	uint8_t can_torque_sensor;
+
+	// CAN torque sensor: torque is invalid this long after the last frame [ms]
+	// range 20..50, default 50, access tuner, apply live
+	uint16_t can_sensor_timeout_ms;
 } params_t;
 
 typedef struct {

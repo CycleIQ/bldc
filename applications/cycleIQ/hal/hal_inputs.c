@@ -6,6 +6,7 @@
 #include "mc_interface.h"
 #include "timeout.h"
 
+#include "hal_can.h"
 #include "hal_sampler.h"
 
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
@@ -51,4 +52,5 @@ void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->app_output_disabled = app_is_output_disabled();
 	hal_sampler_take(samples);
 	input_map_read(&input_map, samples, (float)V_REG, &inputs->sensors);
+	hal_can_take(&inputs->sensors.can_torque); // after input_map_read(), which clears sensors
 }

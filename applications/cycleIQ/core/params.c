@@ -733,6 +733,32 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 50.0f,
 	},
+	[PARAMS_ID_CAN_TORQUE_SENSOR] = {
+		.id = PARAMS_ID_CAN_TORQUE_SENSOR,
+		.name = "can_torque_sensor",
+		.unit = "",
+		.type = PARAMS_TYPE_ENUM,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_BOOT,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 1,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_CAN_SENSOR_TIMEOUT_MS] = {
+		.id = PARAMS_ID_CAN_SENSOR_TIMEOUT_MS,
+		.name = "can_sensor_timeout_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 20,
+		.max_int = 50,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -818,6 +844,8 @@ static const params_t defaults = {
 	.hub_effective_pole_pairs = 36.0f,
 	.batt_limit_kp = 0.25f,
 	.batt_limit_ki_per_s = 10.0f,
+	.can_torque_sensor = PARAMS_CAN_TORQUE_SENSOR_NONE,
+	.can_sensor_timeout_ms = 50,
 };
 
 void params_defaults(params_t *p) {
@@ -1052,6 +1080,12 @@ bool params_validate(const params_t *p, params_id_t *bad_id) {
 	}
 	if (!(p->batt_limit_ki_per_s >= 0.0f && p->batt_limit_ki_per_s <= 50.0f)) {
 		return reject(PARAMS_ID_BATT_LIMIT_KI_PER_S, bad_id);
+	}
+	if (p->can_torque_sensor > PARAMS_CAN_TORQUE_SENSOR_BAFANG) {
+		return reject(PARAMS_ID_CAN_TORQUE_SENSOR, bad_id);
+	}
+	if (p->can_sensor_timeout_ms < 20 || p->can_sensor_timeout_ms > 50) {
+		return reject(PARAMS_ID_CAN_SENSOR_TIMEOUT_MS, bad_id);
 	}
 	return true;
 }

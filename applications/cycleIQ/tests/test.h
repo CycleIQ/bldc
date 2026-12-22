@@ -54,5 +54,6 @@ void run_speed_tests(void);
 void run_motor_temp_tests(void);
 void run_brake_tests(void);
 void run_torque_tests(void);
+void run_can_sensors_tests(void);
 
 #endif
