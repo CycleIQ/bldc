@@ -148,7 +148,7 @@ static void test_ntc_cold_limit(void) {
 	core_state_t state;
 	core_init(&state);
 	core_outputs_t out;
-	core_pin_input_t *pin = &in.pins[5];
+	pin_sample_t *pin = &in.pins[5];
 	pin->role = p.pin_role[5];
 
 	// Adjacent counts straddle -40 C with the boards' default divider.
@@ -174,7 +174,7 @@ static void test_ntc_override(void) {
 	core_init(&state);
 	core_inputs_t in = { .params = &p, .motor_cutoff_c = 112, .now_ms = UINT32_MAX - 10 };
 	core_outputs_t out;
-	core_pin_input_t *pin = &in.pins[5];
+	pin_sample_t *pin = &in.pins[5];
 	pin->role = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
 	core_step(&state, &in, &out);
 	CHECK(state.motor_temp_c.status == SIGNAL_ABSENT);

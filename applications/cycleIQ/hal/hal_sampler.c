@@ -249,7 +249,7 @@ void hal_sampler_stop(void) {
 	pin_count = 0;
 }
 
-static void take_pin(uint8_t i, core_pin_input_t *dst) {
+static void take_pin(uint8_t i, pin_sample_t *dst) {
 	dst->role = plan[i].role;
 	switch (plan[i].kind) {
 	case INPUT_CH_PULSE: sampler_pulse_take(&chan[i].pulse.out, &dst->pulse); break;
@@ -264,9 +264,9 @@ static void take_pin(uint8_t i, core_pin_input_t *dst) {
 	}
 }
 
-void hal_sampler_take(core_inputs_t *inputs) {
+void hal_sampler_take(pin_samples_t *samples) {
 	uint32_t upstream = hal_sampler_enabled_upstream();
-	memset(inputs->pins, 0, sizeof(inputs->pins));
+	memset(samples->pins, 0, sizeof(samples->pins));
 	bool conflict = false;
 
 	chSysLock();
@@ -278,10 +278,10 @@ void hal_sampler_take(core_inputs_t *inputs) {
 		pin_count = 0;
 		conflict = true;
 	}
-	inputs->sample_tick = sample_tick;
-	inputs->pin_roles = roles;
+	samples->tick = sample_tick;
+	samples->roles = roles;
 	for (uint8_t i = 0; i < pin_count; i++) {
-		take_pin(i, &inputs->pins[i]);
+		take_pin(i, &samples->pins[i]);
 	}
 	chSysUnlock();
 
