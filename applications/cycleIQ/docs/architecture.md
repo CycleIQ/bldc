@@ -339,7 +339,7 @@ reports 0 rpm. Readings must stay within 20 mV of the active zero (or the expect
 while uncalibrated). The original 50 mV bound still applies. These limits
 and the window duration are tuner settings applied at boot.
 
-The window mean becomes the zero. Changes smaller than one ADC count are
+The window mean becomes the zero. Changes smaller than 1 mV are
 ignored. A new zero resets smoothing and raises `store_torque_zero` for one
 tick. Until #54 supplies the stored value, each startup is a first boot.
 `cycleiq_inputs` shows whether the zero is unavailable, stored or measured.
