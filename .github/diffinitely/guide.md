@@ -24,8 +24,15 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 - Review what the PR runs today, in firmware or in host tests. A risk that
   depends on how a later PR might use this code (for example a drive path
   while the command is always 0 A) goes in the agent notes, not in a
-  finding. A defect in a function this PR adds (fail safe, clamping, NaN,
-  units) is a finding even if nothing calls it yet.
+  finding.
+- Code this PR adds that nothing in the firmware calls is itself a
+  `should-fix`: wire it in (the command stays 0 A until the safety chain is
+  complete, `architecture.md` "Principles") or leave it out. A real defect in it (fail safe,
+  clamping, NaN, units) is still a finding.
+- Don't ask for checks the architecture leaves out: parameter range checks
+  inside `core/`, or NULL checks on pointers our own code always passes
+  (`architecture.md` "Principles"). Existing parameter checks stay until boot
+  validation blocks drive; a PR that removes one before that is a finding.
 - Converge. Every round costs Dawid a CI run and a review. Raise everything
   in the first review; later rounds check the fixes and the new commits,
   and never re-raise or upgrade a settled point.
@@ -35,7 +42,7 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 | Severity | Means | Examples |
 | --- | --- | --- |
 | `blocking` | a defect in what this PR runs, must change before merge | UB, a race on shared state, blocking in an ISR, a pin or timer conflict, more assist on bad input, an edit to an upstream file, a missing test for new behaviour |
-| `should-fix` | a real code problem in this PR, not dangerous today | a missing input check, avoidable per-tick work, a wrong unit in a name, a test that misses an edge of new behaviour |
+| `should-fix` | a real code problem in this PR, not dangerous today | a missing check on sensor or bus data, coupling or an abstraction the change doesn't need, code without a caller, avoidable per-tick work, a wrong unit in a name, a test that misses an edge of new behaviour |
 | `nit` | small, optional | comments, docs and wording, a tidier expression |
 
 On a PR labelled `safety`, `should-fix` findings also block, so keep that
@@ -62,7 +69,7 @@ Categories: `bug`, `safety`, `quality`, `perf`.
   lock. Anything wider than 32 bits, or a read-modify-write, shared between
   an ISR and a thread needs a critical section.
 - Array sizes, `sizeof` on pointers vs arrays, string termination, `memcpy`
-  lengths, enum values used as indices without a range check.
+  lengths, sensor or bus data used as an index without a range check.
 - Comments are minimal (AGENTS.md "Comments are minimal"): only the
   non-obvious why, such as a race, a safety reason or a surprising API.
   Never ask for a comment that restates the code; flag one that does as a
@@ -111,9 +118,10 @@ Categories: `bug`, `safety`, `quality`, `perf`.
 - When new code goes through a risky VESC path (an upstream function with side
   effects, internal state, a lock it takes, a thread it assumes), and a
   cycleIQ-side way gives the same behaviour, say so and show the alternative.
-- Configuration: values from `app_configuration` / `mc_configuration` can be
-  changed at runtime by VESC Tool; read them once per tick or copy them, and
-  validate before use.
+- VESC's configuration (`app_configuration` / `mc_configuration`) can be
+  changed at runtime by VESC Tool and our parameter validation doesn't cover
+  it: read it once per tick or copy it, and check it where it is used (the
+  drive gate and the output check do).
 
 ## STM32F4
 
@@ -141,14 +149,21 @@ Categories: `bug`, `safety`, `quality`, `perf`.
 - `core/` modules include no ChibiOS, VESC or STM32 header, keep state in
   structs passed by pointer (no file-level statics), and take time and inputs
   as arguments. `hal/` has no decisions beyond I/O.
-- Fail safe: missing, stale, invalid or contradictory input gives less
-  assist, down to zero, on the default code path. A path that can give more
-  assist on bad data is `blocking` and `safety`.
+- Modules are isolated: each takes only the values it needs, in physical units.
+  Only `core.c` connects them, and only the input layer knows pins, roles and
+  the sampler. Prefer less code, plain structs and plain functions.
+- Fail safe: missing, stale, invalid or contradictory sensor or bus data gives
+  less assist, down to zero, on the default code path. A path that can give
+  more assist on bad data is `blocking` and `safety`.
+- Parameters are validated as a whole before use, and a failure must block
+  drive: the output check catches only an invalid or over-limit command, not a
+  wrong but plausible one.
 - Values are clamped before they reach motor current, duty cycle or speed. A
   NaN or infinite command must give zero.
 - Static memory only; no heap.
 - New or changed modules have host tests in `applications/cycleIQ/tests/`
-  that cover the behaviour, including stale and invalid input.
+  that cover the behaviour, including missing, stale and invalid sensor or bus
+  data where it enters (not NULLs or out-of-range parameters).
 - Style is upstream VESC style (tabs, same-line braces, 120 columns), enforced
   by `format.sh`; don't comment on what the formatter decides.
 - Units in names: `current_a`, `voltage_v`, `speed_kph`, `erpm`, `period_ms`.
