@@ -33,7 +33,7 @@ void motor_temp_step(signal_f32_t *temp_c, const params_t *p, const analog_input
 		return;
 	}
 	float ratio = ntc->voltage_v / ntc->ref_v;
-	// Allow for ADC noise on an open or shorted input. A bad reference fails too.
+	// Allow for ADC noise on an open or shorted input. A zero or non-finite reference fails too.
 	if (!(ratio > RAIL_MARGIN && ratio < 1.0f - RAIL_MARGIN)) {
 		signal_set_invalid(temp_c, now_ms);
 		return;

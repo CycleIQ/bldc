@@ -386,6 +386,20 @@ static void test_zero_boot(void) {
 		hold_voltage(&r, 1.53f, 1);
 		CHECK(!r.t.zero.store);
 	}
+	// Noise under 1 mV doesn't replace the zero; a larger move does.
+	bool stored = false;
+	for (int i = 0; i < 410; i++) {
+		hold_voltage(&r, 1.5309f, 1);
+		stored |= r.t.zero.store;
+	}
+	CHECK(!stored);
+	CHECK_NEAR(r.t.zero.zero_v, 1.53f, 0.0001f);
+	for (int i = 0; i < 410; i++) {
+		hold_voltage(&r, 1.5315f, 1);
+		stored |= r.t.zero.store;
+	}
+	CHECK(stored);
+	CHECK_NEAR(r.t.zero.zero_v, 1.5315f, 0.0002f);
 	// A load outside the stored tolerance must not qualify against the nominal voltage.
 	rig_init(&r);
 	r.in.stored_zero_v = 1.4f;
