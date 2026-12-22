@@ -17,22 +17,14 @@ void core_init(core_state_t *state) {
 }
 
 static void sensors_step(core_state_t *state, const core_inputs_t *in) {
-	uint8_t pin = 0;
-	pas_step(&state->pas, in->params, &in->sensors.pas, in->now_ms);
-
-	signal_status_t source = torque_source(in->params, in->pin_roles.error, &pin);
-	if (source == SIGNAL_OK && in->pins[pin].role == PARAMS_PIN_ROLE_TORQUE_ANALOG) {
-		torque_input_t torque = { .samples = in->pins[pin].analog,
-			.adc_ref_v = in->adc_ref_v,
-			.stored_zero_v = in->stored_torque_zero_v,
-			.recent_pas_edge = state->pas.recent_edge,
-			.cadence_rpm = &state->pas.cadence_rpm };
-		torque_step(&state->torque, in->params, &torque, in->now_ms);
-	} else {
-		torque_set_missing(&state->torque, source != SIGNAL_ABSENT, in->now_ms);
-	}
-
-	wheel_step(&state->wheel, in->params, &in->sensors.wheel, in->now_ms);
+	const sensor_inputs_t *s = &in->sensors;
+	pas_step(&state->pas, in->params, &s->pas, in->now_ms);
+	torque_input_t torque = { .sensor = s->torque,
+		.stored_zero_v = in->stored_torque_zero_v,
+		.recent_pas_edge = state->pas.recent_edge,
+		.cadence_rpm = &state->pas.cadence_rpm };
+	torque_step(&state->torque, in->params, &torque, in->now_ms);
+	wheel_step(&state->wheel, in->params, &s->wheel, in->now_ms);
 
 	brake_input_t brake = { .roles = in->pin_roles.error, .adc_ref_v = in->adc_ref_v };
 	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
@@ -41,14 +33,7 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	}
 	brake_step(&state->brake, in->params, &brake, in->now_ms);
 
-	source = motor_temp_source(in->params, in->pin_roles.error, &pin);
-	if (source == SIGNAL_ABSENT) {
-		signal_set_absent(&state->motor_temp_c);
-	} else if (source == SIGNAL_OK && in->pins[pin].role == in->params->pin_role[pin]) {
-		motor_temp_step(&state->motor_temp_c, in->params, in->pins[pin].analog, in->now_ms);
-	} else {
-		signal_set_invalid(&state->motor_temp_c, in->now_ms);
-	}
+	motor_temp_step(&state->motor_temp_c, in->params, &s->motor_ntc, in->now_ms);
 }
 
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {

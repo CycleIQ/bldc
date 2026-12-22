@@ -27,8 +27,17 @@ typedef struct {
 } pulse_input_t;
 
 typedef struct {
+	uint8_t status;  // signal_status_t
+	bool fresh;      // there were samples since the last tick; voltage_v is 0 otherwise
+	float voltage_v; // their mean
+	float ref_v;     // the voltage the ADC reads as full scale
+} analog_input_t;
+
+typedef struct {
 	pulse_input_t pas;
 	pulse_input_t wheel;
+	analog_input_t torque;
+	analog_input_t motor_ntc;
 } sensor_inputs_t;
 
 #endif

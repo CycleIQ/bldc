@@ -9,7 +9,7 @@
 
 #define REF_V 3.3f
 
-enum { PB6 = 2, PB10, PB11, PC4 };
+enum { PA5, PA6, PB6, PB10, PB11, PC4 };
 
 // The plan, the per-pin samples and the map of one boot, as hal_sampler and
 // hal_inputs hold them.
@@ -46,13 +46,14 @@ static bool take_over(rig_t *r, uint32_t upstream) {
 }
 
 static const sensor_inputs_t *read(rig_t *r) {
-	input_map_read(&r->map, &r->s, &r->in);
+	input_map_read(&r->map, &r->s, REF_V, &r->in);
 	return &r->in;
 }
 
-static bool statuses(rig_t *r, uint8_t pas, uint8_t wheel) {
+static bool statuses(rig_t *r, uint8_t pas, uint8_t wheel, uint8_t torque, uint8_t motor_ntc) {
 	const sensor_inputs_t *in = read(r);
-	return in->pas.status == pas && in->wheel.status == wheel;
+	return in->pas.status == pas && in->wheel.status == wheel && in->torque.status == torque &&
+			in->motor_ntc.status == motor_ntc;
 }
 
 static void test_default_roles_in_physical_units(void) {
@@ -64,23 +65,32 @@ static void test_default_roles_in_physical_units(void) {
 	r.s.pins[PB11].pulse = (sampler_pulse_out_t){
 		.edge_count = 2, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true
 	}; // 1-wire: no direction
+	r.s.pins[PA5].analog = (sampler_analog_t){ .sum = 10 * 2047 + 5, .n = 10 };
 	r.s.pins[PC4].pulse = (sampler_pulse_out_t){
 		.edge_count = 1, .last_edge_tick = 500, .last_period_ticks = 3168, .has_edge = true
 	};
-	CHECK(statuses(&r, SIGNAL_OK, SIGNAL_OK));
+	r.s.pins[PC4].analog = (sampler_analog_t){ .sum = 4 * 1365, .n = 4 };
+	CHECK(statuses(&r, SIGNAL_OK, SIGNAL_OK, SIGNAL_OK, SIGNAL_OK));
 	CHECK(r.in.pas.forward_pulses == 2 && r.in.pas.backward_pulses == 0 && !r.in.pas.backward);
 	CHECK(r.in.pas.period_us == 27800 && r.in.pas.age_us == 1000);
 	CHECK(r.in.wheel.forward_pulses == 1 && r.in.wheel.period_us == 316800 && r.in.wheel.age_us == 50000);
+	CHECK(r.in.torque.fresh && r.in.torque.ref_v == REF_V);
+	CHECK_NEAR(r.in.torque.voltage_v, 1.65f, 1e-5f);
+	CHECK(r.in.motor_ntc.fresh);
+	CHECK_NEAR(r.in.motor_ntc.voltage_v, 1.1f, 1e-5f);
 }
 
-static void test_wheel_role(void) {
+static void test_wheel_and_ntc_on_their_own_pins(void) {
 	rig_t r;
 	no_roles(&r);
 	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_WHEEL;
+	r.p.pin_role[PC4] = PARAMS_PIN_ROLE_MOTOR_NTC;
 	CHECK(boot(&r));
 	r.s.pins[PB11].pulse.edge_count = 7;
-	CHECK(statuses(&r, SIGNAL_ABSENT, SIGNAL_OK));
+	r.s.pins[PC4].analog = (sampler_analog_t){ .sum = 819, .n = 1 };
+	CHECK(statuses(&r, SIGNAL_ABSENT, SIGNAL_OK, SIGNAL_ABSENT, SIGNAL_OK));
 	CHECK(r.in.wheel.forward_pulses == 7);
+	CHECK_NEAR(r.in.motor_ntc.voltage_v, 0.66f, 1e-5f);
 }
 
 // pas_b alone makes the sensor 2-wire, on either side of pas_a; its pulses come on the pas_a pin.
@@ -110,19 +120,29 @@ static void test_two_wire_pas(void) {
 static void test_rejected_roles_are_invalid_and_missing_ones_absent(void) {
 	rig_t r;
 	no_roles(&r);
-	CHECK(boot(&r) && statuses(&r, SIGNAL_ABSENT, SIGNAL_ABSENT));
+	CHECK(boot(&r) && statuses(&r, SIGNAL_ABSENT, SIGNAL_ABSENT, SIGNAL_ABSENT, SIGNAL_ABSENT));
 	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_PAS_B; // without pas_a
 	CHECK(!boot(&r) && r.s.roles.error == PIN_ROLES_ERR_PAS_B_ALONE);
-	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_ABSENT));
+	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_ABSENT, SIGNAL_ABSENT, SIGNAL_ABSENT));
 
 	// One bad role rejects them all; the sensors that aren't configured stay absent.
 	no_roles(&r);
 	params_defaults(&r.p);
 	r.p.pin_role[PB6] = PARAMS_PIN_ROLE_TORQUE_ANALOG;
 	CHECK(!boot(&r) && r.s.roles.error == PIN_ROLES_ERR_CAPABILITY);
-	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_INVALID));
+	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_INVALID, SIGNAL_INVALID, SIGNAL_INVALID));
 	r.p.pin_role[PB11] = PARAMS_PIN_ROLE_NONE;
-	CHECK(!boot(&r) && statuses(&r, SIGNAL_ABSENT, SIGNAL_INVALID));
+	CHECK(!boot(&r) && statuses(&r, SIGNAL_ABSENT, SIGNAL_INVALID, SIGNAL_INVALID, SIGNAL_INVALID));
+
+	// The same sensor on two pins.
+	const uint8_t twice[] = { PARAMS_PIN_ROLE_TORQUE_ANALOG, PARAMS_PIN_ROLE_MOTOR_NTC };
+	for (unsigned i = 0; i < sizeof(twice) / sizeof(twice[0]); i++) {
+		no_roles(&r);
+		r.p.pin_role[PA5] = r.p.pin_role[PA6] = twice[i];
+		CHECK(!boot(&r) && r.s.roles.error == PIN_ROLES_ERR_DUPLICATE_ROLE);
+		CHECK(statuses(&r, SIGNAL_ABSENT, SIGNAL_ABSENT, i == 0 ? SIGNAL_INVALID : SIGNAL_ABSENT,
+				i == 1 ? SIGNAL_INVALID : SIGNAL_ABSENT));
+	}
 
 	// The rejection counts even if a pin still carries its role.
 	no_roles(&r);
@@ -146,12 +166,29 @@ static void test_upstream_conflict_while_running(void) {
 	r.s.pins[PB11].pulse =
 			(sampler_pulse_out_t){ .edge_count = 1, .last_edge_tick = 990, .last_period_ticks = 278, .has_edge = true };
 	r.s.pins[PC4].pulse = r.s.pins[PB11].pulse;
+	r.s.pins[PA5].analog = r.s.pins[PC4].analog = (sampler_analog_t){ .sum = 2047, .n = 1 };
 	CHECK(!take_over(&r, PIN_UPSTREAM_SERVO_ICU)); // owns PB6, which has no role
-	CHECK(statuses(&r, SIGNAL_OK, SIGNAL_OK));
+	CHECK(statuses(&r, SIGNAL_OK, SIGNAL_OK, SIGNAL_OK, SIGNAL_OK));
 
 	CHECK(take_over(&r, PIN_UPSTREAM_I2C2) && r.s.roles.error == PIN_ROLES_ERR_UPSTREAM);
-	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_INVALID));
+	CHECK(statuses(&r, SIGNAL_INVALID, SIGNAL_INVALID, SIGNAL_INVALID, SIGNAL_INVALID));
 	CHECK(r.in.pas.forward_pulses == 0 && r.in.pas.age_us == INPUT_NO_PULSE);
+	CHECK(!r.in.torque.fresh && r.in.torque.voltage_v == 0.0f);
+}
+
+static void test_ticks_without_samples(void) {
+	rig_t r;
+	no_roles(&r);
+	params_defaults(&r.p);
+	CHECK(boot(&r));
+	const sensor_inputs_t *in = read(&r);
+	CHECK(in->torque.status == SIGNAL_OK && !in->torque.fresh && in->torque.voltage_v == 0.0f);
+	CHECK(in->torque.ref_v == REF_V);
+	CHECK(in->pas.status == SIGNAL_OK && in->pas.forward_pulses == 0);
+
+	r.s.pins[PA5].analog = (sampler_analog_t){ .sum = UINT16_MAX * 4095U, .n = UINT16_MAX };
+	CHECK(read(&r)->torque.fresh);
+	CHECK_NEAR(r.in.torque.voltage_v, REF_V, 1e-5f);
 }
 
 static void test_pulse_age_across_the_wrap_and_past_the_range(void) {
@@ -214,10 +251,11 @@ static void test_very_old_pulses_in_core(void) {
 
 void run_input_map_tests(void) {
 	RUN_TEST(test_default_roles_in_physical_units);
-	RUN_TEST(test_wheel_role);
+	RUN_TEST(test_wheel_and_ntc_on_their_own_pins);
 	RUN_TEST(test_two_wire_pas);
 	RUN_TEST(test_rejected_roles_are_invalid_and_missing_ones_absent);
 	RUN_TEST(test_upstream_conflict_while_running);
+	RUN_TEST(test_ticks_without_samples);
 	RUN_TEST(test_pulse_age_across_the_wrap_and_past_the_range);
 	RUN_TEST(test_very_old_pulses_in_core);
 }

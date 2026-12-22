@@ -117,7 +117,7 @@ static void rig_tick(rig_t *r) {
 	sampler_pulse_take(r->two_wire ? &r->quad.out : &r->one.out, &pin->pulse);
 	r->edges += pin->pulse.edge_count;
 	sensor_inputs_t in;
-	input_map_read(&r->map, &samples, &in);
+	input_map_read(&r->map, &samples, 3.3f, &in);
 	in.pas.status = r->status;
 	pas_step(&r->pas, &r->p, &in.pas, ++r->now_ms);
 }

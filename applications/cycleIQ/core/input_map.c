@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "input_plan.h"
+
 void input_map_init(input_map_t *map, const params_t *p) {
 	memset(map, INPUT_MAP_NONE, sizeof(*map));
 	for (uint8_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
@@ -12,8 +14,10 @@ void input_map_init(input_map_t *map, const params_t *p) {
 				map->pas = i;
 			}
 			break;
-		case PARAMS_PIN_ROLE_WHEEL:
-		case PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL: map->wheel = i; break;
+		case PARAMS_PIN_ROLE_WHEEL: map->wheel = i; break;
+		case PARAMS_PIN_ROLE_TORQUE_ANALOG: map->torque = i; break;
+		case PARAMS_PIN_ROLE_MOTOR_NTC: map->motor_ntc = i; break;
+		case PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL: map->motor_ntc = map->wheel = i; break;
 		default: break;
 		}
 	}
@@ -48,6 +52,19 @@ static pulse_input_t read_pulse(const pin_samples_t *s, uint8_t pin) {
 	return in;
 }
 
-void input_map_read(const input_map_t *map, const pin_samples_t *samples, sensor_inputs_t *out) {
-	*out = (sensor_inputs_t){ .pas = read_pulse(samples, map->pas), .wheel = read_pulse(samples, map->wheel) };
+static analog_input_t read_analog(const pin_samples_t *s, uint8_t pin, float ref_v) {
+	analog_input_t in = { .status = pin_status(s, pin), .ref_v = ref_v };
+	if (in.status == SIGNAL_OK && s->pins[pin].analog.n > 0) {
+		const sampler_analog_t *a = &s->pins[pin].analog;
+		in.fresh = true;
+		in.voltage_v = (float)a->sum / (float)a->n / (float)INPUT_PLAN_ADC_MAX * ref_v;
+	}
+	return in;
+}
+
+void input_map_read(const input_map_t *map, const pin_samples_t *samples, float adc_ref_v, sensor_inputs_t *out) {
+	*out = (sensor_inputs_t){ .pas = read_pulse(samples, map->pas),
+		.wheel = read_pulse(samples, map->wheel),
+		.torque = read_analog(samples, map->torque, adc_ref_v),
+		.motor_ntc = read_analog(samples, map->motor_ntc, adc_ref_v) };
 }

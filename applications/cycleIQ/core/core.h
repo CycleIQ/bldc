@@ -54,7 +54,7 @@ typedef struct {
 	bool app_output_disabled;   // app_is_output_disabled()
 	float stored_torque_zero_v; // boot snapshot, 0 until storage (#54)
 	sensor_inputs_t sensors;
-	// The rest is for the sensors that have no named input yet.
+	// The rest is for the brake, which has no named input yet.
 	float adc_ref_v; // pin voltage at full ADC scale
 	// error != PIN_ROLES_OK is an input fault: the roles were rejected and no pin is sampled.
 	pin_roles_result_t pin_roles;

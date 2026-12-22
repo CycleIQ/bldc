@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "input_plan.h"
-
+// A new zero closer to the last one than this is noise, not worth a write.
+#define ZERO_STORE_MIN_V 0.001f
 #define RPM_TO_RAD_PER_S (2.0f * 3.14159265f / 60.0f)
 
 // From the datasheets: T15/T17 14.7 mV/Nm; T9 0.025 V/kgf on a 175 mm crank.
@@ -19,23 +19,6 @@ void torque_init(torque_t *t) {
 		return;
 	}
 	memset(t, 0, sizeof(*t));
-}
-
-signal_status_t torque_source(const params_t *p, pin_roles_error_t roles, uint8_t *pin) {
-	if (p == NULL || pin == NULL) {
-		return SIGNAL_INVALID;
-	}
-	signal_status_t status = SIGNAL_ABSENT;
-	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
-		if (p->pin_role[i] == PARAMS_PIN_ROLE_TORQUE_ANALOG) {
-			if (status == SIGNAL_OK) {
-				return SIGNAL_INVALID;
-			}
-			*pin = (uint8_t)i;
-			status = SIGNAL_OK;
-		}
-	}
-	return status == SIGNAL_OK && roles != PIN_ROLES_OK ? SIGNAL_INVALID : status;
 }
 
 float torque_slope_nm_per_v(const params_t *p) {
@@ -64,7 +47,7 @@ static bool zero_allowed(torque_zero_t *z, const params_t *p, const torque_input
 	const signal_f32_t *rpm = in->cadence_rpm;
 	bool stopped = signal_ok(rpm, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && rpm->value == 0.0f;
 	bool no_pas = rpm == NULL || rpm->status == SIGNAL_ABSENT;
-	if (!z->boot_started && in->samples.n > 0) {
+	if (!z->boot_started && in->sensor.fresh) {
 		z->boot_started = true;
 		z->boot_ms = now_ms;
 	}
@@ -93,7 +76,7 @@ static void measure_zero(torque_zero_t *z, const params_t *p, const torque_input
 		z->collecting = false;
 		return;
 	}
-	if (in->samples.n == 0) {
+	if (!in->sensor.fresh) {
 		return;
 	}
 	if (!z->collecting) {
@@ -118,18 +101,15 @@ static void measure_zero(torque_zero_t *z, const params_t *p, const torque_input
 	z->collecting = false;
 	z->boot_done = true;
 	z->measured = true;
-	// Ignore sub-count noise to avoid repeated writes at rest.
-	if (!z->zero_valid || fabsf(mean - z->zero_v) >= in->adc_ref_v / (float)INPUT_PLAN_ADC_MAX) {
+	if (!z->zero_valid || fabsf(mean - z->zero_v) >= ZERO_STORE_MIN_V) {
 		z->zero_v = mean;
 		z->zero_valid = true;
 		z->store = true;
 	}
 }
 
-void torque_set_missing(torque_t *t, bool invalid, uint32_t now_ms) {
-	if (t == NULL) {
-		return;
-	}
+// No reading: both signals ABSENT, or INVALID, and the filters reset.
+static void set_missing(torque_t *t, bool invalid, uint32_t now_ms) {
 	t->zero.store = false;
 	t->zero.collecting = false;
 	if (invalid) {
@@ -197,16 +177,21 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 	if (t == NULL) {
 		return;
 	}
+	if (p != NULL && in != NULL && in->sensor.status == SIGNAL_ABSENT) {
+		set_missing(t, false, now_ms);
+		return;
+	}
 	t->zero.store = false;
 	float slope = torque_slope_nm_per_v(p);
-	float ref_v = in != NULL ? in->adc_ref_v : 0.0f;
-	if (in == NULL || slope <= 0.0f || p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS || !isfinite(ref_v) ||
+	float ref_v = in != NULL ? in->sensor.ref_v : 0.0f;
+	if (in == NULL || in->sensor.status != SIGNAL_OK || slope <= 0.0f ||
+			p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS || !isfinite(ref_v) ||
 			ref_v <= 2.0f * TORQUE_RAIL_MARGIN_V || !zero_params_ok(p) ||
 			(in->stored_zero_v != 0.0f &&
 					!(in->stored_zero_v >= TORQUE_RAIL_MARGIN_V &&
 							in->stored_zero_v <= ref_v - TORQUE_RAIL_MARGIN_V)) ||
 			(t->zero.zero_valid && t->zero.zero_v > ref_v - TORQUE_RAIL_MARGIN_V)) {
-		torque_set_missing(t, true, now_ms);
+		set_missing(t, true, now_ms);
 		return;
 	}
 	bool calibrate = zero_allowed(&t->zero, p, in, now_ms);
@@ -217,17 +202,17 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 	if (t->zero.collecting && now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
 		t->zero.collecting = false;
 	}
-	if (in->samples.n > 0) {
-		t->voltage_v = (float)in->samples.sum / (float)in->samples.n / (float)INPUT_PLAN_ADC_MAX * ref_v;
+	if (in->sensor.fresh) {
+		t->voltage_v = in->sensor.voltage_v;
 		t->voltage_ms = now_ms;
 	} else if ((!t->running && !t->zero.collecting) || now_ms - t->voltage_ms > TORQUE_MAX_GAP_MS) {
-		torque_set_missing(t, true, now_ms);
+		set_missing(t, true, now_ms);
 		return;
 	}
 	// A broken wire or short sits at a rail; at the top rail it would read as full torque.
 	float voltage_v = t->voltage_v;
 	if (voltage_v < TORQUE_RAIL_MARGIN_V || voltage_v > ref_v - TORQUE_RAIL_MARGIN_V) {
-		torque_set_missing(t, true, now_ms);
+		set_missing(t, true, now_ms);
 		t->voltage_v = voltage_v;
 		return;
 	}

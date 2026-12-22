@@ -53,7 +53,7 @@ void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->app_output_disabled = app_is_output_disabled();
 	inputs->adc_ref_v = (float)V_REG;
 	hal_sampler_take(samples);
-	input_map_read(&input_map, samples, &inputs->sensors);
+	input_map_read(&input_map, samples, inputs->adc_ref_v, &inputs->sensors);
 	inputs->pin_roles = samples->roles;
 	memcpy(inputs->pins, samples->pins, sizeof(inputs->pins));
 }
