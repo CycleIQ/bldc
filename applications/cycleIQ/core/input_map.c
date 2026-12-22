@@ -8,7 +8,7 @@ _Static_assert(INPUT_BRAKE_LEVERS_MAX >= PIN_ROLES_MAX_PINS, "every pin can be a
 
 void input_map_init(input_map_t *map, const params_t *p) {
 	memset(map, INPUT_MAP_NONE, sizeof(*map));
-	map->lever_count = 0;
+	map->brake_lever_count = 0;
 	for (uint8_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
 		switch (p->pin_role[i]) {
 		case PARAMS_PIN_ROLE_PAS_A: map->pas = i; break;
@@ -20,7 +20,7 @@ void input_map_init(input_map_t *map, const params_t *p) {
 		case PARAMS_PIN_ROLE_WHEEL: map->wheel = i; break;
 		case PARAMS_PIN_ROLE_TORQUE_ANALOG: map->torque = i; break;
 		case PARAMS_PIN_ROLE_BRAKE_ANALOG: map->brake_analog = i; break;
-		case PARAMS_PIN_ROLE_BRAKE_DIGITAL: map->levers[map->lever_count++] = i; break;
+		case PARAMS_PIN_ROLE_BRAKE_DIGITAL: map->brake_levers[map->brake_lever_count++] = i; break;
 		case PARAMS_PIN_ROLE_MOTOR_NTC: map->motor_ntc = i; break;
 		case PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL: map->motor_ntc = map->wheel = i; break;
 		default: break;
@@ -67,10 +67,10 @@ static analog_input_t read_analog(const pin_samples_t *s, uint8_t pin, float ref
 	return in;
 }
 
-static brake_levers_input_t read_levers(const pin_samples_t *s, const input_map_t *map) {
-	brake_levers_input_t in = { .status = SIGNAL_ABSENT, .count = map->lever_count };
-	for (uint8_t i = 0; i < map->lever_count; i++) {
-		uint8_t pin = map->levers[i];
+static brake_levers_input_t read_brake_levers(const pin_samples_t *s, const input_map_t *map) {
+	brake_levers_input_t in = { .status = SIGNAL_ABSENT, .count = map->brake_lever_count };
+	for (uint8_t i = 0; i < map->brake_lever_count; i++) {
+		uint8_t pin = map->brake_levers[i];
 		if (in.status != SIGNAL_INVALID) {
 			in.status = pin_status(s, pin);
 		}
@@ -85,6 +85,6 @@ void input_map_read(const input_map_t *map, const pin_samples_t *samples, float 
 		.wheel = read_pulse(samples, map->wheel),
 		.torque = read_analog(samples, map->torque, adc_ref_v),
 		.brake_analog = read_analog(samples, map->brake_analog, adc_ref_v),
-		.brake_digital = read_levers(samples, map),
+		.brake_digital = read_brake_levers(samples, map),
 		.motor_ntc = read_analog(samples, map->motor_ntc, adc_ref_v) };
 }
