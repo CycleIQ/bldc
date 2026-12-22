@@ -85,8 +85,8 @@ rule.
    calls each with `RUN_TEST`.
 3. Declare `run_<module>_tests()` in `test.h` and call it from `main()` in
    `test_main.c`.
-4. Call the module from `core_step()` in the same PR: no code lands without a
-   caller in the firmware.
+4. Wire the module into its caller in the same PR (usually `core_step()`, or the
+   glue for the input layer): no code lands without a caller in the firmware.
 
 ## Scenario tests
 
