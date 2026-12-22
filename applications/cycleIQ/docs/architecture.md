@@ -19,9 +19,10 @@ and this file gets fixed.
   own host test. It takes only the values it needs, in physical units, and
   doesn't know where they come from. Only `core.c` connects modules, by calling
   them in order; its own logic is the drive gate and the output check. Only the
-  input layer (`pin_roles`, `input_plan`, `sampler`, `input_map` and the glue)
-  knows pins, roles and the sampler. A file that grows past about 600 lines gets
-  an issue to split it.
+  input layer (`pin_roles`, `input_plan`, `sampler`, `input_map`, the diagnostic
+  `inputs_view` and the glue) knows pins, roles and the sampler;
+  `tests/check_core.py` enforces that. A file that grows past about 600 lines
+  gets an issue to split it.
 - **Nothing ahead of its use.** Code lands with its caller in the firmware, and
   an abstraction with its second user. New work extends the path from pedal to
   motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
