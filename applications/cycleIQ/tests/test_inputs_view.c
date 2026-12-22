@@ -4,10 +4,10 @@
 
 #include <string.h>
 
-static core_inputs_t tick(uint32_t sample_tick) {
-	core_inputs_t in;
+static pin_samples_t tick(uint32_t sample_tick) {
+	pin_samples_t in;
 	memset(&in, 0, sizeof(in));
-	in.sample_tick = sample_tick;
+	in.tick = sample_tick;
 	return in;
 }
 
@@ -15,7 +15,7 @@ static void test_edges_accumulate_and_period_follows_the_last_tick(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
 
-	core_inputs_t in = tick(1000);
+	pin_samples_t in = tick(1000);
 	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
 	in.pins[4].pulse = (sampler_pulse_out_t){ .edge_count = 2,
 		.reverse_edge_count = 1,
@@ -40,7 +40,7 @@ static void test_edges_accumulate_and_period_follows_the_last_tick(void) {
 static void test_edge_age_wraps_and_is_zero_without_an_edge(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
-	core_inputs_t in = tick(5);
+	pin_samples_t in = tick(5);
 	in.pins[0].pulse = (sampler_pulse_out_t){ .last_edge_tick = UINT32_MAX - 4, .has_edge = true };
 	inputs_view_fold(&v, &in);
 	CHECK(v.pins[0].edge_age_ticks == 10);
@@ -53,7 +53,7 @@ static void test_edge_age_wraps_and_is_zero_without_an_edge(void) {
 static void test_analog_average_is_kept_through_a_tick_without_samples(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
-	core_inputs_t in = tick(10);
+	pin_samples_t in = tick(10);
 	in.pins[5].role = PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL;
 	in.pins[5].analog = (sampler_analog_t){ .sum = 10 * 2000 + 5, .n = 10 };
 	inputs_view_fold(&v, &in);
@@ -68,7 +68,7 @@ static void test_analog_average_is_kept_through_a_tick_without_samples(void) {
 static void test_rejected_roles_show_with_totals_kept(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
-	core_inputs_t in = tick(10);
+	pin_samples_t in = tick(10);
 	in.pins[4].role = PARAMS_PIN_ROLE_PAS_A;
 	in.pins[4].pulse.edge_count = 7;
 	in.pins[6].level = SAMPLER_LEVEL_UNKNOWN;
@@ -77,7 +77,7 @@ static void test_rejected_roles_show_with_totals_kept(void) {
 
 	// A runtime conflict: nothing sampled, the error and pin come through.
 	in = tick(20);
-	in.pin_roles = (pin_roles_result_t){ PIN_ROLES_ERR_UPSTREAM, 4 };
+	in.roles = (pin_roles_result_t){ PIN_ROLES_ERR_UPSTREAM, 4 };
 	inputs_view_fold(&v, &in);
 	CHECK(v.roles.error == PIN_ROLES_ERR_UPSTREAM && v.roles.pin == 4);
 	CHECK(v.pins[4].role == PARAMS_PIN_ROLE_NONE && v.pins[4].edges == 7);
@@ -86,7 +86,7 @@ static void test_rejected_roles_show_with_totals_kept(void) {
 static void test_null_arguments(void) {
 	inputs_view_t v;
 	memset(&v, 0, sizeof(v));
-	core_inputs_t in = tick(1);
+	pin_samples_t in = tick(1);
 	in.pins[0].pulse.edge_count = 1;
 	inputs_view_fold(NULL, &in);
 	inputs_view_fold(&v, NULL);

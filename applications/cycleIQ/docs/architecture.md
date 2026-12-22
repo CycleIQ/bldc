@@ -79,7 +79,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `pin_roles` | validates role assignments against the board capability table |
 | `sampler` | the per-sample step of each input channel kind for the TIM7 ISR, and the hand-off struct (see [Input capture](#input-capture)) |
 | `input_plan` | validated pin roles → one sampler channel per pin, with the parameters as integer sample and ADC counts |
-| `inputs_view` | folds each tick's pin inputs and sensor signals into what `cycleiq_inputs` shows |
+| `inputs_view` | folds each tick's pin samples and sensor signals into what `cycleiq_inputs` shows |
 | `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
 | `brake` | brake pin levels and voltages → braking; an analog brake at a rail is invalid |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
@@ -372,8 +372,8 @@ The ISR:
 
 ### What it hands the control thread
 
-No rings, only counters and sums, copied and cleared by `hal_inputs` under a
-brief `chSysLock` once per tick:
+No rings, only counters and sums, copied and cleared by `hal_sampler_take()`
+under a brief `chSysLock` once per tick:
 
 | Channel | Fields |
 | --- | --- |

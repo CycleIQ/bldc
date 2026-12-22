@@ -11,6 +11,7 @@
 #include "core/core.h"
 
 void hal_inputs_init(void);
-void hal_inputs_read(core_inputs_t *inputs);
+// samples gets the per-pin data the sensor inputs were built from, for cycleiq_inputs.
+void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples);
 
 #endif
