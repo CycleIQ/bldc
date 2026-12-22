@@ -11,6 +11,7 @@ int main(void) {
 	run_sampler_tests();
 	run_pin_roles_tests();
 	run_input_plan_tests();
+	run_input_map_tests();
 	run_inputs_view_tests();
 	run_modes_tests();
 	run_assist_tests();

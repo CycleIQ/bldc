@@ -16,6 +16,9 @@ Fails (exit 1) and names the file and line when a core/ file:
   functions, types and `const` objects (`static const float k[]`,
   `static const char *const name`) are fine. A pointer to const that is
   itself writable (`static const char *p`) is a variable and fails.
+- reaches an input layer header, directly or through another header, without
+  being part of the input layer (INPUT_LAYER). Every other module gets named
+  inputs (core/inputs.h) and knows nothing about pins, roles or the sampler.
 
 The parse is a small tokenizer, not a C compiler: comments, strings and
 preprocessor lines are skipped and declarations are found at brace depth 0.
@@ -35,6 +38,9 @@ ALLOWED_SYSTEM_HEADERS = {
     "stdint.h",
     "string.h",
 }
+
+# The modules that know about board pins, their roles and the sampler.
+INPUT_LAYER = {"pin_roles", "sampler", "input_plan", "input_map", "inputs_view"}
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]')
 TOKEN_RE = re.compile(r"[A-Za-z_]\w*|\d[\w.]*|\S")
@@ -78,6 +84,27 @@ def check_includes(path, text, core_headers):
         elif kind == '"' and name not in core_headers:
             errors.append(f'{path}:{lineno}: includes "{name}", not a header in core/')
     return errors
+
+
+def check_input_layer(core_dir, includes):
+    """includes: {file name: names in its quoted includes}, for all of core/."""
+    errors = []
+    for name in includes:
+        if os.path.splitext(name)[0] in INPUT_LAYER:
+            continue
+        reached, todo = set(), [name]
+        while todo:
+            new = set(includes.get(todo.pop(), ())) - reached
+            reached |= new
+            todo += new
+        for header in sorted(h for h in reached if os.path.splitext(h)[0] in INPUT_LAYER):
+            errors.append(f"{os.path.join(core_dir, name)}: reaches {header}; only the input layer may")
+    return errors
+
+
+def quoted_includes(raw):
+    matches = map(INCLUDE_RE.match, strip_comments_and_strings(raw, keep_strings=True).splitlines())
+    return [m.group(2) for m in matches if m and m.group(1) == '"']
 
 
 def top_level_statements(text):
@@ -159,12 +186,6 @@ def check_statics(path, text):
     return errors
 
 
-def check_file(path, core_headers):
-    with open(path, encoding="utf-8") as f:
-        raw = f.read()
-    return check_source(path, raw, core_headers)
-
-
 def check_source(path, raw, core_headers):
     includes = check_includes(path, strip_comments_and_strings(raw, keep_strings=True), core_headers)
     return includes + check_statics(path, strip_comments_and_strings(raw))
@@ -174,10 +195,14 @@ def check_dir(core_dir):
     names = sorted(os.listdir(core_dir))
     core_headers = {n for n in names if n.endswith(".h")}
     sources = [n for n in names if n.endswith((".c", ".h"))]
-    errors = []
+    errors, includes = [], {}
     for name in sources:
-        errors += check_file(os.path.join(core_dir, name), core_headers)
-    return sources, errors
+        path = os.path.join(core_dir, name)
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+        errors += check_source(path, raw, core_headers)
+        includes[name] = quoted_includes(raw)
+    return sources, errors + check_input_layer(core_dir, includes)
 
 
 SELF_TEST_CASES = [
@@ -205,15 +230,33 @@ SELF_TEST_CASES = [
     (True, "static volatile\n\tuint32_t ticks;\n"),
 ]
 
+# The files of a core/, and those that must fail the input layer rule.
+INPUT_LAYER_CASE = {
+    "sampler.h": "",
+    "input_plan.h": '#include "sampler.h"\n',
+    "input_plan.c": '#include "input_plan.h"\n',
+    "inputs.h": '// #include "sampler.h"\n#include <stdint.h>\n',
+    "pas.h": '#include "inputs.h"\n',
+    "pas.c": '#include "pas.h"\n',
+    "wheel.h": '#include "sampler.h"\n',
+    "speed.h": '#include "wheel.h"\n',
+    "speed.c": '#include "speed.h"\n',
+}
+INPUT_LAYER_FAILS = {"wheel.h", "speed.h", "speed.c"}
+
 
 def self_test():
     failures = 0
+    errors = check_input_layer("", {name: quoted_includes(src) for name, src in INPUT_LAYER_CASE.items()})
+    if {e.split(":")[0] for e in errors} != INPUT_LAYER_FAILS:
+        failures += 1
+        print(f"check_core self-test FAIL (input layer): {errors}")
     for expect_fail, src in SELF_TEST_CASES:
         errors = check_source("case", src, {"signal.h"})
         if bool(errors) != expect_fail:
             failures += 1
             print(f"check_core self-test FAIL (expected {'errors' if expect_fail else 'none'}): {src!r} -> {errors}")
-    print(f"check_core self-test: {len(SELF_TEST_CASES)} cases, {failures} failed")
+    print(f"check_core self-test: {len(SELF_TEST_CASES) + 1} cases, {failures} failed")
     return failures == 0
 
 
@@ -230,7 +273,7 @@ def main(argv):
     if errors:
         print(f"check_core: {len(errors)} problem(s) in core/; see the rules at the top of check_core.py")
         return 1
-    print(f"check_core: {len(sources)} core/ files are pure (allowed includes, no mutable file-level variables)")
+    print(f"check_core: {len(sources)} core/ files are pure (allowed includes, no mutable file-level variables, no pins outside the input layer)")
     return 0
 
 

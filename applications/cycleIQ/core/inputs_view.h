@@ -1,11 +1,12 @@
 /*
- * inputs_view: what cycleiq_inputs shows, folded from each tick's
- * core_inputs_t by the control thread. Totals run since the view was zeroed.
+ * inputs_view: what cycleiq_inputs shows, folded from each tick's pin samples
+ * and core_state_t by the control thread. Totals run since the view was zeroed.
  */
 #ifndef CYCLEIQ_CORE_INPUTS_VIEW_H
 #define CYCLEIQ_CORE_INPUTS_VIEW_H
 
 #include "core.h"
+#include "input_map.h"
 
 typedef struct {
 	uint8_t role;
@@ -62,7 +63,7 @@ typedef struct {
 } inputs_view_t;
 
 // A NULL argument does nothing.
-void inputs_view_fold(inputs_view_t *view, const core_inputs_t *in);
+void inputs_view_fold(inputs_view_t *view, const pin_samples_t *samples);
 
 // The sensor signals core_step() derived; call after it. A NULL argument does nothing.
 void inputs_view_fold_signals(inputs_view_t *view, const core_state_t *state);

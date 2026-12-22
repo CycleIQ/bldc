@@ -13,8 +13,10 @@
 static systime_t last_system_ticks;
 static uint32_t pending_ticks;
 static uint32_t now_ms;
+static input_map_t input_map;
 
-void hal_inputs_init(void) {
+void hal_inputs_init(const params_t *p) {
+	input_map_init(&input_map, p);
 	last_system_ticks = chVTGetSystemTimeX();
 	pending_ticks = 0;
 	now_ms = 0;
@@ -29,7 +31,7 @@ static uint32_t clock_ms(void) {
 	return now_ms;
 }
 
-void hal_inputs_read(core_inputs_t *inputs) {
+void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->now_ms = clock_ms();
 	inputs->erpm = mc_interface_get_rpm();
 	inputs->duty = mc_interface_get_duty_cycle_now();
@@ -47,6 +49,6 @@ void hal_inputs_read(core_inputs_t *inputs) {
 	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
 	inputs->timeout_brake_current_a = timeout_get_brake_current();
 	inputs->app_output_disabled = app_is_output_disabled();
-	inputs->adc_ref_v = (float)V_REG;
-	hal_sampler_take(inputs);
+	hal_sampler_take(samples);
+	input_map_read(&input_map, samples, (float)V_REG, &inputs->sensors);
 }

@@ -2,13 +2,13 @@
 
 #include <stddef.h>
 
-void inputs_view_fold(inputs_view_t *view, const core_inputs_t *in) {
-	if (view == NULL || in == NULL) {
+void inputs_view_fold(inputs_view_t *view, const pin_samples_t *samples) {
+	if (view == NULL || samples == NULL) {
 		return;
 	}
-	view->roles = in->pin_roles;
+	view->roles = samples->roles;
 	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
-		const core_pin_input_t *src = &in->pins[i];
+		const pin_sample_t *src = &samples->pins[i];
 		pin_view_t *v = &view->pins[i];
 		v->role = src->role;
 		v->level = src->level;
@@ -16,7 +16,7 @@ void inputs_view_fold(inputs_view_t *view, const core_inputs_t *in) {
 		v->edges += src->pulse.edge_count;
 		v->reverse_edges += src->pulse.reverse_edge_count;
 		v->period_ticks = src->pulse.last_period_ticks;
-		v->edge_age_ticks = src->pulse.has_edge ? in->sample_tick - src->pulse.last_edge_tick : 0;
+		v->edge_age_ticks = src->pulse.has_edge ? samples->tick - src->pulse.last_edge_tick : 0;
 		if (src->analog.n > 0) {
 			v->analog_avg = (uint16_t)(src->analog.sum / src->analog.n);
 		}

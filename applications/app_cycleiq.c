@@ -55,6 +55,7 @@ static params_t params;
 
 static core_state_t core_state;
 static core_inputs_t core_inputs;
+static pin_samples_t pin_samples;
 static core_outputs_t core_outputs;
 
 static void terminal_status(int argc, const char **argv);
@@ -120,8 +121,8 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	chSysUnlock();
 }
 
-static void record_inputs(const core_inputs_t *in, const core_state_t *state) {
-	inputs_view_fold(&inputs_view, in);
+static void record_inputs(const pin_samples_t *samples, const core_state_t *state) {
+	inputs_view_fold(&inputs_view, samples);
 	inputs_view_fold_signals(&inputs_view, state);
 	if (view_requested && !view_ready) {
 		inputs_view_copy = inputs_view;
@@ -135,7 +136,7 @@ static THD_FUNCTION(control_thread, arg) {
 
 	core_init(&core_state);
 	core_inputs.params = &params;
-	hal_inputs_init();
+	hal_inputs_init(&params);
 	hal_motor_init();
 
 	const systime_t period = MS2ST(CYCLEIQ_TICK_PERIOD_MS);
@@ -145,11 +146,11 @@ static THD_FUNCTION(control_thread, arg) {
 	while (!chThdShouldTerminateX()) {
 		uint32_t tick_start = timer_time_now();
 
-		hal_inputs_read(&core_inputs);
+		hal_inputs_read(&core_inputs, &pin_samples);
 		core_step(&core_state, &core_inputs, &core_outputs);
 		bool driving = hal_motor_apply(&core_outputs);
 		// After core_step() for this tick's sensor signals, after apply so it doesn't delay the command.
-		record_inputs(&core_inputs, &core_state);
+		record_inputs(&pin_samples, &core_state);
 
 		uint32_t tick_timer = timer_time_now() - tick_start;
 		systime_t now = chVTGetSystemTimeX();
@@ -281,7 +282,7 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else if (pas->cadence_rpm.status == SIGNAL_ABSENT) {
 		commands_printf("  pas:      none (no pas_a role)");
 	} else {
-		commands_printf("  pas:      INVALID (roles rejected or not sampled, or pas_sensor doesn't match them)");
+		commands_printf("  pas:      INVALID (roles rejected or not sampled)");
 	}
 
 	const torque_view_t *torque = &view->torque;

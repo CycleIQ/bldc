@@ -55,7 +55,6 @@ typedef enum {
 	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S,
 	PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
 	PARAMS_ID_PAS_MAGNETS,
-	PARAMS_ID_PAS_SENSOR,
 	PARAMS_ID_PAS_START_PULSES,
 	PARAMS_ID_PAS_STOP_DELAY_MS,
 	PARAMS_ID_PAS_CADENCE_MIN_RPM,
@@ -140,12 +139,6 @@ typedef enum {
 	PARAMS_PIN_PULL_DOWN,
 	PARAMS_PIN_PULL_NONE,
 } params_pin_pull_t;
-
-// pas_sensor: values of params_t.pas_sensor
-typedef enum {
-	PARAMS_PAS_SENSOR_ONE_WIRE,
-	PARAMS_PAS_SENSOR_TWO_WIRE,
-} params_pas_sensor_t;
 
 // brake_digital_active: values of params_t.brake_digital_active
 typedef enum {
@@ -288,10 +281,6 @@ typedef struct {
 	// PAS: magnets (pulses on one line) per crank revolution
 	// range 1..64, default 36, access tuner, apply live
 	uint8_t pas_magnets;
-
-	// PAS: sensor type; must match the pin roles (two_wire needs pas_b), else PAS is invalid
-	// range one_wire..two_wire, default one_wire, access tuner, apply boot, enum params_pas_sensor_t
-	uint8_t pas_sensor;
 
 	// PAS: forward pulses, each within the stop delay, before pedalling starts
 	// range 1..64, default 9, access tuner, apply live

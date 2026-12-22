@@ -3,8 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
-// rpm = 60 s / (period * magnets), with the period in sampler ticks.
-#define PAS_RPM_TICKS (60.0f * 1000000.0f / (float)SAMPLER_TICK_US)
+#define US_PER_MIN 60000000.0f
 // Weight of each new period in the smoothed one. One sample of jitter is 0.7%
 // of a 120 rpm, 36-magnet period; smoothing keeps cadence well inside 1%.
 #define PAS_PERIOD_ALPHA 0.25f
@@ -19,36 +18,10 @@ void pas_init(pas_t *pas) {
 	memset(pas, 0, sizeof(*pas));
 }
 
-pas_source_t pas_source(const params_t *p, pin_roles_error_t roles, uint8_t *pin) {
-	if (p == NULL) {
-		return PAS_SOURCE_INVALID;
-	}
-	size_t a = PIN_ROLES_MAX_PINS;
-	size_t b = PIN_ROLES_MAX_PINS;
-	for (size_t i = 0; i < PIN_ROLES_MAX_PINS; i++) {
-		if (p->pin_role[i] == PARAMS_PIN_ROLE_PAS_A && a == PIN_ROLES_MAX_PINS) {
-			a = i;
-		} else if (p->pin_role[i] == PARAMS_PIN_ROLE_PAS_B && b == PIN_ROLES_MAX_PINS) {
-			b = i;
-		}
-	}
-	if (a == PIN_ROLES_MAX_PINS && b == PIN_ROLES_MAX_PINS) {
-		return PAS_SOURCE_NONE;
-	}
-	bool two_wire = b < PIN_ROLES_MAX_PINS;
-	if (roles != PIN_ROLES_OK || a == PIN_ROLES_MAX_PINS || two_wire != (p->pas_sensor == PARAMS_PAS_SENSOR_TWO_WIRE)) {
-		return PAS_SOURCE_INVALID;
-	}
-	if (pin != NULL) {
-		*pin = (uint8_t)a;
-	}
-	return two_wire ? PAS_SOURCE_TWO_WIRE : PAS_SOURCE_ONE_WIRE;
-}
-
 static void stop(pas_t *pas) {
 	pas->active = false;
 	pas->start_pulses = 0;
-	pas->period_ticks = 0.0f;
+	pas->period_us = 0.0f;
 }
 
 static void set_missing(pas_t *pas, bool invalid, uint32_t now_ms) {
@@ -65,61 +38,50 @@ static void set_missing(pas_t *pas, bool invalid, uint32_t now_ms) {
 	stop(pas);
 }
 
-static uint8_t direction_of(const sampler_pulse_out_t *o, bool two_wire) {
-	if (!o->has_edge) {
-		return PAS_DIRECTION_UNKNOWN;
-	}
-	if (!two_wire || o->direction > 0) {
-		return PAS_DIRECTION_FORWARD;
-	}
-	return o->direction < 0 ? PAS_DIRECTION_BACKWARD : PAS_DIRECTION_UNKNOWN;
-}
-
-void pas_step(pas_t *pas, const params_t *p, const pas_input_t *in, uint32_t now_ms) {
+void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t now_ms) {
 	if (pas == NULL) {
 		return;
 	}
-	if (p == NULL || in == NULL || p->pas_magnets == 0 ||
-			(in->source != PAS_SOURCE_NONE && in->source != PAS_SOURCE_ONE_WIRE && in->source != PAS_SOURCE_TWO_WIRE)) {
-		set_missing(pas, true, now_ms);
-		return;
-	}
-	if (in->source == PAS_SOURCE_NONE) {
+	if (p != NULL && in != NULL && in->status == SIGNAL_ABSENT) {
 		set_missing(pas, false, now_ms);
 		return;
 	}
+	if (p == NULL || in == NULL || in->status != SIGNAL_OK || p->pas_magnets == 0) {
+		set_missing(pas, true, now_ms);
+		return;
+	}
 
-	const sampler_pulse_out_t *o = &in->pulse;
-	bool two_wire = in->source == PAS_SOURCE_TWO_WIRE;
-	uint32_t stop_ticks = (uint32_t)p->pas_stop_delay_ms * 1000U / SAMPLER_TICK_US;
-	uint32_t age_ticks = o->has_edge ? in->sample_tick - o->last_edge_tick : UINT32_MAX;
-	pas->recent_edge = age_ticks <= stop_ticks;
-	pas->direction = direction_of(o, two_wire);
-	bool backward = two_wire && (o->reverse_edge_count > 0 || pas->direction != PAS_DIRECTION_FORWARD);
+	uint32_t stop_us = (uint32_t)p->pas_stop_delay_ms * 1000U;
+	bool backward = in->backward || in->backward_pulses > 0;
+	pas->recent_edge = in->age_us <= stop_us;
+	if (in->age_us == INPUT_NO_PULSE) {
+		pas->direction = PAS_DIRECTION_UNKNOWN;
+	} else {
+		pas->direction = in->backward ? PAS_DIRECTION_BACKWARD : PAS_DIRECTION_FORWARD;
+	}
 
-	if (backward || age_ticks > stop_ticks) {
+	if (backward || !pas->recent_edge) {
 		stop(pas);
-	} else if (o->edge_count > 0) {
-		uint32_t period = o->last_period_ticks;
+	} else if (in->forward_pulses > 0) {
 		// A period longer than the stop delay spans a stop: it isn't a cadence.
-		if (period > 0 && period <= stop_ticks) {
-			if (pas->period_ticks <= 0.0f) {
-				pas->period_ticks = (float)period;
+		if (in->period_us > 0 && in->period_us <= stop_us) {
+			if (pas->period_us <= 0.0f) {
+				pas->period_us = (float)in->period_us;
 			} else {
-				pas->period_ticks += PAS_PERIOD_ALPHA * ((float)period - pas->period_ticks);
+				pas->period_us += PAS_PERIOD_ALPHA * ((float)in->period_us - pas->period_us);
 			}
 		}
-		uint32_t pulses = pas->start_pulses + o->edge_count;
+		uint32_t pulses = pas->start_pulses + in->forward_pulses;
 		pas->start_pulses = (uint8_t)(pulses > UINT8_MAX ? UINT8_MAX : pulses);
 	}
 
 	float cadence_rpm = 0.0f;
-	if (pas->period_ticks > 0.0f) {
-		float period = pas->period_ticks;
-		if ((float)age_ticks > period * PAS_LATE_FACTOR) {
-			period = (float)age_ticks;
+	if (pas->period_us > 0.0f) {
+		float period_us = pas->period_us;
+		if ((float)in->age_us > period_us * PAS_LATE_FACTOR) {
+			period_us = (float)in->age_us;
 		}
-		cadence_rpm = PAS_RPM_TICKS / (period * (float)p->pas_magnets);
+		cadence_rpm = US_PER_MIN / (period_us * (float)p->pas_magnets);
 	}
 
 	if (pas->active && cadence_rpm < p->pas_cadence_min_rpm) {

@@ -9,9 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "inputs.h"
 #include "params.h"
-#include "pin_roles.h"
-#include "sampler.h"
 #include "signal.h"
 
 // Half a revolution at 30 rpm. Slower cadence averages over this window.
@@ -63,8 +62,7 @@ typedef struct {
 } torque_t;
 
 typedef struct {
-	sampler_analog_t samples;
-	float adc_ref_v;     // pin voltage at full ADC scale
+	analog_input_t sensor;
 	float stored_zero_v; // fixed at boot, 0 if absent
 	bool recent_pas_edge;
 	const signal_f32_t *cadence_rpm;
@@ -72,16 +70,10 @@ typedef struct {
 
 void torque_init(torque_t *t);
 
-// SIGNAL_OK and *pin for one torque_analog role, ABSENT for none, otherwise INVALID.
-signal_status_t torque_source(const params_t *p, pin_roles_error_t roles, uint8_t *pin);
-
 // The preset's slope, or the custom one; 0 if the parameters are unusable.
 float torque_slope_nm_per_v(const params_t *p);
 
 // One tick. With NULL p or in both signals are INVALID; with a NULL t it does nothing.
 void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint32_t now_ms);
-
-// No torque source: both signals ABSENT, or INVALID, and the filters reset.
-void torque_set_missing(torque_t *t, bool invalid, uint32_t now_ms);
 
 #endif

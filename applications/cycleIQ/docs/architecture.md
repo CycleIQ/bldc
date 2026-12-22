@@ -19,9 +19,9 @@ and this file gets fixed.
   own host test. It takes only the values it needs, in physical units, and
   doesn't know where they come from. Only `core.c` connects modules, by calling
   them in order; its own logic is the drive gate and the output check. Only the
-  input layer (`pin_roles`, `input_plan`, `sampler` and the glue) knows pins,
-  roles and the sampler. A file that grows past about 600 lines gets an issue
-  to split it.
+  input layer (`pin_roles`, `input_plan`, `sampler`, `input_map` and the glue)
+  knows pins, roles and the sampler; `tests/check_core.py` enforces that. A file
+  that grows past about 600 lines gets an issue to split it.
 - **Nothing ahead of its use.** Code lands with its caller in the firmware, and
   an abstraction with its second user. New work extends the path from pedal to
   motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
@@ -51,8 +51,6 @@ New code follows the principles above. These parts don't yet:
 - Nothing calls `params_validate()` in the firmware. It runs on the defaults,
   with `hub_effective_pole_pairs` overridden from the board's motor settings.
   Until boot validation blocks drive, the parameter checks in the modules stay.
-- `pas`, `wheel`, `torque`, `brake`, `motor_temp` and `speed` look up their own
-  pins in the role table, and the first five read raw sampler output.
 - `modes`, `assist` and `batt_limit` have no caller but their tests.
 - Most modules check their pointers for NULL.
 
@@ -79,12 +77,14 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `pin_roles` | validates role assignments against the board capability table |
 | `sampler` | the per-sample step of each input channel kind for the TIM7 ISR, and the hand-off struct (see [Input capture](#input-capture)) |
 | `input_plan` | validated pin roles → one sampler channel per pin, with the parameters as integer sample and ADC counts |
-| `inputs_view` | folds each tick's pin inputs and sensor signals into what `cycleiq_inputs` shows |
-| `pas` | PAS pulse counts and periods → cadence, direction, pedalling |
-| `brake` | brake pin levels and voltages → braking; an analog brake at a rail is invalid |
+| `input_map` | the sampler's per-pin output → the [named inputs](#named-inputs) |
+| `inputs` | the types of the named inputs |
+| `inputs_view` | folds each tick's pin samples and sensor signals into what `cycleiq_inputs` shows |
+| `pas` | crank pulse counts and periods → cadence, direction, pedalling |
+| `brake` | lever levels and the analog brake's voltage → braking; an analog brake at a rail is invalid |
 | `torque` | raw torque → Nm: slope, zero offset, smoothing; rider watts |
 | `wheel` | wheel pulses → wheel speed |
-| `motor_temp` | NTC samples → motor °C, staleness |
+| `motor_temp` | NTC voltage → motor °C, staleness |
 | `can_sensors` | decoders for CAN torque sensors (raw payload → signals) |
 | `speed` | cut-off and display speeds, wheel sensor loss |
 | `modes` | the mode registry and the mode functions (PAS, TORQUE) |
@@ -134,11 +134,11 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 ## Data flow in one tick
 
 ```
-pins ──TIM7──▶ sampler buffers ─┐
-VESC getters ───────────────────┼─▶ inputs ─▶ core_step ─▶ outputs ─▶ hal_motor
-CAN mailboxes ──────────────────┘                │                   ─▶ hal_can (telemetry)
-                                                 │                   ─▶ service thread (persist)
-                                              state (owned by the control thread)
+pins ──TIM7──▶ sampler ──▶ input_map ─┐
+VESC getters ─────────────────────────┼─▶ inputs ─▶ core_step ─▶ outputs ─▶ hal_motor
+CAN mailboxes ────────────────────────┘                │                   ─▶ hal_can (telemetry)
+                                                       │                   ─▶ service thread (persist)
+                                                    state (owned by the control thread)
 ```
 
 Inside `core_step`, in order:
@@ -372,8 +372,8 @@ The ISR:
 
 ### What it hands the control thread
 
-No rings, only counters and sums, copied and cleared by `hal_inputs` under a
-brief `chSysLock` once per tick:
+No rings, only counters and sums, copied and cleared by `hal_sampler_take()`
+under a brief `chSysLock` once per tick:
 
 | Channel | Fields |
 | --- | --- |
@@ -385,6 +385,20 @@ direction stay. A period spans two edges in the same direction (0 until there
 are two). An edge older than 2^30 ticks (about 30 h) is dropped (`has_edge`
 false), so the 100 µs tick wrapping after about 5 days can't fake a fresh edge
 or a period.
+
+### Named inputs
+
+`input_map` turns that per-pin data into one input per sensor
+(`core/inputs.h`): pulse counts, period and age in µs, voltages with their
+reference, brake lever levels. It finds each sensor's pin once at BOOT, from
+the role parameters. Everything after it is free of pins, roles and ADC counts.
+
+- A sensor without a role is `ABSENT`, also when the roles were rejected. One
+  with a role that was rejected, at BOOT or by an upstream conflict since, or
+  whose pin isn't sampled, is `INVALID`.
+- A sensor without direction (1-wire PAS, wheel) counts its pulses as forward.
+- An age or period stops at the top of the µs range (about 71 minutes), just
+  below the value that means no pulse.
 
 ### Pulse detection
 
@@ -454,6 +468,7 @@ lowest-gear policy for unknown temperature is separate future work (#52).
   VESC configuration. It names the first rejected pin and applies nothing. A
   rejected role is an input fault, and the modes that need it are disabled.
   The app never silently takes a pin.
+- A `pas_b` role is all that makes the PAS 2-wire.
 - Pull-up or pull-down is part of the role. The default is the internal
   pull-up, for open-collector Hall sensors. Pins read through the ADC ignore it.
 - Roles apply at BOOT.
