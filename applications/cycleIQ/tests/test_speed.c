@@ -43,24 +43,11 @@ static void test_speed_sources(void) {
 	signal_set_invalid(&w.speed_kph, 3);
 	speed_step(&s, &p, 5250, &w, 3);
 	check_speeds(&s, 3, 13.2, 13.2);
-	float bad[] = { 0, -1, NAN, INFINITY };
-	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-		p.hub_effective_pole_pairs = bad[i];
-		speed_step(&s, &p, 5250, &w, 3);
-		check_invalid(&s);
-		signal_update(&w.speed_kph, 15, 4);
-		speed_step(&s, &p, 5250, &w, 4);
-		check_speeds(&s, 4, 15, 15);
-	}
-	speed_step(&s, NULL, 5250, &w, 4);
-	check_invalid(&s);
+	signal_update(&w.speed_kph, 15, 4);
 	p.drive_type = PARAMS_DRIVE_TYPE_MID;
 	speed_step(&s, &p, 5250, &w, 4);
 	check_speeds(&s, 4, 15, 15);
-	p.hub_effective_pole_pairs = 20;
 	speed_step(&s, &p, 5250, &w, 5);
-	check_invalid(&s);
-	speed_step(&s, &p, 5250, NULL, 5);
 	check_invalid(&s);
 	signal_set_invalid(&w.speed_kph, 5);
 	speed_step(&s, &p, 5250, &w, 5);

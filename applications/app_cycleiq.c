@@ -52,7 +52,8 @@ static inputs_view_t inputs_view_copy;
 static volatile bool view_requested;
 static volatile bool view_ready;
 
-static params_t params;
+static params_t own_params; // the bike's own, valid or not
+static params_t params;     // active: own_params, or the defaults if one of them is invalid
 
 static core_state_t core_state;
 static core_inputs_t core_inputs;
@@ -72,10 +73,11 @@ void app_custom_start(void) {
 	chSysUnlock();
 	inputs_view = (inputs_view_t){ 0 };
 
-	// Until stored parameters exist, the defaults apply.
-	params_defaults(&params);
-	// Seed the tuner setting from the board defaults before any stored overrides.
-	params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
+	// Until stored parameters exist (#57), the bike's own are the defaults with the board's motor.
+	params_defaults(&own_params);
+	own_params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
+	core_inputs.params = &params;
+	core_inputs.invalid_param = core_load_params(&params, &own_params);
 	hal_sampler_start(&params);
 	hal_can_start(&params);
 	hal_service_start();
@@ -138,7 +140,6 @@ static THD_FUNCTION(control_thread, arg) {
 	chRegSetThreadName("CYCLEIQ");
 
 	core_init(&core_state);
-	core_inputs.params = &params;
 	hal_inputs_init(&params);
 	hal_motor_init();
 
@@ -193,6 +194,13 @@ static void terminal_status(int argc, const char **argv) {
 	commands_printf("  timeout:    %u ms, %g A brake (drive needs 1..%u ms, 0 A)", (unsigned)timeout_get_timeout_msec(),
 			(double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
 	commands_printf("  app output: %s", app_is_output_disabled() ? "disabled by VESC" : "enabled");
+	params_id_t invalid = core_inputs.invalid_param; // set before the control thread starts, then constant
+	if (invalid == PARAMS_COUNT) {
+		commands_printf("  params:     valid");
+	} else {
+		commands_printf(
+				"  params:     INVALID %s: drive is blocked, the defaults are loaded", params_meta[invalid].name);
+	}
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
 
 	hal_sampler_stats_t is;
@@ -319,8 +327,7 @@ static void terminal_inputs(int argc, const char **argv) {
 	} else if (torque->voltage_v > 0.0f) {
 		commands_printf("  torque:   INVALID at %.3f V", (double)torque->voltage_v);
 	} else {
-		commands_printf(
-				"  torque:   INVALID (roles rejected or not sampled, bad parameters, or no samples or CAN frames)");
+		commands_printf("  torque:   INVALID (roles rejected or not sampled, or no samples or CAN frames)");
 	}
 
 	const signal_f32_t *temp = &view->motor_temp_c;

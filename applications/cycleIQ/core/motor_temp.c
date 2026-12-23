@@ -1,28 +1,23 @@
 #include "motor_temp.h"
 
 #include <math.h>
-#include <stddef.h>
 
 #define VESC_TEMP_MAX_C 600.0f
 #define RAIL_MARGIN 0.01f // of the reference
 
 float motor_temp_override_c(const signal_f32_t *temp_c, const params_t *p, uint32_t now_ms, float cutoff_c) {
-	if (p && signal_ok(temp_c, now_ms, p->ntc_hold_ms)) {
+	if (signal_ok(temp_c, now_ms, p->ntc_hold_ms)) {
 		return temp_c->value;
 	}
 	return cutoff_c > 0.0f && cutoff_c <= VESC_TEMP_MAX_C ? cutoff_c : VESC_TEMP_MAX_C;
 }
 
 void motor_temp_step(signal_f32_t *temp_c, const params_t *p, const analog_input_t *ntc, uint32_t now_ms) {
-	if (!temp_c) {
-		return;
-	}
-	if (p && ntc->status == SIGNAL_ABSENT) {
+	if (ntc->status == SIGNAL_ABSENT) {
 		signal_set_absent(temp_c);
 		return;
 	}
-	if (!p || ntc->status != SIGNAL_OK || !p->ntc_beta_k || !p->ntc_r25_ohm || !p->ntc_divider_ohm ||
-			p->ntc_pull > PARAMS_NTC_PULL_DOWN) {
+	if (ntc->status != SIGNAL_OK) {
 		signal_set_invalid(temp_c, now_ms);
 		return;
 	}

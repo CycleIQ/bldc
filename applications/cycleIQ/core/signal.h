@@ -24,7 +24,6 @@
  * fails signal_ok().
  *
  * No state outside the struct; every function takes the signal by pointer.
- * A NULL pointer is treated as an absent signal and setters ignore it.
  */
 #ifndef CYCLEIQ_CORE_SIGNAL_H
 #define CYCLEIQ_CORE_SIGNAL_H

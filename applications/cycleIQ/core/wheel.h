@@ -24,7 +24,7 @@ typedef struct {
 
 void wheel_init(wheel_t *wheel);
 
-// One tick. With NULL p or in the signal is INVALID; with a NULL wheel it does nothing.
+// One tick.
 void wheel_step(wheel_t *wheel, const params_t *p, const pulse_input_t *in, uint32_t now_ms);
 
 #endif

@@ -10,9 +10,10 @@
  * a fault too: v1 has no regen. output_fault is per tick; latching belongs to
  * the faults module.
  *
- * Drive gate: no current unless VESC's timeout is armed as the backstop
- * (1..CORE_TIMEOUT_MAX_MS, no brake current) and VESC hasn't disabled app
- * output (detection, VESC Tool). A config check at start alone goes unseen.
+ * Drive gate: no current unless the bike's own parameters passed validation at
+ * BOOT, VESC's timeout is armed as the backstop (1..CORE_TIMEOUT_MAX_MS, no
+ * brake current) and VESC hasn't disabled app output (detection, VESC Tool). A
+ * check of VESC's settings at start alone would miss later changes.
  */
 #ifndef CYCLEIQ_CORE_CORE_H
 #define CYCLEIQ_CORE_CORE_H
@@ -34,7 +35,8 @@
 // Raw VESC values, not validated: consumers check what they use. Signed
 // values are positive when driving forward.
 typedef struct {
-	const params_t *params;    // the active parameters; NULL makes every sensor signal INVALID
+	const params_t *params;    // the active parameters
+	params_id_t invalid_param; // from core_load_params(); anything but PARAMS_COUNT blocks drive
 	uint32_t now_ms;           // core millisecond clock, wraps (see signal.h)
 	float erpm;                // motor electrical rpm, signed
 	float duty;                // duty cycle now, -1..1
@@ -75,11 +77,16 @@ typedef struct {
 	brake_t brake;
 } core_state_t;
 
+// Every BOOT: copies the bike's own parameters to active and returns
+// PARAMS_COUNT. If one is invalid, returns it and loads the defaults, so that
+// no module sees an invalid value. own must not be active: validating those
+// defaults at the next BOOT would unblock drive.
+params_id_t core_load_params(params_t *active, const params_t *own);
+
 // Resets state to its start-up value. Call before the first core_step().
 void core_init(core_state_t *state);
 
 // One tick: reads inputs, updates state, overwrites every field of outputs.
-// With any NULL argument it does nothing.
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs);
 
 // True when the drive gate (above) lets the app command current.

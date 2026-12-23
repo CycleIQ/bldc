@@ -78,15 +78,6 @@ static void test_future_timestamp_is_not_ok(void) {
 	CHECK(!signal_ok(&s, 1999, 1000));
 }
 
-static void test_null_signal(void) {
-	CHECK(!signal_ok(NULL, 0, UINT32_MAX));
-	CHECK(signal_age_ms(NULL, 0) == UINT32_MAX);
-	signal_update(NULL, 1.0f, 0);
-	signal_set_invalid(NULL, 0);
-	signal_set_stale(NULL);
-	signal_set_absent(NULL);
-}
-
 void run_signal_tests(void) {
 	RUN_TEST(test_zeroed_signal_is_absent);
 	RUN_TEST(test_ok_until_max_age);
@@ -94,5 +85,4 @@ void run_signal_tests(void) {
 	RUN_TEST(test_non_finite_update_is_invalid);
 	RUN_TEST(test_age_across_wrap);
 	RUN_TEST(test_future_timestamp_is_not_ok);
-	RUN_TEST(test_null_signal);
 }

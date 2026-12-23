@@ -33,7 +33,7 @@ typedef struct {
 
 void pas_init(pas_t *pas);
 
-// One tick. With NULL p or in the signals are INVALID; with a NULL pas it does nothing.
+// One tick.
 void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t now_ms);
 
 #endif

@@ -15,38 +15,18 @@ static const float preset_nm_per_v[] = {
 };
 
 void torque_init(torque_t *t) {
-	if (t == NULL) {
-		return;
-	}
 	memset(t, 0, sizeof(*t));
 }
 
 float torque_slope_nm_per_v(const params_t *p) {
-	if (p == NULL || p->torque_preset > PARAMS_TORQUE_PRESET_T15_T17) {
-		return 0.0f;
-	}
-	float slope = p->torque_preset == PARAMS_TORQUE_PRESET_CUSTOM ? p->torque_slope_nm_per_v
-																  : preset_nm_per_v[p->torque_preset];
-	return isfinite(slope) && slope > 0.0f ? slope : 0.0f;
-}
-
-static bool in_bounds(float v, params_id_t id) {
-	return v >= params_meta[id].min_f32 && v <= params_meta[id].max_f32;
-}
-
-static bool zero_params_ok(const params_t *p) {
-	const params_meta_t *window = &params_meta[PARAMS_ID_TORQUE_ZERO_WINDOW_MS];
-	return p->torque_zero_window_ms >= window->min_int && p->torque_zero_window_ms <= window->max_int &&
-			in_bounds(p->torque_zero_v, PARAMS_ID_TORQUE_ZERO_V) &&
-			in_bounds(p->torque_zero_spread_v, PARAMS_ID_TORQUE_ZERO_SPREAD_V) &&
-			in_bounds(p->torque_zero_tolerance_v, PARAMS_ID_TORQUE_ZERO_TOLERANCE_V) &&
-			in_bounds(p->torque_zero_low_v, PARAMS_ID_TORQUE_ZERO_LOW_V);
+	return p->torque_preset == PARAMS_TORQUE_PRESET_CUSTOM ? p->torque_slope_nm_per_v
+														   : preset_nm_per_v[p->torque_preset];
 }
 
 static bool zero_allowed(torque_zero_t *z, const params_t *p, const torque_input_t *in, uint32_t now_ms) {
 	const signal_f32_t *rpm = in->cadence_rpm;
 	bool stopped = signal_ok(rpm, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && rpm->value == 0.0f;
-	bool no_pas = rpm == NULL || rpm->status == SIGNAL_ABSENT;
+	bool no_pas = rpm->status == SIGNAL_ABSENT;
 	if (!z->boot_started && in->sensor.fresh) {
 		z->boot_started = true;
 		z->boot_ms = now_ms;
@@ -174,19 +154,13 @@ static float window_mean(const torque_t *t, float window_ms, uint32_t now_ms) {
 }
 
 void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint32_t now_ms) {
-	if (t == NULL) {
-		return;
-	}
-	if (p != NULL && in != NULL && in->sensor.status == SIGNAL_ABSENT) {
+	if (in->sensor.status == SIGNAL_ABSENT) {
 		set_missing(t, false, now_ms);
 		return;
 	}
 	t->zero.store = false;
-	float slope = torque_slope_nm_per_v(p);
-	float ref_v = in != NULL ? in->sensor.ref_v : 0.0f;
-	if (in == NULL || in->sensor.status != SIGNAL_OK || slope <= 0.0f ||
-			p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS || !isfinite(ref_v) ||
-			ref_v <= 2.0f * TORQUE_RAIL_MARGIN_V || !zero_params_ok(p) ||
+	float ref_v = in->sensor.ref_v;
+	if (in->sensor.status != SIGNAL_OK || !isfinite(ref_v) || ref_v <= 2.0f * TORQUE_RAIL_MARGIN_V ||
 			(in->stored_zero_v != 0.0f &&
 					!(in->stored_zero_v >= TORQUE_RAIL_MARGIN_V &&
 							in->stored_zero_v <= ref_v - TORQUE_RAIL_MARGIN_V)) ||
@@ -231,7 +205,7 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 		signal_set_invalid(&t->rider_power_w, now_ms);
 		return;
 	}
-	float raw_nm = (voltage_v - t->zero.zero_v) * slope;
+	float raw_nm = (voltage_v - t->zero.zero_v) * torque_slope_nm_per_v(p);
 	if (!t->running) {
 		t->smooth_nm = raw_nm;
 		t->last_ms = now_ms;

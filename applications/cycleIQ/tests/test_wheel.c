@@ -241,16 +241,6 @@ static void test_absent_and_invalid(void) {
 	pulse_input_t in = { .status = 200 };
 	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
 	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
-	in.status = SIGNAL_OK;
-	wheel_step(&r.wheel, NULL, &in, r.now_ms);
-	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
-	wheel_step(&r.wheel, &r.p, NULL, r.now_ms);
-	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
-	r.p.wheel_pulses_per_rev = 0;
-	wheel_step(&r.wheel, &r.p, &in, r.now_ms);
-	CHECK(r.wheel.speed_kph.status == SIGNAL_INVALID);
-	wheel_step(NULL, &r.p, &in, r.now_ms);
-	wheel_init(NULL);
 }
 
 static void test_core_step_wiring(void) {
@@ -274,9 +264,6 @@ static void test_core_step_wiring(void) {
 	in.sensors.wheel.status = SIGNAL_ABSENT;
 	core_step(&state, &in, &out);
 	CHECK(state.wheel.speed_kph.status == SIGNAL_ABSENT);
-	in.params = NULL;
-	core_step(&state, &in, &out);
-	CHECK(state.wheel.speed_kph.status == SIGNAL_INVALID);
 }
 
 void run_wheel_tests(void) {

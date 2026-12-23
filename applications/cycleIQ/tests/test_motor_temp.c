@@ -97,21 +97,9 @@ static void test_ntc_hot_limits(void) {
 	check_ntc_boundary(&p, 49, 48, 598.55f);
 }
 
-static void test_ntc_bad_params(void) {
+// In-range parameters whose curve puts this voltage above VESC's maximum.
+static void test_ntc_reading_out_of_range(void) {
 	params_t p;
-	params_defaults(&p);
-	check_invalid_ntc(NULL, 2048);
-	p.ntc_beta_k = 0;
-	check_invalid_ntc(&p, 2048);
-	params_defaults(&p);
-	p.ntc_r25_ohm = 0;
-	check_invalid_ntc(&p, 2048);
-	params_defaults(&p);
-	p.ntc_divider_ohm = 0;
-	check_invalid_ntc(&p, 2048);
-	params_defaults(&p);
-	p.ntc_pull = 2;
-	check_invalid_ntc(&p, 2048);
 	params_defaults(&p);
 	p.ntc_r25_ohm = 200000;
 	p.ntc_divider_ohm = 100;
@@ -247,10 +235,6 @@ static void test_ntc_override(void) {
 		core_step(&state, &in, &out);
 		CHECK(out.motor_temp_override_c == 600);
 	}
-	in.motor_cutoff_c = 112;
-	in.params = NULL;
-	core_step(&state, &in, &out);
-	CHECK(out.motor_temp_override_c == 112);
 }
 
 void run_motor_temp_tests(void) {
@@ -258,7 +242,7 @@ void run_motor_temp_tests(void) {
 	RUN_TEST(test_ntc_step_response);
 	RUN_TEST(test_ntc_zero_hold);
 	RUN_TEST(test_ntc_hot_limits);
-	RUN_TEST(test_ntc_bad_params);
+	RUN_TEST(test_ntc_reading_out_of_range);
 	RUN_TEST(test_ntc_missing_source);
 	RUN_TEST(test_ntc_not_read);
 	RUN_TEST(test_ntc_cold_limit);

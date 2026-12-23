@@ -68,8 +68,7 @@ capture, configuration) is in
   no parameter range checks, and no NULL checks on pointers our own code
   always passes. Still checked: sensor and bus data (range, finite, missing,
   stale), divisors derived from it, the drive gate and the final output check.
-  [Not everything complies yet](applications/cycleIQ/docs/architecture.md#not-there-yet);
-  existing parameter checks stay until boot validation blocks drive.
+  [Not everything complies yet](applications/cycleIQ/docs/architecture.md#not-there-yet).
 - **Signals.** Sensor values reach consumers as `signal_f32_t`
   (`core/signal.h`), gated by `signal_ok()` with a maximum age.
 - **Comments are minimal.** Only the non-obvious why: a race, a safety
