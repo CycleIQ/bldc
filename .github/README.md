@@ -82,12 +82,18 @@ in VESC Tool before uploading.
   backstop only holds while neither is active
   ([Backstops](../applications/cycleIQ/docs/architecture.md#backstops)).
   The app gives no assist unless the live timeout is 1–50 ms with 0 A brake
-  current, and none while VESC has disabled app output (detection, VESC Tool)
-  or if one of the bike's own parameters was invalid at start.
+  current and VESC's overmodulation factor is 1.0–1.5, and none while VESC has
+  disabled app output (detection, VESC Tool) or if one of the bike's own parameters was invalid at start.
 - **`cycleiq_status`** (VESC Tool terminal) prints the tick statistics: ticks
   and ticks per second since start, the longest tick in µs, overruns, the live
-  timeout settings, and whether the parameters are valid. Expect about 1000
+  timeout settings, whether the parameters are valid, and the assist command with
+  what set it (worked out, not applied yet). Expect about 1000
   ticks/s, 0 overruns and valid parameters; an invalid one is named and blocks
   drive.
+- **VESC's battery current limit** (`l_in_current_max`) is set by the app to
+  `battery_current_max_a` (15 A by default) at start and when that parameter
+  changes. A value set in VESC Tool lasts until then. The app's value stays when
+  VESC switches to another app, until VESC restarts or its motor configuration is
+  written.
 - The app restarts (and its statistics reset) only when VESC starts it again:
   at boot, or when the app configuration switches to another app and back.

@@ -18,8 +18,8 @@ and this file gets fixed.
 - **Small, isolated modules.** Each module is one `.c`/`.h` pair with its
   own host test. It takes only the values it needs, in physical units, and
   doesn't know where they come from. Only `core.c` connects modules, by calling
-  them in order; its own logic is loading the parameters at BOOT, the drive gate
-  and the output check. Only the input layer (`pin_roles`, `input_plan`,
+  them in order; its own logic is loading the parameters at BOOT, the cuts (the
+  drive gate among them) and the output check. Only the input layer (`pin_roles`, `input_plan`,
   `sampler`, `input_map`, the diagnostic `inputs_view` and the glue) knows pins,
   roles and the sampler; `tests/check_core.py` enforces that. A file that grows
   past about 600 lines gets an issue to split it.
@@ -52,11 +52,11 @@ New code follows the principles above. These parts don't yet:
 - The bike's own parameters aren't stored yet. BOOT builds them from the
   defaults, with `hub_effective_pole_pairs` set from the board's motor settings
   (CycleIQ/bldc#57).
-- `modes`, `assist` and `batt_limit` have no caller but their tests, still
-  check pointers for NULL and parameters for range, and don't match
-  [Assist pipeline](#assist-pipeline) yet: `modes` is a registry,
-  `batt_limit` leaves out the fixed factor and trims by ±50%, and there are no
-  caps (CycleIQ/bldc#50).
+- The assist command is worked out, checked and shown by `cycleiq_status`, but
+  not applied: `phase_current_a` stays 0 until the limiters (CycleIQ/bldc#45),
+  faults (CycleIQ/bldc#46) and power states (CycleIQ/bldc#47) are in.
+- Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
+  Normal at 25 km/h, without the region's battery cap (CycleIQ/bldc#48).
 - The input layer checks its pointers for NULL.
 
 ## Layout
@@ -76,7 +76,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; loading the parameters at BOOT, the drive gate (step 9) and the output check (step 11). |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; loading the parameters at BOOT, the cuts (step 9) and the output check (step 11). |
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
@@ -114,7 +114,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `hal_inputs` | builds the `inputs` snapshot: VESC getters, the sampler's buffers, the CAN mailboxes |
 | `hal_sampler` | the TIM7 sampling ISR and its pin setup; calls `sampler` per pin (see [Input capture](#input-capture)) |
 | `hal_can` | CAN rx callback into mailboxes, frame transmit |
-| `hal_motor` | applies the current command (released only once, when driving stops), `timeout_reset()`, motor-temperature override |
+| `hal_motor` | applies the current command (released only once, when driving stops), `timeout_reset()`, motor-temperature override, VESC's battery current limit |
 | `hal_store` | EEPROM vars, custom config callbacks, the config double buffer |
 
 ## Threads and timing
@@ -165,14 +165,21 @@ Inside `core_step`, in order:
    reason.
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
-9. Cuts: brake, maximum cadence, faults, OFF, VESC's app-output disable and a
-   timeout that isn't armed (not 1–50 ms with 0 A brake) force 0 without the
-   ramp and reset it. A bad brake reading counts as braking. A bad reading from
-   a sensor the mode needs also forces 0, but
+9. Cuts: brake, maximum cadence, faults, OFF and the drive gate force 0 without
+   the ramp, and reset the ramp and the loop. They are checked first, so a tick
+   with a cut skips steps 6 to 8. A bad brake reading counts as braking.
+   Maximum cadence is checked on the PAS and on a CAN torque sensor. An
+   unreadable CAN cadence doesn't cut by itself, but its hysteresis carries over
+   to the next good frame, so a bad frame can't end the cut early. The drive
+   gate needs valid parameters, app output that VESC hasn't disabled, an armed
+   timeout (1–50 ms with 0 A brake) and a `foc_overmod_factor` from 1.0 to 1.5.
+   A bad reading from a sensor the mode needs also forces 0, but
    [without the reset](#limiters-and-faults).
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
-    configured motor current, is a fault and gives 0.
+    configured motor current, is a fault. It gives 0 and resets the ramp and the
+    loop, so a NaN in them can't persist. `modes`, `assist` and `batt_limit` pass
+    a NaN on instead of clamping it, so that it gets here.
 
 ## Signals
 
@@ -242,9 +249,12 @@ slower in real time.
 ### Battery current (`batt_limit`)
 
 **The hard limit is VESC's.** The app sets `l_in_current_max` to the battery cap:
-the pack's cap or, in Normal, the region's if that is lower. It does so at BOOT
-and whenever the ride mode changes. VESC applies it on every FOC cycle, so the
-loop below can overshoot a gear's target, but not the cap.
+the pack's cap or, in Normal, the region's if that is lower. `core` outputs the
+cap, and `hal_motor` writes it at BOOT and whenever it changes, straight into
+VESC's live configuration, because `mc_interface_set_configuration()` can stop
+the motor. A limit changed in VESC Tool stays until the next BOOT or cap change;
+that is accepted. VESC applies the limit on every FOC cycle, so the loop below
+can overshoot a gear's target, but not the cap.
 
 Per-gear battery current is the app's job:
 
@@ -263,18 +273,20 @@ Per-gear battery current is the app's job:
 - **Anti-windup:** the integrator runs only while the battery target is the
   binding constraint, and resets on cuts. If VESC's own limits hold the current
   down, the trim climbs to its stop, and the current overshoots the gear's
-  target by up to 20% for about 0.1 s when they let go, up to the cap. That is
-  why the range is narrow. While a mode's sensor reads bad, the loop pauses and
+  target by up to 20% for about 0.1 s when they let go, up to the cap (32% if
+  the feed-forward is also 10% off). That is why the range is narrow. While a mode's sensor reads bad, the loop pauses and
   keeps its state.
 - Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
-- Duty and bus current must be valid, finite and at most 2 ms old, with duty in
-  [−1, 1]; otherwise the output is 0 and the loop resets. Zero targets give 0.
+- Duty and bus current are read every tick and must be finite, with duty in
+  [−1, 1]. Otherwise the command is 0, the loop resets and the ramp runs down, so
+  assist doesn't come back in one step. Zero targets give 0 and reset the loop.
 - The first sample seeds a 10 ms low-pass filter. The PI error is the battery
   target minus filtered current, divided by the target with a 1 A floor to
   limit noise near zero. The default gains, 0.25 proportional and 10/s
   integral, are tuner parameters.
-- The tests (CycleIQ/bldc#50, CycleIQ/bldc#45) need a plant with VESC's own
-  current equation, noise and lag, and the limiters in front of the loop.
+- The scenario tests (`test_core_assist.c`) close the loop with VESC's own
+  current equation, noise and lag. CycleIQ/bldc#45 adds the limiters in front of
+  the loop.
 
 ### Speed
 
@@ -320,8 +332,8 @@ Per-gear battery current is the app's job:
   Faults clear only at OFF/ON. Each latch appends a fault-log entry.
 - **A bad sensor reading isn't a fault yet.** It latches one after about 1 s
   without a good reading. Until then:
-  - A sensor the mode needs: the command is 0 and `f` is 0, so the ramp runs
-    down underneath. A one-tick glitch costs one tick, and a longer one ramps
+  - A sensor the mode needs, or an unknown speed: the command is 0 and `f` is 0,
+    so the ramp runs down underneath. A one-tick glitch costs one tick, and a longer one ramps
     up from lower down.
   - A configured brake: it counts as braking, so the command is 0 and the ramp
     resets. Nothing else would run the ramp down, and assist would come back in

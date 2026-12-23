@@ -14,11 +14,11 @@ static void test_output_check_zeroes_non_finite_negative_and_over_max(void) {
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-		core_outputs_t out = { .phase_current_a = bad[i], .output_fault = false };
+		core_outputs_t out = { .assist.command_a = bad[i], .output_fault = false };
 		CHECK(core_check_output(&state, &out, TEST_MAX_A));
 		CHECK(out.output_fault);
-		CHECK(isfinite(out.phase_current_a));
-		CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
+		CHECK(isfinite(out.assist.command_a));
+		CHECK_NEAR(out.assist.command_a, 0.0, 0.0);
 		CHECK(state.output_fault_ticks == i + 1);
 	}
 }
@@ -28,10 +28,10 @@ static void test_output_check_keeps_zero_up_to_max(void) {
 	core_state_t state;
 	core_init(&state);
 	for (unsigned i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
-		core_outputs_t out = { .phase_current_a = good[i], .output_fault = true };
+		core_outputs_t out = { .assist.command_a = good[i], .output_fault = true };
 		CHECK(!core_check_output(&state, &out, TEST_MAX_A));
 		CHECK(!out.output_fault); // per tick, not latched
-		CHECK(out.phase_current_a == good[i]);
+		CHECK(out.assist.command_a == good[i]);
 	}
 	CHECK(state.output_fault_ticks == 0);
 }
@@ -40,7 +40,7 @@ static void test_output_fault_count_saturates(void) {
 	core_state_t state;
 	core_init(&state);
 	state.output_fault_ticks = UINT32_MAX;
-	core_outputs_t out = { .phase_current_a = NAN, .output_fault = false };
+	core_outputs_t out = { .assist.command_a = NAN, .output_fault = false };
 	CHECK(core_check_output(&state, &out, TEST_MAX_A));
 	CHECK(state.output_fault_ticks == UINT32_MAX);
 }
@@ -51,10 +51,10 @@ static void test_output_check_bad_limit(void) {
 	for (unsigned i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
 		core_state_t state;
 		core_init(&state);
-		core_outputs_t out = { .phase_current_a = 1.0f, .output_fault = false };
+		core_outputs_t out = { .assist.command_a = 1.0f, .output_fault = false };
 		CHECK(core_check_output(&state, &out, limits[i]));
-		CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
-		core_outputs_t zero = { .phase_current_a = 0.0f, .output_fault = true };
+		CHECK_NEAR(out.assist.command_a, 0.0, 0.0);
+		core_outputs_t zero = { .assist.command_a = 0.0f, .output_fault = true };
 		CHECK(!core_check_output(&state, &zero, limits[i]));
 	}
 }
@@ -65,14 +65,14 @@ static void test_step_overwrites_outputs(void) {
 	core_state_t state;
 	core_init(&state);
 	core_inputs_t in = { .params = &p, .now_ms = 0 };
-	core_outputs_t out = { .phase_current_a = NAN, .output_fault = true };
+	core_outputs_t out = { .phase_current_a = NAN, .assist.command_a = NAN, .output_fault = true };
 	core_step(&state, &in, &out);
-	CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
+	CHECK(out.phase_current_a == 0.0f && out.assist.command_a == 0.0f);
 	CHECK(!out.output_fault);
 	CHECK(state.output_fault_ticks == 0);
 }
 
-// Scenario: two seconds across the millisecond wrap with no assist module.
+// Scenario: two seconds across the millisecond wrap with no sensor.
 // Every tick must see now_ms advance by exactly 1 and command 0 A, no fault.
 typedef struct {
 	uint32_t expected_now_ms;
@@ -111,9 +111,7 @@ static void test_scenario_idle_across_wrap(void) {
 }
 
 static core_inputs_t armed_inputs(void) {
-	core_inputs_t in = {
-		.invalid_param = PARAMS_COUNT, .timeout_ms = CORE_TIMEOUT_MAX_MS, .timeout_brake_current_a = 0.0f
-	};
+	core_inputs_t in = { .invalid_param = PARAMS_COUNT, .timeout_ms = CORE_TIMEOUT_MAX_MS, .overmod_factor = 1.0f };
 	return in;
 }
 
@@ -136,6 +134,13 @@ static void test_drive_gate(void) {
 		in = armed_inputs();
 		in.timeout_brake_current_a = brakes[i];
 		CHECK(!core_drive_allowed(&in));
+	}
+
+	const float factors[] = { 1.0f, 1.5f, 0.99f, 1.51f, 0.0f, NAN, INFINITY };
+	for (unsigned i = 0; i < sizeof(factors) / sizeof(factors[0]); i++) {
+		in = armed_inputs();
+		in.overmod_factor = factors[i];
+		CHECK(core_drive_allowed(&in) == (i < 2));
 	}
 
 	in = armed_inputs();

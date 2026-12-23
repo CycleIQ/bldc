@@ -1,5 +1,6 @@
 /*
- * hal_motor: applies the core's command; never brakes (v1 has no regen).
+ * hal_motor: applies the core's command and battery current limit; never brakes
+ * (v1 has no regen).
  * Control thread only. To stop the motor, core's command goes to 0; a
  * release from elsewhere would be overridden by the next tick.
  *

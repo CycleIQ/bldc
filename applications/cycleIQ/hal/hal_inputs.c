@@ -47,6 +47,7 @@ void hal_inputs_read(core_inputs_t *inputs, pin_samples_t *samples) {
 	inputs->vesc_fault = (uint8_t)mc_interface_get_fault();
 	inputs->motor_cutoff_c = mc_interface_get_configuration()->l_temp_motor_end;
 	inputs->motor_current_max_a = mc_interface_get_configuration()->l_current_max;
+	inputs->overmod_factor = mc_interface_get_configuration()->foc_overmod_factor;
 	inputs->timeout_ms = (uint32_t)timeout_get_timeout_msec();
 	inputs->timeout_brake_current_a = timeout_get_brake_current();
 	inputs->app_output_disabled = app_is_output_disabled();

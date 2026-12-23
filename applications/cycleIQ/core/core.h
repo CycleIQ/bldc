@@ -5,15 +5,20 @@
  * once per tick (1 kHz) and applies the core_outputs_t it gets back. Nothing
  * here touches hardware, VESC or ChibiOS; all state lives in core_state_t.
  *
+ * The assist command is worked out, checked and reported, but not applied:
+ * phase_current_a stays 0 until the limiters, faults and power states are in
+ * (CycleIQ/bldc#47).
+ *
  * Output check: a command above motor_current_max_a is a fault, not clamped,
- * because it can only come from a bug (e.g. a near-zero divisor). Negative is
- * a fault too: v1 has no regen. output_fault is per tick; latching belongs to
- * the faults module.
+ * because the caps already hold it there, so it can only come from a bug.
+ * Negative is a fault too: v1 has no regen. output_fault is per tick; latching
+ * belongs to the faults module.
  *
  * Drive gate: no current unless the bike's own parameters passed validation at
  * BOOT, VESC's timeout is armed as the backstop (1..CORE_TIMEOUT_MAX_MS, no
- * brake current) and VESC hasn't disabled app output (detection, VESC Tool). A
- * check of VESC's settings at start alone would miss later changes.
+ * brake current), its overmodulation factor is one the battery loop can use and
+ * VESC hasn't disabled app output (detection, VESC Tool). A check of VESC's
+ * settings at start alone would miss later changes.
  */
 #ifndef CYCLEIQ_CORE_CORE_H
 #define CYCLEIQ_CORE_CORE_H
@@ -21,6 +26,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "assist.h"
+#include "batt_limit.h"
 #include "brake.h"
 #include "can_sensors.h"
 #include "inputs.h"
@@ -30,7 +37,10 @@
 #include "torque.h"
 #include "wheel.h"
 
+#define CORE_TICK_MS 1
 #define CORE_TIMEOUT_MAX_MS 50
+#define CORE_OVERMOD_FACTOR_MIN 1.0f
+#define CORE_OVERMOD_FACTOR_MAX 1.5f
 
 // Raw VESC values, not validated: consumers check what they use. Signed
 // values are positive when driving forward.
@@ -51,6 +61,7 @@ typedef struct {
 	float charged_wh;          // watt-hours charged since VESC start
 	uint8_t vesc_fault;        // VESC's mc_fault_code now; 0 means no fault
 	float motor_current_max_a; // VESC's configured motor current limit (l_current_max)
+	float overmod_factor;      // VESC's foc_overmod_factor
 	uint32_t timeout_ms;       // VESC's live timeout; 0 means off
 	float timeout_brake_current_a;
 	bool app_output_disabled;   // app_is_output_disabled()
@@ -58,11 +69,37 @@ typedef struct {
 	sensor_inputs_t sensors;
 } core_inputs_t;
 
+// What set the assist command.
+typedef enum {
+	CORE_BOUND_NONE, // no assist asked for, or faded out at the speed limit
+	CORE_BOUND_PHASE,
+	CORE_BOUND_BATTERY,
+	// Cuts: the command is 0, and the ramp and the battery loop reset.
+	CORE_BOUND_DRIVE_GATE,
+	CORE_BOUND_BRAKE,
+	CORE_BOUND_MAX_CADENCE,
+	CORE_BOUND_OUTPUT_FAULT,
+	// Bad readings: the command is 0 while they last, and the ramp runs down underneath.
+	CORE_BOUND_VESC_READING,
+	CORE_BOUND_MODE_SENSOR,
+	CORE_BOUND_SPEED,
+	CORE_BOUND_COUNT,
+} core_bound_t;
+
+typedef struct {
+	float f;                  // the mode's, before the speed fade; 0 on a cut or a bad reading
+	assist_currents_t target; // ramped and capped
+	float command_a;          // phase current after the output check; always finite and >= 0
+	core_bound_t bound;
+} core_assist_t;
+
 typedef struct {
 	bool store_torque_zero;
 	float torque_zero_v;
 	float motor_temp_override_c;
-	float phase_current_a; // motor phase current command; always finite and >= 0
+	float battery_current_max_a; // for VESC's l_in_current_max
+	core_assist_t assist;
+	float phase_current_a; // motor phase current to apply
 	bool output_fault;     // this tick's command failed the output check and became 0
 } core_outputs_t;
 
@@ -75,6 +112,9 @@ typedef struct {
 	speed_t speed;
 	signal_f32_t motor_temp_c;
 	brake_t brake;
+	bool can_over_max_cadence; // at the CAN sensor's last good cadence
+	assist_currents_t ramped;
+	batt_limit_state_t batt_limit;
 } core_state_t;
 
 // Every BOOT: copies the bike's own parameters to active and returns
@@ -92,7 +132,8 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 // True when the drive gate (above) lets the app command current.
 bool core_drive_allowed(const core_inputs_t *inputs);
 
-// Returns outputs->output_fault.
+// Checks outputs->assist.command_a. A failure makes it 0 and resets the ramp and
+// the battery loop, so that a NaN in them can't persist. Returns outputs->output_fault.
 bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_current_a);
 
 #endif

@@ -30,6 +30,7 @@ applications/cycleIQ/
   hal/         glue to VESC, ChibiOS and the STM32: firmware only, never here
   tests/
     test_<module>.c   one per core/ module
+    test_core_assist.c  scenarios for the assist pipeline, with a motor model
     params_types.toml test-only parameter table with every type (test_params.c)
     scenario.{h,c}    steps core_step() at 1 ms over a scripted timeline
     check_core.py     the core purity check
