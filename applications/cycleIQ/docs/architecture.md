@@ -52,8 +52,9 @@ New code follows the principles above. These parts don't yet:
 - The bike's own parameters aren't stored yet. BOOT builds them from the
   defaults, with `hub_effective_pole_pairs` set from the board's motor settings
   (CycleIQ/bldc#57).
-- `modes`, `assist` and `batt_limit` have no caller but their tests, and don't
-  match [Assist pipeline](#assist-pipeline) yet: `modes` is a registry,
+- `modes`, `assist` and `batt_limit` have no caller but their tests, still
+  check pointers for NULL and parameters for range, and don't match
+  [Assist pipeline](#assist-pipeline) yet: `modes` is a registry,
   `batt_limit` leaves out the fixed factor and trims by ±50%, and there are no
   caps (CycleIQ/bldc#50).
 - The input layer checks its pointers for NULL.
@@ -280,7 +281,8 @@ Per-gear battery current is the app's job:
 - **Hub drives:** `hub_effective_pole_pairs` is a positive, finite float
   set by the tuner at boot (motor pole pairs × motor turns per wheel turn).
   Board defaults give 36 for Mini and 59 for 75/100. The app uses the build-time
-  motor settings only to initialise this parameter. An invalid value makes motor speed unavailable.
+  motor settings only to initialise this parameter. An invalid value blocks
+  drive at BOOT.
   With fresh eRPM, compute
   `speed_kph = abs(erpm) * wheel_circumference_mm * 0.00006 / hub_effective_pole_pairs`.
 - **Hub cut-off and display:** when both sources are fresh, use the higher
@@ -669,8 +671,8 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
   another source still times out when that source goes silent.
   **Limit:** VESC keeps one shared timestamp, and other command sources reset
   it too: VESC Tool's keep-alive (`COMM_ALIVE`, sent while it is connected
-  over USB or BLE), every `COMM_SET_*` command, VESC CAN `SET_*` frames, and
-  LispBM. While any of those keep arriving, a stalled control thread doesn't
+  over USB or BLE), every `COMM_SET_*` command, and VESC CAN `SET_*` frames.
+  While any of those keep arriving, a stalled control thread doesn't
   trip the timeout and its last command stays applied. The backstop holds
   only with no VESC Tool connection and no VESC CAN commands on the bus.
   Whether assist needs an app-side check for this is open.

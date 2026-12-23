@@ -26,6 +26,10 @@
 // in conf_general.h, so the fork edits no upstream file.
 #define APP_CUSTOM_TO_USE "app_cycleiq.c"
 
+// Drop the Black Magic SWD programmer to leave room in flash (conf_general.h
+// defaults it to 1 only if the board header didn't define it).
+#define HAS_BLACKMAGIC 0
+
 // Board wiring for the cycleIQ app: a 1-wire PAS sensor on PB11 and the torque
 // sensor on the ADC_IND_EXT input.
 #define CYCLEIQ_HAS_1_WIRE_PAS
