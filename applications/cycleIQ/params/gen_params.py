@@ -355,6 +355,8 @@ def gen_header(params, prefix, source, script):
     out += [
         "typedef struct {",
         f"\t{prefix}_id_t id;",
+        f"\t// of the field in {prefix}_t",
+        "\tuint16_t offset;",
         "\tconst char *name;",
         "\tconst char *unit;",
         f"\t{prefix}_type_t type;",
@@ -384,26 +386,6 @@ def gen_header(params, prefix, source, script):
     return "\n".join(out) + "\n"
 
 
-def range_condition(p, ref, prefix):
-    """C condition that is true when ref is out of range; None if it can't be."""
-    if p.type == "f32":
-        return f"!({ref} >= {c_float(p.min)} && {ref} <= {c_float(p.max)})"
-    if p.type == "bool":
-        conds = []
-        if p.min:
-            conds.append(f"!{ref}")
-        if not p.max:
-            conds.append(ref)
-        return " || ".join(conds) or None
-    conds = []
-    # Skip a bound the type already guarantees: the compiler warns about it.
-    if p.min > p.type_lo:
-        conds.append(f"{ref} < {p.c_value(p.min, prefix)}")
-    if p.max < p.type_hi:
-        conds.append(f"{ref} > {p.c_value(p.max, prefix)}")
-    return " || ".join(conds) or None
-
-
 def gen_source(params, prefix, source, script):
     up = prefix.upper()
     out = header_comment(source, script)
@@ -420,6 +402,7 @@ def gen_source(params, prefix, source, script):
         out += [
             f"\t[{id_const(prefix, p.name)}] = {{",
             f"\t\t.id = {id_const(prefix, p.name)},",
+            f"\t\t.offset = offsetof({prefix}_t, {p.name}),",
             f'\t\t.name = "{p.name}",',
             f'\t\t.unit = "{p.unit}",',
             f"\t\t.type = {up}_TYPE_{p.type.upper()},",
@@ -463,33 +446,37 @@ def gen_source(params, prefix, source, script):
         "\treturn false;",
         "}",
         "",
+        "// Driven by the table: a comparison per field would take 2 KB more flash.",
+        f"static bool in_range(const {prefix}_meta_t *m, const void *field, int i) {{",
+        "\tint64_t v;",
+        "\tswitch (m->type) {",
+        f"\tcase {up}_TYPE_F32: {{",
+        "\t\tfloat f = ((const float *)field)[i];",
+        "\t\treturn f >= m->min_f32 && f <= m->max_f32; // false for NaN",
+        "\t}",
+        f"\tcase {up}_TYPE_U16: v = ((const uint16_t *)field)[i]; break;",
+        f"\tcase {up}_TYPE_I16: v = ((const int16_t *)field)[i]; break;",
+        f"\tcase {up}_TYPE_U32: v = ((const uint32_t *)field)[i]; break;",
+        "\tdefault: v = ((const uint8_t *)field)[i]; break; // bool, u8 and enum",
+        "\t}",
+        "\treturn v >= m->min_int && v <= m->max_int;",
+        "}",
+        "",
         f"bool {prefix}_validate(const {prefix}_t *p, {prefix}_id_t *bad_id) {{",
         "\tif (p == NULL) {",
         f"\t\treturn reject({up}_COUNT, bad_id);",
         "\t}",
     ]
-    for p in params:
-        pid = id_const(prefix, p.name)
-        if p.count is None:
-            cond = range_condition(p, f"p->{p.name}", prefix)
-            if cond is None:
-                out += [f"\t// {p.name}: every value of the type is in range"]
-                continue
-            out += [f"\tif ({cond}) {{", f"\t\treturn reject({pid}, bad_id);", "\t}"]
-        else:
-            cond = range_condition(p, f"p->{p.name}[i]", prefix)
-            if cond is None:
-                out += [f"\t// {p.name}: every value of the type is in range"]
-                continue
-            body = [f"\t\tif ({cond}) {{"]
-            if len(body[0].expandtabs(4)) > COLUMN_LIMIT:
-                # A local keeps a long name's condition on one line, a form clang-format keeps.
-                body = [f"\t\t{p.ctype} v = p->{p.name}[i];", f"\t\tif ({range_condition(p, 'v', prefix)}) {{"]
-            out += (
-                [f"\tfor (int i = 0; i < {p.count}; i++) {{"]
-                + body
-                + [f"\t\t\treturn reject({pid}, bad_id);", "\t\t}", "\t}"]
-            )
+    out += [
+        f"\tfor (int id = 0; id < {up}_COUNT; id++) {{",
+        f"\t\tconst {prefix}_meta_t *m = &{prefix}_meta[id];",
+        "\t\tfor (int i = 0; i < m->count; i++) {",
+        "\t\t\tif (!in_range(m, (const uint8_t *)p + m->offset, i)) {",
+        "\t\t\t\treturn reject(m->id, bad_id);",
+        "\t\t\t}",
+        "\t\t}",
+        "\t}",
+    ]
     out += ["\treturn true;", "}"]
     return "\n".join(out) + "\n"
 

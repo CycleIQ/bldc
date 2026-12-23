@@ -7,6 +7,7 @@
 const params_meta_t params_meta[PARAMS_COUNT] = {
 	[PARAMS_ID_REGION] = {
 		.id = PARAMS_ID_REGION,
+		.offset = offsetof(params_t, region),
 		.name = "region",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -20,6 +21,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_DRIVE_TYPE] = {
 		.id = PARAMS_ID_DRIVE_TYPE,
+		.offset = offsetof(params_t, drive_type),
 		.name = "drive_type",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -33,6 +35,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_WHEEL_CIRCUMFERENCE_MM] = {
 		.id = PARAMS_ID_WHEEL_CIRCUMFERENCE_MM,
+		.offset = offsetof(params_t, wheel_circumference_mm),
 		.name = "wheel_circumference_mm",
 		.unit = "mm",
 		.type = PARAMS_TYPE_U16,
@@ -46,6 +49,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BATTERY_CURRENT_MAX_A] = {
 		.id = PARAMS_ID_BATTERY_CURRENT_MAX_A,
+		.offset = offsetof(params_t, battery_current_max_a),
 		.name = "battery_current_max_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -59,6 +63,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PIN_ROLE] = {
 		.id = PARAMS_ID_PIN_ROLE,
+		.offset = offsetof(params_t, pin_role),
 		.name = "pin_role",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -72,6 +77,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PIN_PULL] = {
 		.id = PARAMS_ID_PIN_PULL,
+		.offset = offsetof(params_t, pin_pull),
 		.name = "pin_pull",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -85,6 +91,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_INPUT_DEBOUNCE_US] = {
 		.id = PARAMS_ID_INPUT_DEBOUNCE_US,
+		.offset = offsetof(params_t, input_debounce_us),
 		.name = "input_debounce_us",
 		.unit = "us",
 		.type = PARAMS_TYPE_U16,
@@ -98,6 +105,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PULSE_THRESHOLD_V] = {
 		.id = PARAMS_ID_PULSE_THRESHOLD_V,
+		.offset = offsetof(params_t, pulse_threshold_v),
 		.name = "pulse_threshold_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -111,6 +119,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_PULSE_GUARD_MS] = {
 		.id = PARAMS_ID_NTC_PULSE_GUARD_MS,
+		.offset = offsetof(params_t, ntc_pulse_guard_ms),
 		.name = "ntc_pulse_guard_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -124,6 +133,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_FULL_NM] = {
 		.id = PARAMS_ID_TORQUE_FULL_NM,
+		.offset = offsetof(params_t, torque_full_nm),
 		.name = "torque_full_nm",
 		.unit = "Nm",
 		.type = PARAMS_TYPE_F32,
@@ -137,6 +147,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_DEADBAND_NM] = {
 		.id = PARAMS_ID_TORQUE_DEADBAND_NM,
+		.offset = offsetof(params_t, torque_deadband_nm),
 		.name = "torque_deadband_nm",
 		.unit = "Nm",
 		.type = PARAMS_TYPE_F32,
@@ -150,6 +161,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_EXPONENT] = {
 		.id = PARAMS_ID_TORQUE_EXPONENT,
+		.offset = offsetof(params_t, torque_exponent),
 		.name = "torque_exponent",
 		.unit = "",
 		.type = PARAMS_TYPE_F32,
@@ -163,6 +175,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A] = {
 		.id = PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A,
+		.offset = offsetof(params_t, normal_pas_gear_phase_a),
 		.name = "normal_pas_gear_phase_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -176,6 +189,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A] = {
 		.id = PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A,
+		.offset = offsetof(params_t, normal_pas_gear_battery_a),
 		.name = "normal_pas_gear_battery_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -189,6 +203,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S] = {
 		.id = PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S,
+		.offset = offsetof(params_t, normal_pas_gear_ramp_up_a_per_s),
 		.name = "normal_pas_gear_ramp_up_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -202,6 +217,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S] = {
 		.id = PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S,
+		.offset = offsetof(params_t, normal_pas_gear_ramp_down_a_per_s),
 		.name = "normal_pas_gear_ramp_down_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -215,6 +231,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A] = {
 		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A,
+		.offset = offsetof(params_t, normal_torque_gear_phase_a),
 		.name = "normal_torque_gear_phase_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -228,6 +245,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A] = {
 		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A,
+		.offset = offsetof(params_t, normal_torque_gear_battery_a),
 		.name = "normal_torque_gear_battery_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -241,6 +259,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S] = {
 		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S,
+		.offset = offsetof(params_t, normal_torque_gear_ramp_up_a_per_s),
 		.name = "normal_torque_gear_ramp_up_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -254,6 +273,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S] = {
 		.id = PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+		.offset = offsetof(params_t, normal_torque_gear_ramp_down_a_per_s),
 		.name = "normal_torque_gear_ramp_down_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -267,6 +287,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A] = {
 		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A,
+		.offset = offsetof(params_t, mountain_pas_gear_phase_a),
 		.name = "mountain_pas_gear_phase_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -280,6 +301,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A] = {
 		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A,
+		.offset = offsetof(params_t, mountain_pas_gear_battery_a),
 		.name = "mountain_pas_gear_battery_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -293,6 +315,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S] = {
 		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S,
+		.offset = offsetof(params_t, mountain_pas_gear_ramp_up_a_per_s),
 		.name = "mountain_pas_gear_ramp_up_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -306,6 +329,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S] = {
 		.id = PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S,
+		.offset = offsetof(params_t, mountain_pas_gear_ramp_down_a_per_s),
 		.name = "mountain_pas_gear_ramp_down_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -319,6 +343,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A] = {
 		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A,
+		.offset = offsetof(params_t, mountain_torque_gear_phase_a),
 		.name = "mountain_torque_gear_phase_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -332,6 +357,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A] = {
 		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A,
+		.offset = offsetof(params_t, mountain_torque_gear_battery_a),
 		.name = "mountain_torque_gear_battery_a",
 		.unit = "A",
 		.type = PARAMS_TYPE_F32,
@@ -345,6 +371,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S] = {
 		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S,
+		.offset = offsetof(params_t, mountain_torque_gear_ramp_up_a_per_s),
 		.name = "mountain_torque_gear_ramp_up_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -358,6 +385,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S] = {
 		.id = PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S,
+		.offset = offsetof(params_t, mountain_torque_gear_ramp_down_a_per_s),
 		.name = "mountain_torque_gear_ramp_down_a_per_s",
 		.unit = "A/s",
 		.type = PARAMS_TYPE_F32,
@@ -371,6 +399,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_MAGNETS] = {
 		.id = PARAMS_ID_PAS_MAGNETS,
+		.offset = offsetof(params_t, pas_magnets),
 		.name = "pas_magnets",
 		.unit = "",
 		.type = PARAMS_TYPE_U8,
@@ -384,6 +413,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_START_PULSES] = {
 		.id = PARAMS_ID_PAS_START_PULSES,
+		.offset = offsetof(params_t, pas_start_pulses),
 		.name = "pas_start_pulses",
 		.unit = "",
 		.type = PARAMS_TYPE_U8,
@@ -397,6 +427,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_STOP_DELAY_MS] = {
 		.id = PARAMS_ID_PAS_STOP_DELAY_MS,
+		.offset = offsetof(params_t, pas_stop_delay_ms),
 		.name = "pas_stop_delay_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -410,6 +441,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_CADENCE_MIN_RPM] = {
 		.id = PARAMS_ID_PAS_CADENCE_MIN_RPM,
+		.offset = offsetof(params_t, pas_cadence_min_rpm),
 		.name = "pas_cadence_min_rpm",
 		.unit = "rpm",
 		.type = PARAMS_TYPE_F32,
@@ -423,6 +455,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_CADENCE_MAX_RPM] = {
 		.id = PARAMS_ID_PAS_CADENCE_MAX_RPM,
+		.offset = offsetof(params_t, pas_cadence_max_rpm),
 		.name = "pas_cadence_max_rpm",
 		.unit = "rpm",
 		.type = PARAMS_TYPE_F32,
@@ -436,6 +469,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM] = {
 		.id = PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM,
+		.offset = offsetof(params_t, pas_cadence_max_hysteresis_rpm),
 		.name = "pas_cadence_max_hysteresis_rpm",
 		.unit = "rpm",
 		.type = PARAMS_TYPE_F32,
@@ -449,6 +483,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BRAKE_DIGITAL_ACTIVE] = {
 		.id = PARAMS_ID_BRAKE_DIGITAL_ACTIVE,
+		.offset = offsetof(params_t, brake_digital_active),
 		.name = "brake_digital_active",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -462,6 +497,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V] = {
 		.id = PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V,
+		.offset = offsetof(params_t, brake_analog_threshold_v),
 		.name = "brake_analog_threshold_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -475,6 +511,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V] = {
 		.id = PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V,
+		.offset = offsetof(params_t, brake_analog_hysteresis_v),
 		.name = "brake_analog_hysteresis_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -488,6 +525,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_WHEEL_PULSES_PER_REV] = {
 		.id = PARAMS_ID_WHEEL_PULSES_PER_REV,
+		.offset = offsetof(params_t, wheel_pulses_per_rev),
 		.name = "wheel_pulses_per_rev",
 		.unit = "",
 		.type = PARAMS_TYPE_U8,
@@ -501,6 +539,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_BETA_K] = {
 		.id = PARAMS_ID_NTC_BETA_K,
+		.offset = offsetof(params_t, ntc_beta_k),
 		.name = "ntc_beta_k",
 		.unit = "K",
 		.type = PARAMS_TYPE_U16,
@@ -514,6 +553,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_R25_OHM] = {
 		.id = PARAMS_ID_NTC_R25_OHM,
+		.offset = offsetof(params_t, ntc_r25_ohm),
 		.name = "ntc_r25_ohm",
 		.unit = "ohm",
 		.type = PARAMS_TYPE_U32,
@@ -527,6 +567,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_DIVIDER_OHM] = {
 		.id = PARAMS_ID_NTC_DIVIDER_OHM,
+		.offset = offsetof(params_t, ntc_divider_ohm),
 		.name = "ntc_divider_ohm",
 		.unit = "ohm",
 		.type = PARAMS_TYPE_U32,
@@ -540,6 +581,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_PULL] = {
 		.id = PARAMS_ID_NTC_PULL,
+		.offset = offsetof(params_t, ntc_pull),
 		.name = "ntc_pull",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -553,6 +595,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_FILTER_MS] = {
 		.id = PARAMS_ID_NTC_FILTER_MS,
+		.offset = offsetof(params_t, ntc_filter_ms),
 		.name = "ntc_filter_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -566,6 +609,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_NTC_HOLD_MS] = {
 		.id = PARAMS_ID_NTC_HOLD_MS,
+		.offset = offsetof(params_t, ntc_hold_ms),
 		.name = "ntc_hold_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -579,6 +623,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_PRESET] = {
 		.id = PARAMS_ID_TORQUE_PRESET,
+		.offset = offsetof(params_t, torque_preset),
 		.name = "torque_preset",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -592,6 +637,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_SLOPE_NM_PER_V] = {
 		.id = PARAMS_ID_TORQUE_SLOPE_NM_PER_V,
+		.offset = offsetof(params_t, torque_slope_nm_per_v),
 		.name = "torque_slope_nm_per_v",
 		.unit = "Nm/V",
 		.type = PARAMS_TYPE_F32,
@@ -605,6 +651,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_ZERO_V] = {
 		.id = PARAMS_ID_TORQUE_ZERO_V,
+		.offset = offsetof(params_t, torque_zero_v),
 		.name = "torque_zero_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -618,6 +665,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_SMOOTHING] = {
 		.id = PARAMS_ID_TORQUE_SMOOTHING,
+		.offset = offsetof(params_t, torque_smoothing),
 		.name = "torque_smoothing",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -631,6 +679,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_FILTER_MS] = {
 		.id = PARAMS_ID_TORQUE_FILTER_MS,
+		.offset = offsetof(params_t, torque_filter_ms),
 		.name = "torque_filter_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -644,6 +693,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_ZERO_WINDOW_MS] = {
 		.id = PARAMS_ID_TORQUE_ZERO_WINDOW_MS,
+		.offset = offsetof(params_t, torque_zero_window_ms),
 		.name = "torque_zero_window_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -657,6 +707,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_ZERO_SPREAD_V] = {
 		.id = PARAMS_ID_TORQUE_ZERO_SPREAD_V,
+		.offset = offsetof(params_t, torque_zero_spread_v),
 		.name = "torque_zero_spread_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -670,6 +721,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_ZERO_TOLERANCE_V] = {
 		.id = PARAMS_ID_TORQUE_ZERO_TOLERANCE_V,
+		.offset = offsetof(params_t, torque_zero_tolerance_v),
 		.name = "torque_zero_tolerance_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -683,6 +735,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_TORQUE_ZERO_LOW_V] = {
 		.id = PARAMS_ID_TORQUE_ZERO_LOW_V,
+		.offset = offsetof(params_t, torque_zero_low_v),
 		.name = "torque_zero_low_v",
 		.unit = "V",
 		.type = PARAMS_TYPE_F32,
@@ -696,6 +749,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS] = {
 		.id = PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS,
+		.offset = offsetof(params_t, hub_effective_pole_pairs),
 		.name = "hub_effective_pole_pairs",
 		.unit = "",
 		.type = PARAMS_TYPE_F32,
@@ -709,6 +763,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BATT_LIMIT_KP] = {
 		.id = PARAMS_ID_BATT_LIMIT_KP,
+		.offset = offsetof(params_t, batt_limit_kp),
 		.name = "batt_limit_kp",
 		.unit = "",
 		.type = PARAMS_TYPE_F32,
@@ -722,6 +777,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_BATT_LIMIT_KI_PER_S] = {
 		.id = PARAMS_ID_BATT_LIMIT_KI_PER_S,
+		.offset = offsetof(params_t, batt_limit_ki_per_s),
 		.name = "batt_limit_ki_per_s",
 		.unit = "1/s",
 		.type = PARAMS_TYPE_F32,
@@ -735,6 +791,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_CAN_TORQUE_SENSOR] = {
 		.id = PARAMS_ID_CAN_TORQUE_SENSOR,
+		.offset = offsetof(params_t, can_torque_sensor),
 		.name = "can_torque_sensor",
 		.unit = "",
 		.type = PARAMS_TYPE_ENUM,
@@ -748,6 +805,7 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 	},
 	[PARAMS_ID_CAN_SENSOR_TIMEOUT_MS] = {
 		.id = PARAMS_ID_CAN_SENSOR_TIMEOUT_MS,
+		.offset = offsetof(params_t, can_sensor_timeout_ms),
 		.name = "can_sensor_timeout_ms",
 		.unit = "ms",
 		.type = PARAMS_TYPE_U16,
@@ -862,230 +920,33 @@ static bool reject(params_id_t id, params_id_t *bad_id) {
 	return false;
 }
 
+// Driven by the table: a comparison per field would take 2 KB more flash.
+static bool in_range(const params_meta_t *m, const void *field, int i) {
+	int64_t v;
+	switch (m->type) {
+	case PARAMS_TYPE_F32: {
+		float f = ((const float *)field)[i];
+		return f >= m->min_f32 && f <= m->max_f32; // false for NaN
+	}
+	case PARAMS_TYPE_U16: v = ((const uint16_t *)field)[i]; break;
+	case PARAMS_TYPE_I16: v = ((const int16_t *)field)[i]; break;
+	case PARAMS_TYPE_U32: v = ((const uint32_t *)field)[i]; break;
+	default: v = ((const uint8_t *)field)[i]; break; // bool, u8 and enum
+	}
+	return v >= m->min_int && v <= m->max_int;
+}
+
 bool params_validate(const params_t *p, params_id_t *bad_id) {
 	if (p == NULL) {
 		return reject(PARAMS_COUNT, bad_id);
 	}
-	if (p->region > PARAMS_REGION_US_CLASS3) {
-		return reject(PARAMS_ID_REGION, bad_id);
-	}
-	if (p->drive_type > PARAMS_DRIVE_TYPE_HUB) {
-		return reject(PARAMS_ID_DRIVE_TYPE, bad_id);
-	}
-	if (p->wheel_circumference_mm < 500 || p->wheel_circumference_mm > 3000) {
-		return reject(PARAMS_ID_WHEEL_CIRCUMFERENCE_MM, bad_id);
-	}
-	if (!(p->battery_current_max_a >= 1.0f && p->battery_current_max_a <= 100.0f)) {
-		return reject(PARAMS_ID_BATTERY_CURRENT_MAX_A, bad_id);
-	}
-	for (int i = 0; i < 12; i++) {
-		if (p->pin_role[i] > PARAMS_PIN_ROLE_MOTOR_NTC_WHEEL) {
-			return reject(PARAMS_ID_PIN_ROLE, bad_id);
+	for (int id = 0; id < PARAMS_COUNT; id++) {
+		const params_meta_t *m = &params_meta[id];
+		for (int i = 0; i < m->count; i++) {
+			if (!in_range(m, (const uint8_t *)p + m->offset, i)) {
+				return reject(m->id, bad_id);
+			}
 		}
-	}
-	for (int i = 0; i < 12; i++) {
-		if (p->pin_pull[i] > PARAMS_PIN_PULL_NONE) {
-			return reject(PARAMS_ID_PIN_PULL, bad_id);
-		}
-	}
-	if (p->input_debounce_us < 100 || p->input_debounce_us > 25000) {
-		return reject(PARAMS_ID_INPUT_DEBOUNCE_US, bad_id);
-	}
-	if (!(p->pulse_threshold_v >= 0.05f && p->pulse_threshold_v <= 3.0f)) {
-		return reject(PARAMS_ID_PULSE_THRESHOLD_V, bad_id);
-	}
-	if (p->ntc_pulse_guard_ms > 50) {
-		return reject(PARAMS_ID_NTC_PULSE_GUARD_MS, bad_id);
-	}
-	for (int i = 0; i < 2; i++) {
-		if (!(p->torque_full_nm[i] >= 5.0f && p->torque_full_nm[i] <= 200.0f)) {
-			return reject(PARAMS_ID_TORQUE_FULL_NM, bad_id);
-		}
-	}
-	for (int i = 0; i < 2; i++) {
-		if (!(p->torque_deadband_nm[i] >= 0.0f && p->torque_deadband_nm[i] <= 30.0f)) {
-			return reject(PARAMS_ID_TORQUE_DEADBAND_NM, bad_id);
-		}
-	}
-	for (int i = 0; i < 2; i++) {
-		if (!(p->torque_exponent[i] >= 0.5f && p->torque_exponent[i] <= 3.0f)) {
-			return reject(PARAMS_ID_TORQUE_EXPONENT, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_pas_gear_phase_a[i] >= 0.0f && p->normal_pas_gear_phase_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_NORMAL_PAS_GEAR_PHASE_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_pas_gear_battery_a[i] >= 0.0f && p->normal_pas_gear_battery_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_NORMAL_PAS_GEAR_BATTERY_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_pas_gear_ramp_up_a_per_s[i] >= 1.0f && p->normal_pas_gear_ramp_up_a_per_s[i] <= 1000.0f)) {
-			return reject(PARAMS_ID_NORMAL_PAS_GEAR_RAMP_UP_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_pas_gear_ramp_down_a_per_s[i] >= 20.0f && p->normal_pas_gear_ramp_down_a_per_s[i] <= 1000.0f)) {
-			return reject(PARAMS_ID_NORMAL_PAS_GEAR_RAMP_DOWN_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_torque_gear_phase_a[i] >= 0.0f && p->normal_torque_gear_phase_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_PHASE_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->normal_torque_gear_battery_a[i] >= 0.0f && p->normal_torque_gear_battery_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_BATTERY_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		float v = p->normal_torque_gear_ramp_up_a_per_s[i];
-		if (!(v >= 1.0f && v <= 1000.0f)) {
-			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_UP_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		float v = p->normal_torque_gear_ramp_down_a_per_s[i];
-		if (!(v >= 20.0f && v <= 1000.0f)) {
-			return reject(PARAMS_ID_NORMAL_TORQUE_GEAR_RAMP_DOWN_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->mountain_pas_gear_phase_a[i] >= 0.0f && p->mountain_pas_gear_phase_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_PHASE_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->mountain_pas_gear_battery_a[i] >= 0.0f && p->mountain_pas_gear_battery_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_BATTERY_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->mountain_pas_gear_ramp_up_a_per_s[i] >= 1.0f && p->mountain_pas_gear_ramp_up_a_per_s[i] <= 1000.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_UP_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		float v = p->mountain_pas_gear_ramp_down_a_per_s[i];
-		if (!(v >= 20.0f && v <= 1000.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_PAS_GEAR_RAMP_DOWN_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->mountain_torque_gear_phase_a[i] >= 0.0f && p->mountain_torque_gear_phase_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_PHASE_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		if (!(p->mountain_torque_gear_battery_a[i] >= 0.0f && p->mountain_torque_gear_battery_a[i] <= 100.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_BATTERY_A, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		float v = p->mountain_torque_gear_ramp_up_a_per_s[i];
-		if (!(v >= 1.0f && v <= 1000.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_UP_A_PER_S, bad_id);
-		}
-	}
-	for (int i = 0; i < 5; i++) {
-		float v = p->mountain_torque_gear_ramp_down_a_per_s[i];
-		if (!(v >= 20.0f && v <= 1000.0f)) {
-			return reject(PARAMS_ID_MOUNTAIN_TORQUE_GEAR_RAMP_DOWN_A_PER_S, bad_id);
-		}
-	}
-	if (p->pas_magnets < 1 || p->pas_magnets > 64) {
-		return reject(PARAMS_ID_PAS_MAGNETS, bad_id);
-	}
-	if (p->pas_start_pulses < 1 || p->pas_start_pulses > 64) {
-		return reject(PARAMS_ID_PAS_START_PULSES, bad_id);
-	}
-	if (p->pas_stop_delay_ms < 50 || p->pas_stop_delay_ms > 2000) {
-		return reject(PARAMS_ID_PAS_STOP_DELAY_MS, bad_id);
-	}
-	if (!(p->pas_cadence_min_rpm >= 0.0f && p->pas_cadence_min_rpm <= 60.0f)) {
-		return reject(PARAMS_ID_PAS_CADENCE_MIN_RPM, bad_id);
-	}
-	if (!(p->pas_cadence_max_rpm >= 60.0f && p->pas_cadence_max_rpm <= 300.0f)) {
-		return reject(PARAMS_ID_PAS_CADENCE_MAX_RPM, bad_id);
-	}
-	if (!(p->pas_cadence_max_hysteresis_rpm >= 0.0f && p->pas_cadence_max_hysteresis_rpm <= 50.0f)) {
-		return reject(PARAMS_ID_PAS_CADENCE_MAX_HYSTERESIS_RPM, bad_id);
-	}
-	if (p->brake_digital_active > PARAMS_BRAKE_DIGITAL_ACTIVE_HIGH) {
-		return reject(PARAMS_ID_BRAKE_DIGITAL_ACTIVE, bad_id);
-	}
-	if (!(p->brake_analog_threshold_v >= 0.3f && p->brake_analog_threshold_v <= 3.0f)) {
-		return reject(PARAMS_ID_BRAKE_ANALOG_THRESHOLD_V, bad_id);
-	}
-	if (!(p->brake_analog_hysteresis_v >= 0.0f && p->brake_analog_hysteresis_v <= 1.0f)) {
-		return reject(PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V, bad_id);
-	}
-	if (p->wheel_pulses_per_rev < 1 || p->wheel_pulses_per_rev > 64) {
-		return reject(PARAMS_ID_WHEEL_PULSES_PER_REV, bad_id);
-	}
-	if (p->ntc_beta_k < 2000 || p->ntc_beta_k > 6000) {
-		return reject(PARAMS_ID_NTC_BETA_K, bad_id);
-	}
-	if (p->ntc_r25_ohm < 100u || p->ntc_r25_ohm > 200000u) {
-		return reject(PARAMS_ID_NTC_R25_OHM, bad_id);
-	}
-	if (p->ntc_divider_ohm < 100u || p->ntc_divider_ohm > 200000u) {
-		return reject(PARAMS_ID_NTC_DIVIDER_OHM, bad_id);
-	}
-	if (p->ntc_pull > PARAMS_NTC_PULL_DOWN) {
-		return reject(PARAMS_ID_NTC_PULL, bad_id);
-	}
-	if (p->ntc_filter_ms > 5000) {
-		return reject(PARAMS_ID_NTC_FILTER_MS, bad_id);
-	}
-	if (p->ntc_hold_ms > 60000) {
-		return reject(PARAMS_ID_NTC_HOLD_MS, bad_id);
-	}
-	if (p->torque_preset > PARAMS_TORQUE_PRESET_T15_T17) {
-		return reject(PARAMS_ID_TORQUE_PRESET, bad_id);
-	}
-	if (!(p->torque_slope_nm_per_v >= 10.0f && p->torque_slope_nm_per_v <= 500.0f)) {
-		return reject(PARAMS_ID_TORQUE_SLOPE_NM_PER_V, bad_id);
-	}
-	if (!(p->torque_zero_v >= 0.2f && p->torque_zero_v <= 3.0f)) {
-		return reject(PARAMS_ID_TORQUE_ZERO_V, bad_id);
-	}
-	if (p->torque_smoothing > PARAMS_TORQUE_SMOOTHING_LOW_PASS) {
-		return reject(PARAMS_ID_TORQUE_SMOOTHING, bad_id);
-	}
-	if (p->torque_filter_ms > 1000) {
-		return reject(PARAMS_ID_TORQUE_FILTER_MS, bad_id);
-	}
-	if (p->torque_zero_window_ms < 50 || p->torque_zero_window_ms > 2000) {
-		return reject(PARAMS_ID_TORQUE_ZERO_WINDOW_MS, bad_id);
-	}
-	if (!(p->torque_zero_spread_v >= 0.001f && p->torque_zero_spread_v <= 0.05f)) {
-		return reject(PARAMS_ID_TORQUE_ZERO_SPREAD_V, bad_id);
-	}
-	if (!(p->torque_zero_tolerance_v >= 0.001f && p->torque_zero_tolerance_v <= 0.2f)) {
-		return reject(PARAMS_ID_TORQUE_ZERO_TOLERANCE_V, bad_id);
-	}
-	if (!(p->torque_zero_low_v >= 0.001f && p->torque_zero_low_v <= 0.1f)) {
-		return reject(PARAMS_ID_TORQUE_ZERO_LOW_V, bad_id);
-	}
-	if (!(p->hub_effective_pole_pairs >= 1.0f && p->hub_effective_pole_pairs <= 1000.0f)) {
-		return reject(PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS, bad_id);
-	}
-	if (!(p->batt_limit_kp >= 0.0f && p->batt_limit_kp <= 1.0f)) {
-		return reject(PARAMS_ID_BATT_LIMIT_KP, bad_id);
-	}
-	if (!(p->batt_limit_ki_per_s >= 0.0f && p->batt_limit_ki_per_s <= 50.0f)) {
-		return reject(PARAMS_ID_BATT_LIMIT_KI_PER_S, bad_id);
-	}
-	if (p->can_torque_sensor > PARAMS_CAN_TORQUE_SENSOR_BAFANG) {
-		return reject(PARAMS_ID_CAN_TORQUE_SENSOR, bad_id);
-	}
-	if (p->can_sensor_timeout_ms < 20 || p->can_sensor_timeout_ms > 50) {
-		return reject(PARAMS_ID_CAN_SENSOR_TIMEOUT_MS, bad_id);
 	}
 	return true;
 }
