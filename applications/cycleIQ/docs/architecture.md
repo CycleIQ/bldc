@@ -18,11 +18,11 @@ and this file gets fixed.
 - **Small, isolated modules.** Each module is one `.c`/`.h` pair with its
   own host test. It takes only the values it needs, in physical units, and
   doesn't know where they come from. Only `core.c` connects modules, by calling
-  them in order; its own logic is the drive gate and the output check. Only the
-  input layer (`pin_roles`, `input_plan`, `sampler`, `input_map`, the diagnostic
-  `inputs_view` and the glue) knows pins, roles and the sampler;
-  `tests/check_core.py` enforces that. A file that grows past about 600 lines
-  gets an issue to split it.
+  them in order; its own logic is loading the parameters at BOOT, the drive gate
+  and the output check. Only the input layer (`pin_roles`, `input_plan`,
+  `sampler`, `input_map`, the diagnostic `inputs_view` and the glue) knows pins,
+  roles and the sampler; `tests/check_core.py` enforces that. A file that grows
+  past about 600 lines gets an issue to split it.
 - **Nothing ahead of its use.** Code lands with its caller in the firmware, and
   an abstraction with its second user. New work extends the path from pedal to
   motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
@@ -49,15 +49,14 @@ and this file gets fixed.
 
 New code follows the principles above. These parts don't yet:
 
-- Nothing calls `params_validate()` in the firmware. It runs on the defaults,
-  with `hub_effective_pole_pairs` overridden from the board's motor settings.
-  Until boot validation blocks drive, the parameter checks in the modules stay
-  (CycleIQ/bldc#125).
+- The bike's own parameters aren't stored yet. BOOT builds them from the
+  defaults, with `hub_effective_pole_pairs` set from the board's motor settings
+  (CycleIQ/bldc#57).
 - `modes`, `assist` and `batt_limit` have no caller but their tests, and don't
   match [Assist pipeline](#assist-pipeline) yet: `modes` is a registry,
   `batt_limit` leaves out the fixed factor and trims by ±50%, and there are no
   caps (CycleIQ/bldc#50).
-- Most modules check their pointers for NULL.
+- The input layer checks its pointers for NULL.
 
 ## Layout
 
@@ -76,7 +75,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; the drive gate (step 9) and the output check (step 11). |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; loading the parameters at BOOT, the drive gate (step 9) and the output check (step 11). |
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
@@ -609,10 +608,14 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 - VESC Tool's `set_cfg` callback runs in VESC's comm thread. It validates into
   a staging copy, rejecting the whole write if any value is out of range or a
   locked value changed, and raises a flag.
-- Every BOOT runs the same validation on the stored parameters. A failure blocks
-  drive until a BOOT where they pass. Meanwhile the defaults are loaded, only so
-  the modules never see an invalid value: the bike never drives on them in place
-  of its own settings ([not built yet](#not-there-yet)).
+- Every BOOT runs the same validation on the bike's own parameters
+  (`core_load_params()`). A failure blocks drive until a BOOT where they pass,
+  and `cycleiq_status` names the parameter. Meanwhile the defaults are loaded,
+  only so the modules never see an invalid value: the bike never drives on them
+  in place of its own settings.
+- The validation covers each parameter's range and the one relation between two:
+  the analog brake's release point (threshold minus hysteresis) must not lie in
+  the band that reads as a broken wire.
 - The control thread swaps the staging copy in at a tick boundary.
 - **Tuning parameters** apply on the next tick, smoothed by the ramps.
 - **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,

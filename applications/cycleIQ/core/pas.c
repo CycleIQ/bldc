@@ -1,6 +1,5 @@
 #include "pas.h"
 
-#include <stddef.h>
 #include <string.h>
 
 #define US_PER_MIN 60000000.0f
@@ -12,9 +11,6 @@
 #define PAS_LATE_FACTOR 1.25f
 
 void pas_init(pas_t *pas) {
-	if (pas == NULL) {
-		return;
-	}
 	memset(pas, 0, sizeof(*pas));
 }
 
@@ -39,15 +35,8 @@ static void set_missing(pas_t *pas, bool invalid, uint32_t now_ms) {
 }
 
 void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t now_ms) {
-	if (pas == NULL) {
-		return;
-	}
-	if (p != NULL && in != NULL && in->status == SIGNAL_ABSENT) {
-		set_missing(pas, false, now_ms);
-		return;
-	}
-	if (p == NULL || in == NULL || in->status != SIGNAL_OK || p->pas_magnets == 0) {
-		set_missing(pas, true, now_ms);
+	if (in->status != SIGNAL_OK) {
+		set_missing(pas, in->status != SIGNAL_ABSENT, now_ms);
 		return;
 	}
 

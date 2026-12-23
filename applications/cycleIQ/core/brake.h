@@ -13,8 +13,8 @@
 #include "params.h"
 #include "signal.h"
 
-// An analog brake reading within this of either rail is open or shorted. A
-// threshold minus hysteresis below it is a bad configuration: INVALID.
+// An analog brake reading within this of either rail is open or shorted. The
+// release point must lie above it: core_load_params() checks that.
 #define BRAKE_RAIL_MARGIN_V 0.1f
 // An analog brake that gives no samples for longer than this is INVALID.
 #define BRAKE_ANALOG_MAX_GAP_MS 10
@@ -31,8 +31,7 @@ typedef struct {
 void brake_init(brake_t *brake);
 
 // One tick. Braking on any brake is braking; otherwise any brake that can't be
-// read makes the signal INVALID. A NULL brake does nothing; any other NULL is
-// INVALID.
+// read makes the signal INVALID.
 void brake_step(brake_t *brake, const params_t *p, const analog_input_t *analog, const brake_levers_input_t *levers,
 		uint32_t now_ms);
 

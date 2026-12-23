@@ -31,8 +31,8 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
   clamping, NaN, units) is still a finding.
 - Don't ask for checks the architecture leaves out: parameter range checks
   inside `core/`, or NULL checks on pointers our own code always passes
-  (`architecture.md` "Principles"). Existing parameter checks stay until boot
-  validation blocks drive; a PR that removes one before that is a finding.
+  (`architecture.md` "Principles"). `core_load_params()` validates them at BOOT
+  and blocks drive on a failure.
 - Converge. Every round costs Dawid a CI run and a review. Raise everything
   in the first review; later rounds check the fixes and the new commits,
   and never re-raise or upgrade a settled point.

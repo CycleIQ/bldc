@@ -28,25 +28,17 @@ static void check_loss(speed_t *s, const wheel_t *wheel, bool fresh, bool moving
 }
 
 void speed_step(speed_t *s, const params_t *p, float erpm, const wheel_t *wheel, uint32_t now_ms) {
-	if (!s) {
-		return;
-	}
 	signal_set_invalid(&s->speed_cutoff_kph, now_ms);
 	signal_set_invalid(&s->speed_display_kph, now_ms);
-	if (!p || (p->drive_type != PARAMS_DRIVE_TYPE_HUB && p->drive_type != PARAMS_DRIVE_TYPE_MID)) {
-		s->timing = false;
-		return;
-	}
 	bool hub = p->drive_type == PARAMS_DRIVE_TYPE_HUB;
 	float motor_kph = NAN;
-	float pp = p->hub_effective_pole_pairs;
-	if (hub && isfinite(erpm) && isfinite(pp) && pp > 0 && p->wheel_circumference_mm > 0) {
-		motor_kph = fabsf(erpm) * 0.00006f * (float)p->wheel_circumference_mm / pp;
+	if (hub && isfinite(erpm)) {
+		motor_kph = fabsf(erpm) * 0.00006f * (float)p->wheel_circumference_mm / p->hub_effective_pole_pairs;
 	}
 	bool motor_ok = isfinite(motor_kph);
-	bool wheel_ok = wheel && signal_ok(&wheel->speed_kph, now_ms, 0) && isfinite(wheel->speed_kph.value) &&
-			wheel->speed_kph.value >= 0;
-	if (hub && wheel && wheel->speed_kph.status != SIGNAL_ABSENT) {
+	bool wheel_ok =
+			signal_ok(&wheel->speed_kph, now_ms, 0) && isfinite(wheel->speed_kph.value) && wheel->speed_kph.value >= 0;
+	if (hub && wheel->speed_kph.status != SIGNAL_ABSENT) {
 		check_loss(s, wheel, wheel_ok, motor_ok && motor_kph >= WHEEL_SPEED_MIN_KPH, now_ms);
 	} else {
 		s->timing = false;

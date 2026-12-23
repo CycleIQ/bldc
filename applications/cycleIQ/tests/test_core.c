@@ -5,6 +5,7 @@
 
 #include <float.h>
 #include <stdint.h>
+#include <string.h>
 
 #define TEST_MAX_A 60.0f
 
@@ -59,27 +60,16 @@ static void test_output_check_bad_limit(void) {
 }
 
 static void test_step_overwrites_outputs(void) {
+	params_t p;
+	params_defaults(&p);
 	core_state_t state;
 	core_init(&state);
-	core_inputs_t in = { .now_ms = 0 };
+	core_inputs_t in = { .params = &p, .now_ms = 0 };
 	core_outputs_t out = { .phase_current_a = NAN, .output_fault = true };
 	core_step(&state, &in, &out);
 	CHECK_NEAR(out.phase_current_a, 0.0, 0.0);
 	CHECK(!out.output_fault);
 	CHECK(state.output_fault_ticks == 0);
-}
-
-static void test_null_arguments(void) {
-	core_state_t state;
-	core_init(&state);
-	core_inputs_t in = { .now_ms = 0 };
-	core_outputs_t out = { .phase_current_a = 7.0f, .output_fault = false };
-	core_init(NULL);
-	core_step(NULL, &in, &out);
-	core_step(&state, NULL, &out);
-	core_step(&state, &in, NULL);
-	CHECK_NEAR(out.phase_current_a, 7.0, 0.0);                 // untouched
-	CHECK(core_check_output(NULL, &out, TEST_MAX_A) == false); // works without state
 }
 
 // Scenario: two seconds across the millisecond wrap with no assist module.
@@ -109,7 +99,10 @@ static void idle_check_outputs(scenario_t *sc, uint32_t elapsed_ms, void *ctx) {
 static void test_scenario_idle_across_wrap(void) {
 	scenario_t sc;
 	idle_ctx_t ctx = { .expected_now_ms = UINT32_MAX - 999, .bad_ticks = 0 };
+	params_t p;
+	params_defaults(&p);
 	scenario_init(&sc, UINT32_MAX - 999);
+	sc.inputs.params = &p;
 	scenario_run(&sc, 2000, idle_set_inputs, idle_check_outputs, &ctx);
 	CHECK(ctx.bad_ticks == 0);
 	CHECK(sc.ticks == 2000);
@@ -118,7 +111,9 @@ static void test_scenario_idle_across_wrap(void) {
 }
 
 static core_inputs_t armed_inputs(void) {
-	core_inputs_t in = { .timeout_ms = CORE_TIMEOUT_MAX_MS, .timeout_brake_current_a = 0.0f };
+	core_inputs_t in = {
+		.invalid_param = PARAMS_COUNT, .timeout_ms = CORE_TIMEOUT_MAX_MS, .timeout_brake_current_a = 0.0f
+	};
 	return in;
 }
 
@@ -146,7 +141,75 @@ static void test_drive_gate(void) {
 	in = armed_inputs();
 	in.app_output_disabled = true;
 	CHECK(!core_drive_allowed(&in));
-	CHECK(!core_drive_allowed(NULL));
+
+	in = armed_inputs();
+	in.invalid_param = 0; // zeroed inputs: no BOOT has validated the parameters
+	CHECK(!core_drive_allowed(&in));
+}
+
+// The bike's own parameters as app_custom_start() builds them.
+static params_t own_params(void) {
+	params_t own;
+	params_defaults(&own);
+	own.hub_effective_pole_pairs = 59.0f;
+	return own;
+}
+
+static bool drives_after_boot(params_t *active, const params_t *own, params_id_t *invalid) {
+	core_inputs_t in = armed_inputs();
+	in.params = active;
+	in.invalid_param = *invalid = core_load_params(active, own);
+	return core_drive_allowed(&in);
+}
+
+static void test_boot_loads_valid_params(void) {
+	params_t own = own_params();
+	params_t active;
+	memset(&active, 0xFF, sizeof(active));
+	params_id_t invalid;
+	CHECK(drives_after_boot(&active, &own, &invalid));
+	CHECK(invalid == PARAMS_COUNT);
+	CHECK(active.hub_effective_pole_pairs == 59.0f);
+}
+
+static void check_boot_blocks(params_t own, params_id_t expected) {
+	params_t active;
+	memset(&active, 0xFF, sizeof(active));
+	params_id_t invalid;
+	// The second BOOT is an OFF/ON with nothing fixed.
+	for (int boot = 0; boot < 2; boot++) {
+		CHECK(!drives_after_boot(&active, &own, &invalid));
+		CHECK(invalid == expected);
+		CHECK(params_validate(&active, NULL));
+		CHECK(active.hub_effective_pole_pairs == 36.0f); // the default, not the bike's
+	}
+	own = own_params();
+	CHECK(drives_after_boot(&active, &own, &invalid));
+	CHECK(active.hub_effective_pole_pairs == 59.0f);
+}
+
+static void test_boot_blocks_drive_on_invalid_params(void) {
+	params_t own = own_params();
+	own.pas_magnets = 0;
+	check_boot_blocks(own, PARAMS_ID_PAS_MAGNETS);
+	const float bad_pole_pairs[] = { 0.0f, -1.0f, NAN, INFINITY };
+	for (unsigned i = 0; i < sizeof(bad_pole_pairs) / sizeof(bad_pole_pairs[0]); i++) {
+		own = own_params();
+		own.hub_effective_pole_pairs = bad_pole_pairs[i];
+		check_boot_blocks(own, PARAMS_ID_HUB_EFFECTIVE_POLE_PAIRS);
+	}
+}
+
+// Both voltages are in range, but the brake couldn't release above the rail band.
+static void test_boot_rejects_an_unreachable_brake_release(void) {
+	params_t own = own_params();
+	own.brake_analog_threshold_v = 0.6f;
+	own.brake_analog_hysteresis_v = 0.55f;
+	CHECK(params_validate(&own, NULL));
+	check_boot_blocks(own, PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V);
+	own.brake_analog_hysteresis_v = 0.49f;
+	params_t active;
+	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
 }
 
 void run_core_tests(void) {
@@ -154,8 +217,10 @@ void run_core_tests(void) {
 	RUN_TEST(test_output_check_keeps_zero_up_to_max);
 	RUN_TEST(test_output_check_bad_limit);
 	RUN_TEST(test_drive_gate);
+	RUN_TEST(test_boot_loads_valid_params);
+	RUN_TEST(test_boot_blocks_drive_on_invalid_params);
+	RUN_TEST(test_boot_rejects_an_unreachable_brake_release);
 	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);
-	RUN_TEST(test_null_arguments);
 	RUN_TEST(test_scenario_idle_across_wrap);
 }

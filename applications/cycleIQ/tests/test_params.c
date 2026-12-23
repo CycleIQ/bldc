@@ -98,6 +98,10 @@ static void test_bool(void) {
 
 	t.forced_on = false; // true..true: false is below min
 	CHECK(rejects(&t, TPARAMS_ID_FORCED_ON));
+	tparams_defaults(&t);
+
+	memset(&t.flag, 2, sizeof(t.flag)); // corrupt storage: neither value
+	CHECK(rejects(&t, TPARAMS_ID_FLAG));
 }
 
 static void test_f32_rejects_out_of_range_and_non_finite(void) {

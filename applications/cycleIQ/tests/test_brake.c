@@ -203,14 +203,11 @@ static void test_analog_rails_are_invalid(void) {
 	rig_step(&r);
 	CHECK(braking(&r));
 
-	// A release point inside the rail band would latch braking.
+	// The lowest release point validation lets through still releases above the rail band.
 	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	r.p.brake_analog_threshold_v = 0.6f;
-	r.p.brake_analog_hysteresis_v = 0.55f;
-	rig_volts(&r, 1.0f);
-	rig_step(&r);
-	CHECK(r.brake.braking.status == SIGNAL_INVALID);
 	r.p.brake_analog_hysteresis_v = 0.5f - BRAKE_RAIL_MARGIN_V;
+	rig_volts(&r, 1.0f);
 	rig_step(&r);
 	CHECK(braking(&r));
 	rig_volts(&r, 0.4f);
@@ -288,16 +285,6 @@ static void test_unread_brakes_are_invalid(void) {
 	r.levers.status = SIGNAL_STALE;
 	rig_step(&r);
 	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-
-	r.levers.status = SIGNAL_OK;
-	brake_step(&r.brake, NULL, &r.analog, &r.levers, ++r.now_ms);
-	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	brake_step(&r.brake, &r.p, NULL, &r.levers, ++r.now_ms);
-	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	brake_step(&r.brake, &r.p, &r.analog, NULL, ++r.now_ms);
-	CHECK(r.brake.braking.status == SIGNAL_INVALID);
-	brake_step(NULL, &r.p, &r.analog, &r.levers, r.now_ms);
-	brake_init(NULL);
 }
 
 static void test_core_step_wiring(void) {

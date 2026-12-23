@@ -70,10 +70,10 @@ typedef struct {
 
 void torque_init(torque_t *t);
 
-// The preset's slope, or the custom one; 0 if the parameters are unusable.
+// The preset's slope, or the custom one.
 float torque_slope_nm_per_v(const params_t *p);
 
-// One tick. With NULL p or in both signals are INVALID; with a NULL t it does nothing.
+// One tick.
 void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint32_t now_ms);
 
 #endif

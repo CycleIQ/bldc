@@ -376,16 +376,6 @@ static void test_absent_and_invalid(void) {
 	pulse_input_t in = { .status = 200 };
 	pas_step(&r.pas, &r.p, &in, r.now_ms);
 	CHECK(r.pas.pedalling.status == SIGNAL_INVALID);
-	in.status = SIGNAL_OK;
-	pas_step(&r.pas, NULL, &in, r.now_ms);
-	CHECK(r.pas.pedalling.status == SIGNAL_INVALID);
-	pas_step(&r.pas, &r.p, NULL, r.now_ms);
-	CHECK(r.pas.pedalling.status == SIGNAL_INVALID);
-	r.p.pas_magnets = 0;
-	pas_step(&r.pas, &r.p, &in, r.now_ms);
-	CHECK(r.pas.cadence_rpm.status == SIGNAL_INVALID);
-	pas_step(NULL, &r.p, &in, r.now_ms);
-	pas_init(NULL);
 }
 
 static void test_core_step_wiring(void) {
@@ -409,9 +399,6 @@ static void test_core_step_wiring(void) {
 	in.sensors.pas.status = SIGNAL_ABSENT;
 	core_step(&state, &in, &out);
 	CHECK(state.pas.cadence_rpm.status == SIGNAL_ABSENT);
-	in.params = NULL;
-	core_step(&state, &in, &out);
-	CHECK(state.pas.cadence_rpm.status == SIGNAL_INVALID);
 }
 
 void run_pas_tests(void) {

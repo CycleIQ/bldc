@@ -409,6 +409,8 @@ typedef struct {
 
 typedef struct {
 	params_id_t id;
+	// of the field in params_t
+	uint16_t offset;
 	const char *name;
 	const char *unit;
 	params_type_t type;
