@@ -8,14 +8,26 @@ void limiters_init(limiters_t *state) {
 	state->voltage_scale = 1.0f;
 }
 
+static void clear_if_invalid(float *scale) {
+	if (!isfinite(*scale) || *scale < 0.0f) {
+		*scale = 0.0f;
+	}
+}
+
+void limiters_clear_invalid(limiters_t *state) {
+	clear_if_invalid(&state->motor_scale);
+	clear_if_invalid(&state->fet_scale);
+	clear_if_invalid(&state->voltage_scale);
+}
+
 bool limiters_readings_ok(float fet_temp_c, float battery_voltage_v) {
 	return fet_temp_c >= LIMITERS_FET_TEMP_MIN_C && fet_temp_c <= LIMITERS_FET_TEMP_MAX_C &&
 			isfinite(battery_voltage_v) && battery_voltage_v > 0.0f;
 }
 
-// fminf() and fmaxf() would hide a NaN behind a bound.
+// fminf() and fmaxf() would hide a NaN behind a bound. <= 0 avoids -0.0f.
 static float clamp01(float x) {
-	if (x < 0.0f) {
+	if (x <= 0.0f) {
 		return 0.0f;
 	}
 	return x > 1.0f ? 1.0f : x;

@@ -186,7 +186,7 @@ static THD_FUNCTION(control_thread, arg) {
 
 static const char *bound_name(core_bound_t bound) {
 	static const char *const names[CORE_BOUND_COUNT] = {
-		[CORE_BOUND_NONE] = "nothing: no assist asked for, or faded out at the speed limit",
+		[CORE_BOUND_NONE] = "nothing: no assist asked for, faded out at the speed limit, or held to 0 by a limiter",
 		[CORE_BOUND_PHASE] = "the phase target",
 		[CORE_BOUND_BATTERY] = "the battery target",
 		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",

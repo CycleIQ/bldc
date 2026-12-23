@@ -249,7 +249,7 @@ static void test_boot_rejects_bad_limiter_spans(void) {
 	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
 
 	// Low voltage: start - end must be >= 0.05 V.
-	const float bad_volt[][2] = { { 3.0f, 3.4f }, { 3.2f, 3.2f }, { 3.04f, 3.0f } };
+	const float bad_volt[][2] = { { 3.0f, 3.4f }, { 3.2f, 3.2f }, { 3.04f, 3.0f }, { 3.049f, 3.0f } };
 	for (unsigned i = 0; i < sizeof(bad_volt) / sizeof(bad_volt[0]); i++) {
 		own = own_params();
 		own.cell_voltage_limit_start_v = bad_volt[i][0];
@@ -257,10 +257,13 @@ static void test_boot_rejects_bad_limiter_spans(void) {
 		CHECK(params_validate(&own, NULL));
 		check_boot_blocks(own, PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V);
 	}
-	own = own_params();
-	own.cell_voltage_limit_start_v = 3.06f;
-	own.cell_voltage_limit_end_v = 3.00f;
-	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
+	const float ok_volt[][2] = { { 3.05f, 3.00f }, { 3.10f, 3.05f }, { 3.40f, 3.35f } };
+	for (unsigned i = 0; i < sizeof(ok_volt) / sizeof(ok_volt[0]); i++) {
+		own = own_params();
+		own.cell_voltage_limit_start_v = ok_volt[i][0];
+		own.cell_voltage_limit_end_v = ok_volt[i][1];
+		CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
+	}
 }
 
 void run_core_tests(void) {

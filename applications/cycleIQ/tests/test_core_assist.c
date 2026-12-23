@@ -540,6 +540,49 @@ static void test_limiters_scale_battery_current_and_recover_smoothly(void) {
 	CHECK_NEAR(r.battery_a, 10.0, 0.25);
 }
 
+static void test_limiter_at_zero_resets_loop_and_recovers_cleanly(void) {
+	ride_t r;
+	ride_init(&r, duty_mid);
+	r.model_error = 0.1f;
+	r.lag_ms = 5.0f;
+	r.noise_a = 0.2f;
+	r.p.normal_pas_gear_phase_a[0] = 50.0f;
+	r.p.normal_pas_gear_battery_a[0] = 10.0f;
+	run(&r, 2000);
+	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY && r.sc.state.batt_limit.integral != 0.0f);
+
+	// At and past taper end: 0 A, bound NONE, limiter reason kept, batt_limit reset, ramp stays underneath.
+	const float hot[] = { 95.0f, 95.1f };
+	for (unsigned i = 0; i < sizeof(hot) / sizeof(hot[0]); i++) {
+		r.sc.inputs.fet_temp_c = hot[i];
+		run(&r, 50);
+		CHECK(assist(&r)->limiter_scale == 0.0f && !signbit(assist(&r)->limiter_scale));
+		CHECK(assist(&r)->command_a == 0.0f);
+		CHECK(assist(&r)->bound == CORE_BOUND_NONE);
+		CHECK(assist(&r)->reason == LIMIT_REASON_FET_THERMAL);
+		CHECK(r.sc.state.batt_limit.integral == 0.0f && !r.sc.state.batt_limit.filter_ready);
+		CHECK_NEAR(r.sc.state.ramped.phase_a, 50.0, 1e-4);
+		CHECK_NEAR(r.sc.state.ramped.battery_a, 10.0, 1e-4);
+	}
+
+	// Cool across the recovery band (90 C -> 75 C over 600 ms): loop re-seeds and recovers without overshoot.
+	float peak_a = 0.0f;
+	for (int tick = 1; tick <= 600; tick++) {
+		r.sc.inputs.fet_temp_c = 90.0f - 15.0f * ((float)tick / 600.0f);
+		run(&r, 1);
+		peak_a = fmaxf(peak_a, r.battery_a);
+	}
+	for (int tick = 0; tick < 500; tick++) {
+		run(&r, 1);
+		peak_a = fmaxf(peak_a, r.battery_a);
+	}
+	CHECK(peak_a < 10.5f);
+	CHECK_NEAR(assist(&r)->limiter_scale, 1.0, 1e-5);
+	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY);
+	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
+	CHECK_NEAR(r.battery_a, 10.0, 0.25);
+}
+
 static void test_bad_fet_temp_and_voltage_give_vesc_reading_and_hold_limiters(void) {
 	const struct {
 		float fet_c;
@@ -693,6 +736,8 @@ static void test_nan_in_any_state_is_an_output_fault_then_recovers(void) {
 	for (int d = 0; d < 2; d++) {
 		ride_t r;
 		ride_init(&r, duties[d]);
+		r.p.ntc_filter_ms = 0;
+		set_motor_ntc_c(&r, 25.0f); // fresh cool reading so cleared motor_scale can recover
 		run(&r, 2000);
 		float *states[] = { &r.sc.state.ramped.phase_a, &r.sc.state.ramped.battery_a, &r.sc.state.batt_limit.integral,
 			&r.sc.state.batt_limit.filtered_a, &r.sc.state.limiters.motor_scale, &r.sc.state.limiters.fet_scale,
@@ -704,13 +749,59 @@ static void test_nan_in_any_state_is_an_output_fault_then_recovers(void) {
 			CHECK(r.sc.outputs.output_fault);
 			CHECK(r.sc.state.output_fault_ticks == i + 1);
 			check_cut(&r, CORE_BOUND_OUTPUT_FAULT);
-			CHECK(r.sc.state.limiters.motor_scale == 1.0f && r.sc.state.limiters.fet_scale == 1.0f &&
-					r.sc.state.limiters.voltage_scale == 1.0f);
+			if (i >= 4) {
+				CHECK(*states[i] == 0.0f); // cleared to 0, then next tick recovers on the cool reading
+			}
 			check_ramps_from_0(&r);
 			CHECK_NEAR(assist(&r)->command_a, before_a, 0.01);
 			CHECK(r.sc.state.output_fault_ticks == i + 1);
 		}
 	}
+}
+
+static void test_output_fault_preserves_held_limiters(void) {
+	// FET held at 0.5 in its hysteresis deadband must stay 0.5 after an unrelated output fault.
+	ride_t r;
+	ride_init(&r, duty_low);
+	r.p.ntc_filter_ms = 0;
+	set_motor_ntc_c(&r, 25.0f);
+	run(&r, 1500);
+	r.sc.inputs.fet_temp_c = 87.5f;
+	run(&r, 10);
+	r.sc.inputs.fet_temp_c = 85.0f; // inside deadband: holds 0.5 (raw would be 0.67)
+	run(&r, 10);
+	CHECK_NEAR(r.sc.state.limiters.fet_scale, 0.5, 1e-5);
+
+	r.sc.state.ramped.phase_a = NAN;
+	run(&r, 1);
+	CHECK(r.sc.outputs.output_fault);
+	CHECK_NEAR(r.sc.state.limiters.fet_scale, 0.5, 1e-5);
+	run(&r, 500);
+	CHECK_NEAR(r.sc.state.limiters.fet_scale, 0.5, 1e-5);
+	CHECK_NEAR(assist(&r)->command_a, 3.0, 1e-3);
+
+	// Motor at 0 with invalid NTC must stay 0 after an unrelated output fault.
+	set_motor_ntc_c(&r, 105.0f);
+	run(&r, 10);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
+	r.sc.inputs.sensors.motor_ntc.status = SIGNAL_INVALID;
+	run(&r, 10);
+	r.sc.state.ramped.phase_a = NAN;
+	run(&r, 1);
+	CHECK(r.sc.outputs.output_fault);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
+	run(&r, 500);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f && assist(&r)->command_a == 0.0f);
+
+	// A NaN motor_scale with absent NTC clears to 0 and stays 0 until a good reading arrives.
+	ride_init(&r, duty_low);
+	run(&r, 1500);
+	r.sc.state.limiters.motor_scale = NAN;
+	run(&r, 1);
+	CHECK(r.sc.outputs.output_fault);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
+	run(&r, 500);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f && assist(&r)->command_a == 0.0f);
 }
 
 // A late tick ramps like any other.
@@ -748,9 +839,11 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_no_sensor_gives_0);
 	RUN_TEST(test_bad_vesc_reading_gives_0_and_resets_the_loop);
 	RUN_TEST(test_limiters_scale_battery_current_and_recover_smoothly);
+	RUN_TEST(test_limiter_at_zero_resets_loop_and_recovers_cleanly);
 	RUN_TEST(test_bad_fet_temp_and_voltage_give_vesc_reading_and_hold_limiters);
 	RUN_TEST(test_limiters_keep_tracking_through_brake_cut);
 	RUN_TEST(test_assist_limited_reason_precedence);
 	RUN_TEST(test_nan_in_any_state_is_an_output_fault_then_recovers);
+	RUN_TEST(test_output_fault_preserves_held_limiters);
 	RUN_TEST(test_overrun_neither_cuts_nor_jumps);
 }

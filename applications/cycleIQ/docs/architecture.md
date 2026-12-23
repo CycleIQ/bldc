@@ -181,9 +181,11 @@ Inside `core_step`, in order:
    [without the reset](#limiters-and-faults).
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
-    configured motor current, is a fault. It gives 0 and resets the ramp and the
-    loop, so a NaN in them can't persist. `modes`, `assist` and `batt_limit` pass
-    a NaN on instead of clamping it, so that it gets here.
+    configured motor current, is a fault. It gives 0, resets the ramp and the
+    loop, and zeroes any non-finite or negative limiter scale while preserving
+    finite held deratings, so a NaN can't persist and a fault never moves
+    towards more assist. `modes`, `assist`, `limiters` and `batt_limit` pass a
+    NaN on instead of clamping it, so that it gets here.
 
 ## Signals
 
@@ -281,9 +283,12 @@ Per-gear battery current is the app's job:
   the feed-forward is also 10% off). That is why the range is narrow. While a mode's sensor reads bad, the loop pauses and
   keeps its state.
 - Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
-- Duty and bus current are read every tick and must be finite, with duty in
-  [−1, 1]. Otherwise the command is 0, the loop resets and the ramp runs down, so
-  assist doesn't come back in one step. Zero targets give 0 and reset the loop.
+- Duty, bus current, FET temperature and battery voltage are read every tick
+  and must be valid (finite, duty in [−1, 1], FET temperature in [−40, 600] °C,
+  voltage > 0 V). Otherwise the command is 0, the loop resets and the ramp runs
+  down, so assist doesn't come back in one step (bad FET temperature or battery
+  voltage also holds the limiter states). Zero targets give 0 and reset the
+  loop.
 - The first sample seeds a 10 ms low-pass filter. The PI error is the battery
   target minus filtered current, divided by the target with a 1 A floor to
   limit noise near zero. The default gains, 0.25 proportional and 10/s

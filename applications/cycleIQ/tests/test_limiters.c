@@ -45,6 +45,7 @@ static void test_motor_thermal_taper(void) {
 		signal_update(&in.motor_temp_c, cases[i].temp_c, 100);
 		limiters_output_t out = limiters_step(&state, &p, &in);
 		CHECK_NEAR(out.scale, cases[i].scale, 1e-6);
+		CHECK(!signbit(out.scale));
 		CHECK(out.reason == cases[i].reason);
 	}
 }
@@ -70,6 +71,7 @@ static void test_fet_thermal_taper(void) {
 		in.fet_temp_c = cases[i].temp_c;
 		limiters_output_t out = limiters_step(&state, &p, &in);
 		CHECK_NEAR(out.scale, cases[i].scale, 1e-6);
+		CHECK(!signbit(out.scale));
 		CHECK(out.reason == cases[i].reason);
 	}
 }
@@ -96,6 +98,7 @@ static void test_low_voltage_taper(void) {
 		in.battery_voltage_v = cases[i].cell_v * (float)p.battery_cells;
 		limiters_output_t out = limiters_step(&state, &p, &in);
 		CHECK_NEAR(out.scale, cases[i].scale, 1e-6);
+		CHECK(!signbit(out.scale));
 		CHECK(out.reason == cases[i].reason);
 	}
 }
@@ -296,6 +299,20 @@ static void test_nan_propagates_from_any_state(void) {
 	}
 }
 
+static void test_clear_invalid_keeps_finite_deratings(void) {
+	limiters_t state = { .motor_scale = 0.0f, .fet_scale = 0.5f, .voltage_scale = NAN };
+	limiters_clear_invalid(&state);
+	CHECK(state.motor_scale == 0.0f && state.fet_scale == 0.5f && state.voltage_scale == 0.0f);
+
+	state = (limiters_t){ .motor_scale = -0.1f, .fet_scale = INFINITY, .voltage_scale = 0.75f };
+	limiters_clear_invalid(&state);
+	CHECK(state.motor_scale == 0.0f && state.fet_scale == 0.0f && state.voltage_scale == 0.75f);
+
+	state = (limiters_t){ .motor_scale = -INFINITY, .fet_scale = 1.0f, .voltage_scale = 0.25f };
+	limiters_clear_invalid(&state);
+	CHECK(state.motor_scale == 0.0f && state.fet_scale == 1.0f && state.voltage_scale == 0.25f);
+}
+
 void run_limiters_tests(void) {
 	RUN_TEST(test_reason_protocol_numbers);
 	RUN_TEST(test_motor_thermal_taper);
@@ -307,4 +324,5 @@ void run_limiters_tests(void) {
 	RUN_TEST(test_readings_ok_and_hold_on_bad_vesc_reading);
 	RUN_TEST(test_lowest_wins_and_tie_break);
 	RUN_TEST(test_nan_propagates_from_any_state);
+	RUN_TEST(test_clear_invalid_keeps_finite_deratings);
 }

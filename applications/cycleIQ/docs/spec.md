@@ -277,9 +277,10 @@ the low-voltage foldback needs the SoC.
   - Structural parameters (pin roles, sensor types, `hub_effective_pole_pairs`,
     `drive_type`) take effect at the next OFF/ON.
 - Until stored tuner settings are available, the app initialises
-  `hub_effective_pole_pairs` from the board's build-time motor defaults.
-  Changing the pole count or gear ratio in VESC Tool's motor configuration
-  does not change the app's speed calculation.
+  `hub_effective_pole_pairs` and `battery_cells` from the board's build-time
+  motor defaults. Changing the pole count, gear ratio or battery cell count in
+  VESC Tool's motor configuration does not change the app's speed calculation,
+  cell voltage or low-voltage taper.
 
 ## Mid-drive
 

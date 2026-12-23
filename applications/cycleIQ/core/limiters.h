@@ -50,6 +50,9 @@ typedef struct {
 
 void limiters_init(limiters_t *state);
 
+// Zeroes any non-finite or negative scale while keeping valid held deratings.
+void limiters_clear_invalid(limiters_t *state);
+
 // False for a FET temperature or battery voltage that limiters_step() can't trust.
 bool limiters_readings_ok(float fet_temp_c, float battery_voltage_v);
 

@@ -6,7 +6,7 @@
  * here touches hardware, VESC or ChibiOS; all state lives in core_state_t.
  *
  * The assist command is worked out, checked and reported, but not applied:
- * phase_current_a stays 0 until the limiters, faults and power states are in
+ * phase_current_a stays 0 until stall/traction, faults and power states are in
  * (CycleIQ/bldc#47).
  *
  * Output check: a command above motor_current_max_a is a fault, not clamped,
@@ -72,7 +72,7 @@ typedef struct {
 
 // What set the assist command.
 typedef enum {
-	CORE_BOUND_NONE, // no assist asked for, or faded out at the speed limit
+	CORE_BOUND_NONE, // no assist asked for, faded out at the speed limit, or held to 0 by a limiter
 	CORE_BOUND_PHASE,
 	CORE_BOUND_BATTERY,
 	// Cuts: the command is 0, and the ramp and the battery loop reset.
@@ -136,8 +136,9 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 // True when the drive gate (above) lets the app command current.
 bool core_drive_allowed(const core_inputs_t *inputs);
 
-// Checks outputs->assist.command_a. A failure makes it 0 and resets the ramp,
-// limiters and battery loop, so that a NaN in them can't persist. Returns outputs->output_fault.
+// Checks outputs->assist.command_a. A failure makes it 0, resets the ramp and
+// the battery loop, and zeroes any invalid limiter scale so a NaN can't persist
+// without discarding held deratings. Returns outputs->output_fault.
 bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_current_a);
 
 #endif

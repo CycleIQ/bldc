@@ -28,7 +28,8 @@ static params_id_t first_invalid(const params_t *p) {
 	if (p->fet_temp_limit_end_c - p->fet_temp_limit_start_c < LIMITERS_TEMP_MIN_SPAN_C) {
 		return PARAMS_ID_FET_TEMP_LIMIT_END_C;
 	}
-	if (p->cell_voltage_limit_start_v - p->cell_voltage_limit_end_v < LIMITERS_CELL_V_MIN_SPAN_V) {
+	// 1e-4 V margin so exact 0.05 V decimal spans like 3.05 - 3.00 pass in float32.
+	if (p->cell_voltage_limit_start_v - p->cell_voltage_limit_end_v < LIMITERS_CELL_V_MIN_SPAN_V - 1e-4f) {
 		return PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V;
 	}
 	return PARAMS_COUNT;
@@ -248,7 +249,7 @@ bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_c
 		outputs->assist.command_a = 0.0f;
 		outputs->assist.bound = CORE_BOUND_OUTPUT_FAULT;
 		reset_assist(state);
-		limiters_init(&state->limiters);
+		limiters_clear_invalid(&state->limiters);
 		if (state->output_fault_ticks < UINT32_MAX) {
 			state->output_fault_ticks++;
 		}
