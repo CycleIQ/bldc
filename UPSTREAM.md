@@ -61,11 +61,11 @@ Both cycleIQ boards build without **LispBM** and **Black Magic** to leave room
 in flash for the cycleIQ app; neither feature is used by the app or boards.
 Neither needs an edit to an upstream file:
 
-- **LispBM** is turned off by `USE_LISPBM := 0` in
+- **LispBM** is turned off for cycleIQ targets by `USE_LISPBM := 0` in
   `applications/cycleIQ/cycleIQ.mk`, which `make/fw.mk` includes before
   checking `USE_LISPBM`. To turn it back on for one build, pass `USE_LISPBM=1`
   to `make` (e.g. `make cycleiq_mini USE_LISPBM=1`); to re-enable it by default,
-  remove that line. Without LispBM, upstream `comm/commands.c` emits three
+  remove that block. Without LispBM, upstream `comm/commands.c` emits three
   warnings about `lispif_print_prefix` in the unused `commands_printf_lisp()`,
   which the linker drops.
 - **Black Magic** is turned off by `#define HAS_BLACKMAGIC 0` in each board's

@@ -18,6 +18,9 @@ APPINC += $(wildcard hwconf/cycleIQ/$(PROJECT))
 
 include external/cycleiq-protocol/cycleiq_protocol.mk
 
-# Drop LispBM to leave room in flash for the app (make/fw.mk includes this
-# file before checking USE_LISPBM; pass USE_LISPBM=1 to make to turn it back on).
+# Drop LispBM on cycleIQ boards to leave room in flash for the app (make/fw.mk
+# includes this file before checking USE_LISPBM; pass USE_LISPBM=1 to make to
+# turn it back on).
+ifneq ($(wildcard hwconf/cycleIQ/$(PROJECT)),)
 USE_LISPBM := 0
+endif
