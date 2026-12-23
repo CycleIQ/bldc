@@ -96,7 +96,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `modes` | the mode functions (PAS, TORQUE) |
 | `assist` | gear tables, speed fade, ramp, caps |
 | `batt_limit` | the battery loop: feed-forward plus a PI trim |
-| `limiters` | thermal (motor, FET), low voltage, stall, traction, and others |
+| `limiters` | thermal (motor, FET), low voltage, stall, traction |
 | `faults` | latched faults and the fault-log entries they produce |
 | `selftest` | the self-test: waits for the torque zero, checks the Halls |
 | `soc` | state of charge |
@@ -158,16 +158,18 @@ Inside `core_step`, in order:
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
 6. Assist (in READY and HOLD, and at the limp-home gear in DEGRADED): `modes`
-   gives `f`, then `assist` applies gear targets and the speed fade, ramps them
-   and applies the caps; `walk` instead when walk is active.
+   gives `f`, then `assist` applies gear targets and the speed fade and ramps
+   them. When walk is active, `walk` gives the targets instead. The caps apply
+   to both.
 7. `limiters`: scale the ramped targets; the lowest is the assist-limited
    reason.
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
 9. Cuts: brake, maximum cadence, faults, OFF, VESC's app-output disable and a
    timeout that isn't armed (not 1–50 ms with 0 A brake) force 0 without the
-   ramp and reset it. A bad reading from a sensor the mode needs also forces 0,
-   but [without the reset](#limiters-and-faults).
+   ramp and reset it. A bad brake reading counts as braking. A bad reading from
+   a sensor the mode needs also forces 0, but
+   [without the reset](#limiters-and-faults).
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
     configured motor current, is a fault and gives 0.
@@ -208,16 +210,18 @@ a simulation of the old order (limiters last), a limiter asking for 8 A of a
 value.
 
 `core_step()` is one 1 ms tick, and the ramp and the loop use that fixed step.
-After an overrun the tick runs late, not longer.
+After an overrun the tick runs late, not longer, so the ramps move a little
+slower in real time.
 
 ### Modes
 
 - One plain function per mode returns `f`; a `switch` on the mode picks it.
   Adding a mode means an id, a function, its gear tables in the parameter table
-  (`<ride>_<mode>_gear_*`, one element per gear) and a test.
-- `ride_state` picks the mode once, when the self-test ends: the stored last
-  mode, or the first one offered. A fallback isn't stored. The ESC advertises
-  the offered modes to the display.
+  (`<ride>_<mode>_gear_*`, one element per gear), their lookup in `assist`, and
+  a test.
+- `ride_state` picks the mode once, when the [self-test](#self-test) ends: the
+  stored last mode, or the first one offered. A fallback isn't stored. The ESC
+  advertises the offered modes to the display.
 - v1 has PAS and TORQUE. HYBRID is post-v1.
 
 ### Gears, ramp and caps
@@ -230,32 +234,38 @@ After an overrun the tick runs late, not longer.
   the ramp never runs on above it:
   - phase: VESC's `l_current_max`. Without it, Mountain gear 5 (60 A) on the
     Mini (50 A) would trip the output check;
-  - battery: `battery_current_max_a` and, in Normal, the region's maximum.
+  - battery: `battery_current_max_a` and, in Normal, the region's maximum. This
+    bounds the target; [VESC bounds the current](#battery-current-batt_limit).
 - The speed limit is an input: Normal's region cap, Mountain's own limit, or
   none. A speed that isn't fresh gives zero assist even with no limit.
 
 ### Battery current (`batt_limit`)
 
-VESC enforces one battery limit (`l_in_current_max`), which the app sets once
-to the global pack cap as the hard floor. Per-gear battery current is the app's
-job:
+**The hard limit is VESC's.** The app sets `l_in_current_max` to the battery cap:
+the pack's cap or, in Normal, the region's if that is lower. It does so at BOOT
+and whenever the ride mode changes. VESC applies it on every FOC cycle, so the
+loop below can overshoot a gear's target, but not the cap.
 
-- **Feed-forward:** `phase_from_batt = battery_target / max(0.866 × |duty|, 0.05)`.
-  The factor is √3/2: VESC's duty is 2/√3 times the modulation that the battery
-  current follows. It is fixed, so the trim doesn't have to learn it after
-  every start.
+Per-gear battery current is the app's job:
+
+- **Feed-forward:** `phase_from_batt = battery_target / max(k × |duty|, 0.05)`,
+  with `k = √3/2 × foc_overmod_factor`. VESC's battery current follows the
+  modulation, and its duty is the modulation divided by `k`. The app reads
+  `foc_overmod_factor` (1.0 by default, up to 1.5) from VESC, so the trim
+  doesn't have to learn `k` after every start.
 - **PI trim:** a multiplier from 0.8 to 1.2 on the feed-forward, acting on
   VESC's input current, low-passed in `core` (on FOC, VESC's "filtered" getter
-  returns one unfiltered per-cycle sample). It corrects what the fixed factor
-  can't know.
+  returns one unfiltered per-cycle sample). It corrects what `k` can't know.
 - **What it corrects today is small.** Our boards have no battery current
   sensor: VESC calculates the input current from the same modulation and phase
   current. The loop starts to matter with field weakening (d-axis current adds
   to the battery current) or a board that measures battery current.
 - **Anti-windup:** the integrator runs only while the battery target is the
   binding constraint, and resets on cuts. If VESC's own limits hold the current
-  down, the trim climbs to its stop, and the current overshoots by up to 20%
-  for about 0.1 s when they let go. That is why the range is narrow.
+  down, the trim climbs to its stop, and the current overshoots the gear's
+  target by up to 20% for about 0.1 s when they let go, up to the cap. That is
+  why the range is narrow. While a mode's sensor reads bad, the loop pauses and
+  keeps its state.
 - Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
 - Duty and bus current must be valid, finite and at most 2 ms old, with duty in
   [−1, 1]; otherwise the output is 0 and the loop resets. Zero targets give 0.
@@ -263,10 +273,8 @@ job:
   target minus filtered current, divided by the target with a 1 A floor to
   limit noise near zero. The default gains, 0.25 proportional and 10/s
   integral, are tuner parameters.
-- The per-gear target is a soft limit. The caps above bound the target, and
-  VESC's `l_in_current_max` bounds the current.
-- The tests use a plant with VESC's own current equation, noise and lag, and
-  run the limiters in front of the loop.
+- The tests (CycleIQ/bldc#50, CycleIQ/bldc#45) need a plant with VESC's own
+  current equation, noise and lag, and the limiters in front of the loop.
 
 ### Speed
 
@@ -300,16 +308,25 @@ job:
   tapers must start no earlier than the app's end, or they act first. The board
   defaults start at 85 °C, but at about 76 °C while accelerating
   (`l_temp_accel_dec` 0.15), and at 44.2 V (3.4 V per cell on 13 cells).
-- **Lowest-gear limits** (wheel sensor lost, motor temperature unknown) use
-  gear 1's currents in place of the selected gear's. The ramp handles the
-  change.
+- **Lowest-gear limit:** with the wheel sensor lost, each target is the lower of
+  gear 1's and the selected gear's, so it never adds current, and gear 0 still
+  gives none. It applies before the ramp, which smooths the change. Its reason is
+  reported while it lowers a target and no limiter is active. Unknown motor
+  temperature is to get the same limit in CycleIQ/bldc#52, which first has to
+  change the [cutoff override](#motor-temperature-ownership) that stops the
+  motor today.
 - **Faults** are a latched bitmask. Any set bit forces 0 without the ramp.
   Faults clear only at OFF/ON. Each latch appends a fault-log entry.
-- **A bad sensor reading isn't a fault yet.** While a sensor the mode needs, or
-  a configured brake, reads bad, the command is 0. The ramp keeps running down
-  underneath, so a one-tick glitch costs one tick and a longer one ramps up
-  from lower down. The fault latches after about 1 s without a good reading.
-  A bad sensor the mode doesn't need only takes its modes off the list.
+- **A bad sensor reading isn't a fault yet.** It latches one after about 1 s
+  without a good reading. Until then:
+  - A sensor the mode needs: the command is 0 and `f` is 0, so the ramp runs
+    down underneath. A one-tick glitch costs one tick, and a longer one ramps
+    up from lower down.
+  - A configured brake: it counts as braking, so the command is 0 and the ramp
+    resets. Nothing else would run the ramp down, and assist would come back in
+    one step.
+  - A sensor the mode doesn't need: no cut and no fault, also after 1 s. It only
+    takes its modes off the list.
 
 ### Walk mode (`walk`)
 
@@ -333,7 +350,7 @@ OFF command: from any state, also with a fault latched
 | State | Assist | Notes |
 | --- | --- | --- |
 | BOOT | 0 | new boot ID; Normal, gear 1; structural parameters applied |
-| SELFTEST | 0 | torque zero, Hall sanity; the mode is picked when it ends |
+| SELFTEST | 0 | torque zero, first sensor reading, Hall sanity; the mode is picked when it ends (see [Self-test](#self-test)) |
 | READY | yes | the only state that accepts gear and mode commands |
 | HOLD | yes | display silent up to the hold time (default 3 s); gear and mode frozen, walk already dropped |
 | DEGRADED | 0 or limp-home | display still silent; OFF after about 60 s |
@@ -353,6 +370,18 @@ OFF command: from any state, also with a fault latched
 - The table is pure and every transition has a scenario test.
 - True MCU low power (STOP mode, wake on CAN) is a later issue, once the
   board's standby current is measured. It would likely need upstream edits.
+
+### Self-test
+
+- It ends once the torque zero has settled and the sensor that the last mode
+  needs has given a good reading, or after the fault time (about 1 s) at the
+  latest. A sensor with no good reading by then counts as failed, so its modes
+  aren't offered when the mode is picked. Otherwise a dead sensor would still
+  be offered, get picked, and latch a fault moments later on every power-on.
+- **TORQUE stays at 0 until torque has read at or below the deadband once since
+  BOOT.**
+  With a stored zero, a pedal held through power-on, or a sensor stuck at a
+  plausible value, would otherwise drive the motor as soon as READY is reached.
 
 ### Torque zero at boot
 
@@ -580,9 +609,10 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 - VESC Tool's `set_cfg` callback runs in VESC's comm thread. It validates into
   a staging copy, rejecting the whole write if any value is out of range or a
   locked value changed, and raises a flag.
-- BOOT runs the same validation on the active parameters. A failure blocks
-  drive until a BOOT that passes, and loads the defaults, so the modules never
-  see an invalid value ([not built yet](#not-there-yet)).
+- Every BOOT runs the same validation on the stored parameters. A failure blocks
+  drive until a BOOT where they pass. Meanwhile the defaults are loaded, only so
+  the modules never see an invalid value: the bike never drives on them in place
+  of its own settings ([not built yet](#not-there-yet)).
 - The control thread swaps the staging copy in at a tick boundary.
 - **Tuning parameters** apply on the next tick, smoothed by the ramps.
 - **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,
@@ -642,7 +672,7 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
   only with no VESC Tool connection and no VESC CAN commands on the bus.
   Whether assist needs an app-side check for this is open.
 - **VESC's own limits** (FET temperature, motor temperature on the app's
-  reading, battery cut-off, `l_in_current_max` at the pack cap, current limits)
+  reading, battery cut-off, `l_in_current_max` at the battery cap, current limits)
   stay configured beneath the app's softer limiters.
 - **Output check:** a NaN, infinite or negative command (v1 has no regen),
   or one above VESC's configured motor current (`l_current_max`), is a fault

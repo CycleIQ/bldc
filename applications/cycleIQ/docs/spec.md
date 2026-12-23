@@ -76,12 +76,14 @@ out     = battery_loop(limited.phase, limited.battery)
 - Both are ramped, so gear and mode changes ramp too.
 - **Caps:** the phase current never exceeds VESC's motor current limit, and the
   battery current never exceeds the pack's cap or, in Normal, the region's. A
-  gear set higher than a cap gives the cap.
+  gear set higher than a cap gives the cap. VESC enforces the same battery cap
+  as its own limit, so a brief overshoot of the battery loop stops there too.
 - Limiters apply after the ramp and taper smoothly. The lowest active limiter
   is reported as the **assist-limited reason**.
 - The battery loop holds the measured battery current at the limited value. It
   comes last, so it can't win back what a limiter took away.
-- Brake, faults and OFF cut straight to 0 without the ramp.
+- Brake, the maximum-cadence cut, faults and OFF cut straight to 0 without the
+  ramp, and assist ramps up from 0 again.
 
 ### PAS
 
@@ -174,10 +176,10 @@ out     = battery_loop(limited.phase, limited.battery)
   upstream peripheral (UART, SPI, servo) is enabled in the VESC configuration
   can't take a role ([architecture](architecture.md#pin-roles)).
 - Role changes take effect at the next OFF/ON.
-- An input that reads out of range at boot counts as failed, and the modes that
-  depend on it aren't offered. The other modes still work. It is a fault if no
-  mode is left, or if the input is a brake (for example, an analog one sitting
-  at a rail).
+- An input with no good reading by the end of the self-test counts as failed,
+  and the modes that depend on it aren't offered. The other modes still work. It
+  is a fault if no mode is left, or if the input is a brake (for example, an
+  analog one sitting at a rail).
 - No thumb throttle in v1.
 
 ## Walk mode
@@ -212,9 +214,11 @@ loses power on its own.
 
 ## Safety, faults and limiters
 
-- **Startup self-test:** torque zero offset; a Hall sanity check. Holding the
-  brake or a pedal through it isn't a fault: the brake cuts assist anyway, and
-  TORQUE waits for its zero.
+- **Startup self-test:** torque zero offset; a good reading from the last mode's
+  sensor, waiting up to about 1 s; a Hall sanity check. Holding the brake or a
+  pedal through it isn't a fault. The brake cuts assist anyway, and TORQUE gives
+  none until the pedal has been unloaded once since power-on. That also covers a
+  torque sensor stuck at a high value.
 - **While riding:**
   - stuck torque (high torque with zero cadence for more than N s). The time
     counts only while assist is on, so waiting at the lights with the brake held
@@ -228,7 +232,8 @@ loses power on its own.
     configurable; it's on by default in both modes and can be disabled.
 - **Bad sensor readings** cut assist at once, for a sensor the current mode
   needs or a configured brake. They latch a fault only after about 1 s without
-  a good reading, so one bad frame costs a moment of assist, not the ride.
+  a good reading, so one bad frame costs a moment of assist, not the ride. A bad
+  brake reading counts as braking, so assist ramps up from 0 afterwards.
 - **Sensor and Hall faults** latch until OFF/ON and give zero assist. If the
   torque sensor fails in TORQUE or HYBRID, the ESC does **not** switch to PAS
   while running: that could mean more assist. After OFF/ON, TORQUE is no longer
