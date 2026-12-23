@@ -7,6 +7,7 @@
 #ifndef CYCLEIQ_CORE_ASSIST_H
 #define CYCLEIQ_CORE_ASSIST_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "modes.h"
@@ -34,7 +35,8 @@ assist_gear_t assist_gear(const params_t *params, mode_id_t mode, mode_ride_t ri
 float assist_fade(float speed_kph, float limit_kph);
 
 // Moves ramped one tick towards scale (0..1) times the gear's target, and holds it at the caps.
-void assist_step(
+// Returns true when caps->battery_a clamped ramped->battery_a below the uncapped ramp step.
+bool assist_step(
 		assist_currents_t *ramped, const assist_gear_t *gear, float scale, const assist_currents_t *caps, float tick_s);
 
 #endif

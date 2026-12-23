@@ -48,6 +48,7 @@ void run_input_map_tests(void);
 void run_inputs_view_tests(void);
 void run_modes_tests(void);
 void run_assist_tests(void);
+void run_limiters_tests(void);
 void run_batt_limit_tests(void);
 void run_pas_tests(void);
 void run_wheel_tests(void);

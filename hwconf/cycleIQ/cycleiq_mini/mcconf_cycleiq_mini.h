@@ -95,12 +95,12 @@
 
 // Battery Voltage Cutoff Start
 #ifndef MCCONF_L_BATTERY_CUT_START
-#define MCCONF_L_BATTERY_CUT_START 44.2
+#define MCCONF_L_BATTERY_CUT_START 39.0
 #endif
 
 // Battery Voltage Cutoff End
 #ifndef MCCONF_L_BATTERY_CUT_END
-#define MCCONF_L_BATTERY_CUT_END 39
+#define MCCONF_L_BATTERY_CUT_END 36.4
 #endif
 
 // Battery Voltage Regen Cutoff Start
@@ -120,27 +120,27 @@
 
 // MOSFET Temp Cutoff Start
 #ifndef MCCONF_L_LIM_TEMP_FET_START
-#define MCCONF_L_LIM_TEMP_FET_START 85
+#define MCCONF_L_LIM_TEMP_FET_START 100
 #endif
 
 // MOSFET Temp Cutoff End
 #ifndef MCCONF_L_LIM_TEMP_FET_END
-#define MCCONF_L_LIM_TEMP_FET_END 100
+#define MCCONF_L_LIM_TEMP_FET_END 110
 #endif
 
 // Motor Temp Cutoff Start
 #ifndef MCCONF_L_LIM_TEMP_MOTOR_START
-#define MCCONF_L_LIM_TEMP_MOTOR_START 85
+#define MCCONF_L_LIM_TEMP_MOTOR_START 110
 #endif
 
 // Motor Temp Cutoff End
 #ifndef MCCONF_L_LIM_TEMP_MOTOR_END
-#define MCCONF_L_LIM_TEMP_MOTOR_END 100
+#define MCCONF_L_LIM_TEMP_MOTOR_END 120
 #endif
 
 // Acceleration Temperature Decrease
 #ifndef MCCONF_L_LIM_TEMP_ACCEL_DEC
-#define MCCONF_L_LIM_TEMP_ACCEL_DEC 0.15
+#define MCCONF_L_LIM_TEMP_ACCEL_DEC 0
 #endif
 
 // Minimum Duty Cycle

@@ -31,6 +31,7 @@
 #include "brake.h"
 #include "can_sensors.h"
 #include "inputs.h"
+#include "limiters.h"
 #include "params.h"
 #include "pas.h"
 #include "speed.h"
@@ -88,7 +89,9 @@ typedef enum {
 
 typedef struct {
 	float f;                  // the mode's, before the speed fade; 0 on a cut or a bad reading
-	assist_currents_t target; // ramped and capped
+	assist_currents_t target; // ramped, capped and limited
+	float limiter_scale;      // lowest thermal/voltage limiter scale, 0..1
+	limit_reason_t reason;    // assist-limited reason (protocol v1 numbers)
 	float command_a;          // phase current after the output check; always finite and >= 0
 	core_bound_t bound;
 } core_assist_t;
@@ -114,6 +117,7 @@ typedef struct {
 	brake_t brake;
 	bool can_over_max_cadence; // at the CAN sensor's last good cadence
 	assist_currents_t ramped;
+	limiters_t limiters;
 	batt_limit_state_t batt_limit;
 } core_state_t;
 
@@ -132,8 +136,8 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 // True when the drive gate (above) lets the app command current.
 bool core_drive_allowed(const core_inputs_t *inputs);
 
-// Checks outputs->assist.command_a. A failure makes it 0 and resets the ramp and
-// the battery loop, so that a NaN in them can't persist. Returns outputs->output_fault.
+// Checks outputs->assist.command_a. A failure makes it 0 and resets the ramp,
+// limiters and battery loop, so that a NaN in them can't persist. Returns outputs->output_fault.
 bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_current_a);
 
 #endif

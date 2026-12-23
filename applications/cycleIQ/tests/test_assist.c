@@ -121,12 +121,20 @@ static void test_scale_applies_to_both(void) {
 static void test_caps_hold_the_ramp_itself(void) {
 	const assist_currents_t caps = { .phase_a = 10.0f, .battery_a = 5.0f };
 	assist_currents_t ramped = { .phase_a = 16.0f, .battery_a = 8.0f };
-	steps(&ramped, &gear_3, 1.0f, &caps, 1); // a lower cap acts at once
+	CHECK(assist_step(&ramped, &gear_3, 1.0f, &caps, TICK_S)); // a lower cap acts at once
 	CHECK(ramped.phase_a == 10.0f && ramped.battery_a == 5.0f);
 	steps(&ramped, &gear_3, 1.0f, &caps, 1000);
-	steps(&ramped, &gear_3, 0.0f, &caps, 1); // the ramp didn't run on above the cap
+	CHECK(assist_step(&ramped, &gear_3, 1.0f, &caps, TICK_S));  // still held below gear's 8 A
+	CHECK(!assist_step(&ramped, &gear_3, 0.0f, &caps, TICK_S)); // the ramp didn't run on above the cap
 	CHECK_NEAR(ramped.phase_a, 9.92, 1e-5);
 	CHECK_NEAR(ramped.battery_a, 4.92, 1e-5);
+
+	// Not reported while ramping below the cap or when the gear's target equals the cap.
+	const assist_currents_t equal_cap = { .phase_a = 100.0f, .battery_a = 8.0f };
+	ramped = (assist_currents_t){ 0 };
+	CHECK(!assist_step(&ramped, &gear_3, 1.0f, &equal_cap, TICK_S));
+	steps(&ramped, &gear_3, 1.0f, &equal_cap, 1000);
+	CHECK(!assist_step(&ramped, &gear_3, 1.0f, &equal_cap, TICK_S));
 }
 
 static void test_nan_is_kept(void) {

@@ -84,6 +84,16 @@ typedef enum {
 	PARAMS_ID_BATT_LIMIT_KI_PER_S,
 	PARAMS_ID_CAN_TORQUE_SENSOR,
 	PARAMS_ID_CAN_SENSOR_TIMEOUT_MS,
+	PARAMS_ID_BATTERY_CELLS,
+	PARAMS_ID_MOTOR_TEMP_LIMIT_START_C,
+	PARAMS_ID_MOTOR_TEMP_LIMIT_END_C,
+	PARAMS_ID_MOTOR_TEMP_LIMIT_HYSTERESIS_C,
+	PARAMS_ID_FET_TEMP_LIMIT_START_C,
+	PARAMS_ID_FET_TEMP_LIMIT_END_C,
+	PARAMS_ID_FET_TEMP_LIMIT_HYSTERESIS_C,
+	PARAMS_ID_CELL_VOLTAGE_LIMIT_START_V,
+	PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V,
+	PARAMS_ID_CELL_VOLTAGE_LIMIT_HYSTERESIS_V,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -405,6 +415,46 @@ typedef struct {
 	// CAN torque sensor: torque is invalid this long after the last frame [ms]
 	// range 20..50, default 50, access tuner, apply live
 	uint16_t can_sensor_timeout_ms;
+
+	// Battery cells in series, for loaded cell voltage and SoC
+	// range 4..24, default 13, access tuner, apply boot
+	uint8_t battery_cells;
+
+	// Motor thermal limiter: assist taper starts at this temperature [C]
+	// range 40..120, default 85, access tuner, apply live
+	float motor_temp_limit_start_c;
+
+	// Motor thermal limiter: assist reaches 0 at this temperature [C]
+	// range 50..130, default 105, access tuner, apply live
+	float motor_temp_limit_end_c;
+
+	// Motor thermal limiter: recovery hysteresis band [C]
+	// range 0..30, default 5, access tuner, apply live
+	float motor_temp_limit_hysteresis_c;
+
+	// FET thermal limiter: assist taper starts at this temperature [C]
+	// range 40..105, default 80, access tuner, apply live
+	float fet_temp_limit_start_c;
+
+	// FET thermal limiter: assist reaches 0 at this temperature [C]
+	// range 50..110, default 95, access tuner, apply live
+	float fet_temp_limit_end_c;
+
+	// FET thermal limiter: recovery hysteresis band [C]
+	// range 0..30, default 5, access tuner, apply live
+	float fet_temp_limit_hysteresis_c;
+
+	// Low-voltage limiter: assist taper starts at this loaded cell voltage [V]
+	// range 2.5..4.2, default 3.4, access tuner, apply live
+	float cell_voltage_limit_start_v;
+
+	// Low-voltage limiter: assist reaches 0 at this loaded cell voltage [V]
+	// range 2..4, default 3, access tuner, apply live
+	float cell_voltage_limit_end_v;
+
+	// Low-voltage limiter: recovery hysteresis band [V]
+	// range 0..0.5, default 0.1, access tuner, apply live
+	float cell_voltage_limit_hysteresis_v;
 } params_t;
 
 typedef struct {
