@@ -33,6 +33,9 @@ typedef struct {
 
 void pas_init(pas_t *pas);
 
+// The maximum-cadence rule with its hysteresis, for a cadence from any sensor.
+bool pas_over_max_cadence(const params_t *p, bool was_over, float cadence_rpm);
+
 // One tick.
 void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t now_ms);
 

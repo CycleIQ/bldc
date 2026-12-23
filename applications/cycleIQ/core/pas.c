@@ -34,6 +34,14 @@ static void set_missing(pas_t *pas, bool invalid, uint32_t now_ms) {
 	stop(pas);
 }
 
+bool pas_over_max_cadence(const params_t *p, bool was_over, float cadence_rpm) {
+	float limit_rpm = p->pas_cadence_max_rpm;
+	if (was_over) {
+		limit_rpm -= p->pas_cadence_max_hysteresis_rpm;
+	}
+	return cadence_rpm > limit_rpm;
+}
+
 void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t now_ms) {
 	if (in->status != SIGNAL_OK) {
 		set_missing(pas, in->status != SIGNAL_ABSENT, now_ms);
@@ -80,11 +88,7 @@ void pas_step(pas_t *pas, const params_t *p, const pulse_input_t *in, uint32_t n
 		pas->active = true;
 	}
 
-	if (cadence_rpm > p->pas_cadence_max_rpm) {
-		pas->over_max_cadence = true;
-	} else if (cadence_rpm <= p->pas_cadence_max_rpm - p->pas_cadence_max_hysteresis_rpm) {
-		pas->over_max_cadence = false;
-	}
+	pas->over_max_cadence = pas_over_max_cadence(p, pas->over_max_cadence, cadence_rpm);
 
 	signal_update(&pas->cadence_rpm, cadence_rpm, now_ms);
 	signal_update(&pas->pedalling, pas->active ? 1.0f : 0.0f, now_ms);

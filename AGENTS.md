@@ -14,8 +14,8 @@ through [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The
 default branch is `master`.
 
 The app starts from scratch: `applications/app_cycleiq.c` runs the 1 kHz
-control tick, but no assist module is wired in yet, so the command is always 0 A
-and the motor stays off. Build it up as [App design](#app-design) describes; the
+control tick, which works out an assist command and shows it in `cycleiq_status`
+but doesn't apply it yet, so the motor stays off. Build it up as [App design](#app-design) describes; the
 previous app (tag `v1.0.0`) is history, not a template.
 
 ## Where code goes

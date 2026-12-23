@@ -12,6 +12,7 @@
 #include "ch.h"
 #include "commands.h"
 #include "hal.h"
+#include "mc_interface.h"
 #include "terminal.h"
 #include "timeout.h"
 #include "timer.h"
@@ -28,7 +29,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CYCLEIQ_TICK_PERIOD_MS 1
 #define CYCLEIQ_CONTROL_PRIO (NORMALPRIO + 2)
 
 typedef struct {
@@ -37,6 +37,7 @@ typedef struct {
 	uint32_t overruns;
 	uint32_t uptime_ms;
 	bool drive_allowed;
+	core_assist_t assist;
 } tick_stats_t;
 
 static THD_FUNCTION(control_thread, arg);
@@ -117,6 +118,7 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.ticks++;
 	stats.uptime_ms = now_ms;
 	stats.drive_allowed = core_drive_allowed(&core_inputs);
+	stats.assist = core_outputs.assist;
 	if (tick_timer > stats.max_tick_timer) {
 		stats.max_tick_timer = tick_timer;
 	}
@@ -143,7 +145,7 @@ static THD_FUNCTION(control_thread, arg) {
 	hal_inputs_init(&params);
 	hal_motor_init();
 
-	const systime_t period = MS2ST(CYCLEIQ_TICK_PERIOD_MS);
+	const systime_t period = MS2ST(CORE_TICK_MS);
 	systime_t prev = chVTGetSystemTimeX();
 	systime_t next = prev + period;
 
@@ -175,6 +177,22 @@ static THD_FUNCTION(control_thread, arg) {
 	}
 }
 
+static const char *bound_name(core_bound_t bound) {
+	static const char *const names[CORE_BOUND_COUNT] = {
+		[CORE_BOUND_NONE] = "nothing, no assist asked for",
+		[CORE_BOUND_PHASE] = "the phase target",
+		[CORE_BOUND_BATTERY] = "the battery target",
+		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",
+		[CORE_BOUND_BRAKE] = "a cut: brake, or it can't be read",
+		[CORE_BOUND_MAX_CADENCE] = "a cut: maximum cadence",
+		[CORE_BOUND_OUTPUT_FAULT] = "a cut: OUTPUT FAULT",
+		[CORE_BOUND_VESC_READING] = "a bad duty or battery current from VESC",
+		[CORE_BOUND_MODE_SENSOR] = "a bad or missing reading from the mode's sensor",
+		[CORE_BOUND_SPEED] = "an unknown speed",
+	};
+	return names[bound];
+}
+
 static void terminal_status(int argc, const char **argv) {
 	(void)argc;
 	(void)argv;
@@ -193,6 +211,9 @@ static void terminal_status(int argc, const char **argv) {
 	commands_printf("  overruns:   %u", (unsigned)s.overruns);
 	commands_printf("  timeout:    %u ms, %g A brake (drive needs 1..%u ms, 0 A)", (unsigned)timeout_get_timeout_msec(),
 			(double)timeout_get_brake_current(), (unsigned)CORE_TIMEOUT_MAX_MS);
+	commands_printf("  overmod:    %.2f (drive needs %.1f..%.1f)",
+			(double)mc_interface_get_configuration()->foc_overmod_factor, (double)CORE_OVERMOD_FACTOR_MIN,
+			(double)CORE_OVERMOD_FACTOR_MAX);
 	commands_printf("  app output: %s", app_is_output_disabled() ? "disabled by VESC" : "enabled");
 	params_id_t invalid = core_inputs.invalid_param; // set before the control thread starts, then constant
 	if (invalid == PARAMS_COUNT) {
@@ -202,6 +223,10 @@ static void terminal_status(int argc, const char **argv) {
 				"  params:     INVALID %s: drive is blocked, the defaults are loaded", params_meta[invalid].name);
 	}
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
+	commands_printf("  assist:     f %.2f, targets %.1f A phase, %.1f A battery", (double)s.assist.f,
+			(double)s.assist.target.phase_a, (double)s.assist.target.battery_a);
+	commands_printf("  command:    %.1f A phase (not applied), set by %s", (double)s.assist.command_a,
+			bound_name(s.assist.bound));
 
 	hal_sampler_stats_t is;
 	hal_sampler_get_stats(&is);

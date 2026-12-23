@@ -4,6 +4,15 @@
 #include <math.h>
 #include <string.h>
 
+#define TICK_S (CORE_TICK_MS / 1000.0f)
+// Signals are refreshed every tick; older than this counts as a bad reading.
+#define SIGNAL_MAX_AGE_MS 50
+
+// Fixed until ride_state owns them (CycleIQ/bldc#48).
+#define RIDE MODE_RIDE_NORMAL
+#define GEAR 1
+#define SPEED_LIMIT_KPH 25.0f
+
 static params_id_t first_invalid(const params_t *p) {
 	params_id_t id;
 	if (!params_validate(p, &id)) {
@@ -58,6 +67,9 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	const sensor_inputs_t *s = &in->sensors;
 	pas_step(&state->pas, in->params, &s->pas, in->now_ms);
 	can_sensors_step(&state->can, in->params, &s->can_torque, in->now_ms);
+	const signal_f32_t *can_cadence = &state->can.cadence_rpm;
+	state->can_over_max_cadence = signal_ok(can_cadence, in->now_ms, SIGNAL_MAX_AGE_MS) &&
+			pas_over_max_cadence(in->params, state->can_over_max_cadence, can_cadence->value);
 	torque_input_t torque = torque_source(state, in);
 	torque_step(&state->torque, in->params, &torque, in->now_ms);
 	wheel_step(&state->wheel, in->params, &s->wheel, in->now_ms);
@@ -65,10 +77,107 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	motor_temp_step(&state->motor_temp_c, in->params, &s->motor_ntc, in->now_ms);
 }
 
+// The first configured mode. A failed sensor is INVALID, not ABSENT, so it never switches the mode.
+static mode_id_t pick_mode(const core_state_t *state) {
+	return state->pas.pedalling.status != SIGNAL_ABSENT ? MODE_ID_PAS : MODE_ID_TORQUE;
+}
+
+// False on a bad reading from the sensor the mode needs.
+static bool mode_f(const core_state_t *state, const core_inputs_t *in, mode_id_t mode, float *f) {
+	const params_t *p = in->params;
+	const signal_f32_t *pedalling = &state->pas.pedalling;
+	const signal_f32_t *torque_nm = &state->torque.torque_nm;
+	switch (mode) {
+	case MODE_ID_PAS:
+		if (!signal_ok(pedalling, in->now_ms, SIGNAL_MAX_AGE_MS)) {
+			return false;
+		}
+		*f = modes_pas_f(pedalling->value > 0.5f);
+		return true;
+	case MODE_ID_TORQUE:
+		if (!signal_ok(torque_nm, in->now_ms, SIGNAL_MAX_AGE_MS)) {
+			return false;
+		}
+		*f = modes_torque_f(
+				torque_nm->value, p->torque_full_nm[RIDE], p->torque_deadband_nm[RIDE], p->torque_exponent[RIDE]);
+		return true;
+	default: return false;
+	}
+}
+
+// A configured brake that can't be read counts as braking.
+static bool is_braking(const signal_f32_t *braking, uint32_t now_ms) {
+	if (braking->status == SIGNAL_ABSENT) {
+		return false;
+	}
+	return !signal_ok(braking, now_ms, SIGNAL_MAX_AGE_MS) || braking->value > 0.5f;
+}
+
+static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in) {
+	if (!core_drive_allowed(in)) {
+		return CORE_BOUND_DRIVE_GATE;
+	}
+	if (is_braking(&state->brake.braking, in->now_ms)) {
+		return CORE_BOUND_BRAKE;
+	}
+	if (state->pas.over_max_cadence || state->can_over_max_cadence) {
+		return CORE_BOUND_MAX_CADENCE;
+	}
+	return CORE_BOUND_NONE;
+}
+
+static void reset_assist(core_state_t *state) {
+	state->ramped = (assist_currents_t){ 0 };
+	state->batt_limit = (batt_limit_state_t){ 0 };
+}
+
+static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *in, float battery_current_max_a) {
+	core_assist_t out = { .bound = find_cut(state, in) };
+	if (out.bound != CORE_BOUND_NONE) {
+		reset_assist(state);
+		return out;
+	}
+
+	mode_id_t mode = pick_mode(state);
+	const signal_f32_t *speed_kph = &state->speed.speed_cutoff_kph;
+	float scale = 0.0f;
+	if (!batt_limit_readings_ok(in->duty, in->battery_current_a)) {
+		out.bound = CORE_BOUND_VESC_READING;
+	} else if (!signal_ok(speed_kph, in->now_ms, SIGNAL_MAX_AGE_MS)) {
+		out.bound = CORE_BOUND_SPEED;
+	} else if (!mode_f(state, in, mode, &out.f)) {
+		out.bound = CORE_BOUND_MODE_SENSOR;
+	} else {
+		scale = out.f * assist_fade(speed_kph->value, SPEED_LIMIT_KPH);
+	}
+
+	assist_gear_t gear = assist_gear(in->params, mode, RIDE, GEAR);
+	assist_currents_t caps = { .phase_a = in->motor_current_max_a, .battery_a = battery_current_max_a };
+	assist_step(&state->ramped, &gear, scale, &caps, TICK_S);
+	out.target = state->ramped;
+
+	bool idle = state->ramped.phase_a == 0.0f && state->ramped.battery_a == 0.0f;
+	if (out.bound == CORE_BOUND_VESC_READING || idle) {
+		state->batt_limit = (batt_limit_state_t){ 0 };
+	}
+	if (out.bound != CORE_BOUND_NONE || idle) {
+		return out; // on a bad speed or mode sensor the battery loop pauses and keeps its state
+	}
+
+	batt_limit_inputs_t loop = { .phase_target_a = state->ramped.phase_a,
+		.battery_target_a = state->ramped.battery_a,
+		.duty = in->duty,
+		.overmod_factor = in->overmod_factor,
+		.battery_current_a = in->battery_current_a };
+	batt_limit_output_t limited = batt_limit_step(&state->batt_limit, in->params, &loop, TICK_S);
+	out.command_a = limited.phase_a;
+	out.bound = limited.battery_bound ? CORE_BOUND_BATTERY : CORE_BOUND_PHASE;
+	return out;
+}
+
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {
 	memset(outputs, 0, sizeof(*outputs));
 
-	// Step 2: signals only until assist is wired in.
 	sensors_step(state, inputs);
 	speed_step(&state->speed, inputs->params, inputs->erpm, &state->wheel, inputs->now_ms);
 	outputs->store_torque_zero = state->torque.zero.store;
@@ -77,32 +186,27 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	outputs->motor_temp_override_c =
 			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
-	// The assist pipeline (docs/architecture.md, "Data flow in one tick",
-	// steps 1-10) goes here as its modules land. Until then the command is 0.
-	outputs->phase_current_a = 0.0f;
-
-	// Step 9 cut.
-	if (!core_drive_allowed(inputs)) {
-		outputs->phase_current_a = 0.0f;
-	}
-
-	// Step 11: always last.
+	outputs->battery_current_max_a = inputs->params->battery_current_max_a;
+	outputs->assist = assist_pipeline(state, inputs, outputs->battery_current_max_a);
 	core_check_output(state, outputs, inputs->motor_current_max_a);
 }
 
 bool core_drive_allowed(const core_inputs_t *inputs) {
 	return inputs->invalid_param == PARAMS_COUNT && !inputs->app_output_disabled && inputs->timeout_ms > 0 &&
-			inputs->timeout_ms <= CORE_TIMEOUT_MAX_MS && inputs->timeout_brake_current_a == 0.0f;
+			inputs->timeout_ms <= CORE_TIMEOUT_MAX_MS && inputs->timeout_brake_current_a == 0.0f &&
+			inputs->overmod_factor >= CORE_OVERMOD_FACTOR_MIN && inputs->overmod_factor <= CORE_OVERMOD_FACTOR_MAX;
 }
 
 bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_current_a) {
 	// Written so a NaN command or limit fails. 0 passes whatever the limit.
-	float current_a = outputs->phase_current_a;
+	float current_a = outputs->assist.command_a;
 	bool ok = isfinite(current_a) && current_a >= 0.0f &&
 			(current_a == 0.0f || (isfinite(max_current_a) && current_a <= max_current_a));
 	outputs->output_fault = !ok;
 	if (outputs->output_fault) {
-		outputs->phase_current_a = 0.0f;
+		outputs->assist.command_a = 0.0f;
+		outputs->assist.bound = CORE_BOUND_OUTPUT_FAULT;
+		reset_assist(state);
 		if (state->output_fault_ticks < UINT32_MAX) {
 			state->output_fault_ticks++;
 		}

@@ -112,7 +112,7 @@ apply = "boot"
 description = "NTC + wheel pulse: no temperature samples this long after a pulse ends"
 
 # TORQUE mode (docs/spec.md, "TORQUE"): f = clamp((T - deadband) / T_full, 0, 1) ^ exponent.
-# One element per ride mode: [Normal, Mountain]. core/modes.h reads them.
+# One element per ride mode: [Normal, Mountain]. core/core.c reads them.
 [[param]]
 name = "torque_full_nm"
 type = "f32"

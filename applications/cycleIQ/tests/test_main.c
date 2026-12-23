@@ -7,6 +7,7 @@ int main(void) {
 	// Call each test_<module>.c's run_<module>_tests() here.
 	run_signal_tests();
 	run_core_tests();
+	run_core_assist_tests();
 	run_params_tests();
 	run_sampler_tests();
 	run_pin_roles_tests();
