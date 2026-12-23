@@ -301,14 +301,19 @@ static void test_maximum_cadence_cuts(void) {
 	CHECK(assist(&r)->command_a == 6.0f);
 }
 
+// Bike with a CAN torque sensor instead of the PAS, at full torque.
+static void use_can_torque(ride_t *r) {
+	use_torque(r, 0.0f);
+	r->sc.inputs.sensors.torque.status = SIGNAL_ABSENT;
+	r->p.can_torque_sensor = PARAMS_CAN_TORQUE_SENSOR_BAFANG;
+	r->p.torque_slope_nm_per_v = 100.0f;
+	r->sc.inputs.stored_torque_zero_v = 0.75f; // the frame says 1.5 V
+}
+
 static void test_maximum_cadence_cuts_from_a_can_sensor(void) {
 	ride_t r;
 	ride_init(&r, duty_low);
-	use_torque(&r, 0.0f);
-	r.sc.inputs.sensors.torque.status = SIGNAL_ABSENT;
-	r.p.can_torque_sensor = PARAMS_CAN_TORQUE_SENSOR_BAFANG;
-	r.p.torque_slope_nm_per_v = 100.0f;
-	r.sc.inputs.stored_torque_zero_v = 0.75f; // 1.5 V in the frame is full torque
+	use_can_torque(&r);
 	const struct {
 		float cadence_rpm;
 		bool cut;
@@ -324,6 +329,45 @@ static void test_maximum_cadence_cuts_from_a_can_sensor(void) {
 		CHECK((assist(&r)->bound == CORE_BOUND_MAX_CADENCE) == steps[i].cut);
 		CHECK(assist(&r)->command_a == (steps[i].cut ? 0.0f : 6.0f));
 	}
+}
+
+static void test_bad_can_frames_dont_end_the_cadence_cut(void) {
+	for (int silent = 0; silent < 2; silent++) {
+		ride_t r;
+		ride_init(&r, duty_low);
+		use_can_torque(&r);
+		can_frame_input_t *frame = &r.sc.inputs.sensors.can_torque;
+		bafang_frame(&r, 151.0f);
+		run(&r, 100);
+		check_cut(&r, CORE_BOUND_MAX_CADENCE);
+		if (silent) {
+			frame->fresh = false;
+		} else {
+			frame->len = 3;
+		}
+		run(&r, 100);
+		CHECK(r.sc.state.can.cadence_rpm.status == (silent ? SIGNAL_STALE : SIGNAL_INVALID));
+		CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+		bafang_frame(&r, 145.0f); // inside the hysteresis
+		run(&r, 100);
+		check_cut(&r, CORE_BOUND_MAX_CADENCE);
+		bafang_frame(&r, 140.0f);
+		run(&r, 1);
+		CHECK_NEAR(assist(&r)->command_a, 0.08, 1e-5); // from 0, at TORQUE's 80 A/s
+	}
+}
+
+static void test_silent_can_sensor_doesnt_keep_a_working_pas_cut(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_can_torque(&r);
+	r.sc.inputs.sensors.pas.status = SIGNAL_OK;
+	bafang_frame(&r, 151.0f);
+	run(&r, 1000);
+	check_cut(&r, CORE_BOUND_MAX_CADENCE);
+	r.sc.inputs.sensors.can_torque.fresh = false;
+	run(&r, 1000);
+	CHECK(assist(&r)->command_a == 6.0f);
 }
 
 static void test_assist_fades_at_the_limit(void) {
@@ -492,6 +536,8 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_drive_gate_cuts);
 	RUN_TEST(test_maximum_cadence_cuts);
 	RUN_TEST(test_maximum_cadence_cuts_from_a_can_sensor);
+	RUN_TEST(test_bad_can_frames_dont_end_the_cadence_cut);
+	RUN_TEST(test_silent_can_sensor_doesnt_keep_a_working_pas_cut);
 	RUN_TEST(test_assist_fades_at_the_limit);
 	RUN_TEST(test_unknown_speed_gives_0_while_it_lasts);
 	RUN_TEST(test_torque_needs_no_cadence);

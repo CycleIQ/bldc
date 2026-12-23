@@ -67,9 +67,11 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	const sensor_inputs_t *s = &in->sensors;
 	pas_step(&state->pas, in->params, &s->pas, in->now_ms);
 	can_sensors_step(&state->can, in->params, &s->can_torque, in->now_ms);
-	const signal_f32_t *can_cadence = &state->can.cadence_rpm;
-	state->can_over_max_cadence = signal_ok(can_cadence, in->now_ms, SIGNAL_MAX_AGE_MS) &&
-			pas_over_max_cadence(in->params, state->can_over_max_cadence, can_cadence->value);
+	// Kept through bad frames, so that they can't undo the hysteresis.
+	if (signal_ok(&state->can.cadence_rpm, in->now_ms, SIGNAL_MAX_AGE_MS)) {
+		state->can_over_max_cadence =
+				pas_over_max_cadence(in->params, state->can_over_max_cadence, state->can.cadence_rpm.value);
+	}
 	torque_input_t torque = torque_source(state, in);
 	torque_step(&state->torque, in->params, &torque, in->now_ms);
 	wheel_step(&state->wheel, in->params, &s->wheel, in->now_ms);
@@ -120,7 +122,9 @@ static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in)
 	if (is_braking(&state->brake.braking, in->now_ms)) {
 		return CORE_BOUND_BRAKE;
 	}
-	if (state->pas.over_max_cadence || state->can_over_max_cadence) {
+	// A CAN sensor that went silent over the maximum must not keep a working PAS cut.
+	bool can_over = state->can_over_max_cadence && signal_ok(&state->can.cadence_rpm, in->now_ms, SIGNAL_MAX_AGE_MS);
+	if (state->pas.over_max_cadence || can_over) {
 		return CORE_BOUND_MAX_CADENCE;
 	}
 	return CORE_BOUND_NONE;

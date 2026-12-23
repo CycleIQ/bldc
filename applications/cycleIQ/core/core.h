@@ -71,7 +71,7 @@ typedef struct {
 
 // What set the assist command.
 typedef enum {
-	CORE_BOUND_NONE, // no assist asked for
+	CORE_BOUND_NONE, // no assist asked for, or faded out at the speed limit
 	CORE_BOUND_PHASE,
 	CORE_BOUND_BATTERY,
 	// Cuts: the command is 0, and the ramp and the battery loop reset.
@@ -112,7 +112,7 @@ typedef struct {
 	speed_t speed;
 	signal_f32_t motor_temp_c;
 	brake_t brake;
-	bool can_over_max_cadence; // like pas.over_max_cadence, from the CAN sensor's cadence
+	bool can_over_max_cadence; // at the CAN sensor's last good cadence
 	assist_currents_t ramped;
 	batt_limit_state_t batt_limit;
 } core_state_t;

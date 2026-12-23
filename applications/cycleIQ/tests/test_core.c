@@ -72,7 +72,7 @@ static void test_step_overwrites_outputs(void) {
 	CHECK(state.output_fault_ticks == 0);
 }
 
-// Scenario: two seconds across the millisecond wrap with no assist module.
+// Scenario: two seconds across the millisecond wrap with no sensor.
 // Every tick must see now_ms advance by exactly 1 and command 0 A, no fault.
 typedef struct {
 	uint32_t expected_now_ms;

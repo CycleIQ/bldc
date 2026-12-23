@@ -92,6 +92,8 @@ in VESC Tool before uploading.
   drive.
 - **VESC's battery current limit** (`l_in_current_max`) is set by the app to
   `battery_current_max_a` (15 A by default) at start and when that parameter
-  changes. A value set in VESC Tool lasts until then.
+  changes. A value set in VESC Tool lasts until then. The app's value stays when
+  VESC switches to another app, until VESC restarts or its motor configuration is
+  written.
 - The app restarts (and its statistics reset) only when VESC starts it again:
   at boot, or when the app configuration switches to another app and back.

@@ -168,7 +168,9 @@ Inside `core_step`, in order:
 9. Cuts: brake, maximum cadence, faults, OFF and the drive gate force 0 without
    the ramp, and reset the ramp and the loop. They are checked first, so a tick
    with a cut skips steps 6 to 8. A bad brake reading counts as braking.
-   Maximum cadence is checked on the PAS and on a CAN torque sensor. The drive
+   Maximum cadence is checked on the PAS and on a CAN torque sensor. An
+   unreadable CAN cadence doesn't cut by itself, but its hysteresis carries over
+   to the next good frame, so a bad frame can't end the cut early. The drive
    gate needs valid parameters, app output that VESC hasn't disabled, an armed
    timeout (1–50 ms with 0 A brake) and a `foc_overmod_factor` from 1.0 to 1.5.
    A bad reading from a sensor the mode needs also forces 0, but

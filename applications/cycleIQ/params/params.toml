@@ -401,7 +401,7 @@ max = 300.0
 default = 150.0
 access = "tuner"
 apply = "live"
-description = "PAS: above this cadence over_max_cadence is set (spinning out)"
+description = "PAS or CAN torque sensor: assist is cut above this cadence (spinning out)"
 
 [[param]]
 name = "pas_cadence_max_hysteresis_rpm"
@@ -412,7 +412,7 @@ max = 50.0
 default = 10.0
 access = "tuner"
 apply = "live"
-description = "PAS: over_max_cadence clears once cadence is this far below the maximum"
+description = "PAS or CAN torque sensor: the maximum-cadence cut ends this far below the maximum"
 
 # Brake (docs/spec.md, "Inputs and pin roles"). core/brake.h reads them. An
 # analog brake reads braking from this voltage upward.

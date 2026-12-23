@@ -302,11 +302,11 @@ typedef struct {
 	// range 0..60, default 15, access tuner, apply live
 	float pas_cadence_min_rpm;
 
-	// PAS: above this cadence over_max_cadence is set (spinning out) [rpm]
+	// PAS or CAN torque sensor: assist is cut above this cadence (spinning out) [rpm]
 	// range 60..300, default 150, access tuner, apply live
 	float pas_cadence_max_rpm;
 
-	// PAS: over_max_cadence clears once cadence is this far below the maximum [rpm]
+	// PAS or CAN torque sensor: the maximum-cadence cut ends this far below the maximum [rpm]
 	// range 0..50, default 10, access tuner, apply live
 	float pas_cadence_max_hysteresis_rpm;
 
