@@ -203,7 +203,7 @@ static void test_analog_rails_are_invalid(void) {
 	rig_step(&r);
 	CHECK(braking(&r));
 
-	// The lowest release point validation lets through still releases above the rail band.
+	// A release point above the rail band releases there.
 	r.levers.level[0] = INPUT_LEVEL_HIGH;
 	r.p.brake_analog_threshold_v = 0.6f;
 	r.p.brake_analog_hysteresis_v = 0.5f - BRAKE_RAIL_MARGIN_V;
