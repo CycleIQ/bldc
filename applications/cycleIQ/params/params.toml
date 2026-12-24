@@ -789,3 +789,48 @@ default = 0.1
 access = "tuner"
 apply = "live"
 description = "Low-voltage limiter: recovery hysteresis band"
+
+# Faults (docs/architecture.md, "Limiters and faults"). core/faults.c reads them.
+[[param]]
+name = "sensor_fault_time_ms"
+type = "u16"
+unit = "ms"
+min = 200
+max = 5000
+default = 1000
+access = "tuner"
+apply = "live"
+description = "Sensor fault: latches after this long without a good reading"
+
+[[param]]
+name = "stuck_torque_nm"
+type = "f32"
+unit = "Nm"
+min = 3.0
+max = 50.0
+default = 10.0
+access = "tuner"
+apply = "live"
+description = "Stuck torque fault: torque that counts as high"
+
+[[param]]
+name = "stuck_torque_time_ms"
+type = "u16"
+unit = "ms"
+min = 1000
+max = 30000
+default = 5000
+access = "tuner"
+apply = "live"
+description = "Stuck torque fault: latches after this long assisting without pedalling"
+
+[[param]]
+name = "stuck_torque_spread_nm"
+type = "f32"
+unit = "Nm"
+min = 0.5
+max = 10.0
+default = 2.0
+access = "tuner"
+apply = "live"
+description = "Stuck torque fault: without cadence, torque moving more than this is pedalling"

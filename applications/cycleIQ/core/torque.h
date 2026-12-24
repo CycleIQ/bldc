@@ -49,6 +49,7 @@ typedef struct {
 	float voltage_v;            // last sensor voltage, for cycleiq_inputs; 0 when not read
 	float raw_nm;               // last unsmoothed torque, may be negative
 	uint8_t method;             // torque_method_t used this tick
+	bool needs_zero;            // the sensor reads well, but torque_nm is INVALID for lack of a zero
 	// Internal.
 	float bucket_sum_nm[TORQUE_BUCKETS]; // filled only while the method is HALF_REV
 	uint16_t bucket_n[TORQUE_BUCKETS];

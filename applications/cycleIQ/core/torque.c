@@ -154,6 +154,7 @@ static float window_mean(const torque_t *t, float window_ms, uint32_t now_ms) {
 }
 
 void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint32_t now_ms) {
+	t->needs_zero = false;
 	if (in->sensor.status == SIGNAL_ABSENT) {
 		set_missing(t, false, now_ms);
 		return;
@@ -201,6 +202,7 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 		t->method = TORQUE_METHOD_NONE;
 	}
 	if (!t->zero.zero_valid) {
+		t->needs_zero = true;
 		signal_set_invalid(&t->torque_nm, now_ms);
 		signal_set_invalid(&t->rider_power_w, now_ms);
 		return;

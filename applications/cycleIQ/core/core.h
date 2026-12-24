@@ -6,13 +6,13 @@
  * here touches hardware, VESC or ChibiOS; all state lives in core_state_t.
  *
  * The assist command is worked out, checked and reported, but not applied:
- * phase_current_a stays 0 until stall/traction, faults and power states are in
- * (CycleIQ/bldc#47).
+ * phase_current_a stays 0 until the power states are in (CycleIQ/bldc#47).
+ * Stall and traction limiting don't exist yet (CycleIQ/bldc#51).
  *
  * Output check: a command above motor_current_max_a is a fault, not clamped,
  * because the caps already hold it there, so it can only come from a bug.
- * Negative is a fault too: v1 has no regen. output_fault is per tick; latching
- * belongs to the faults module.
+ * Negative is a fault too: v1 has no regen. output_fault is per tick; faults
+ * latches it.
  *
  * Drive gate: no current unless the bike's own parameters passed validation at
  * BOOT, VESC's timeout is armed as the backstop (1..CORE_TIMEOUT_MAX_MS, no
@@ -30,6 +30,7 @@
 #include "batt_limit.h"
 #include "brake.h"
 #include "can_sensors.h"
+#include "faults.h"
 #include "inputs.h"
 #include "limiters.h"
 #include "params.h"
@@ -76,6 +77,8 @@ typedef enum {
 	CORE_BOUND_PHASE,
 	CORE_BOUND_BATTERY,
 	// Cuts: the command is 0, and the ramp and the battery loop reset.
+	CORE_BOUND_FAULT,      // latched
+	CORE_BOUND_VESC_FAULT, // active, latched or not
 	CORE_BOUND_DRIVE_GATE,
 	CORE_BOUND_BRAKE,
 	CORE_BOUND_MAX_CADENCE,
@@ -107,8 +110,9 @@ typedef struct {
 } core_outputs_t;
 
 typedef struct {
-	uint32_t output_fault_ticks; // ticks the output check tripped, saturating
-	can_torque_sensor_t can;     // step 2 sensor signals
+	faults_t faults;
+	bool assisting;          // the last tick's command was above 0
+	can_torque_sensor_t can; // step 2 sensor signals
 	pas_t pas;
 	torque_t torque;
 	wheel_t wheel;
