@@ -6,11 +6,6 @@
 
 #define TICK_S (CORE_TICK_MS / 1000.0f)
 
-// Fixed until ride_state owns them (CycleIQ/bldc#48).
-#define RIDE MODE_RIDE_NORMAL
-#define GEAR 1
-#define SPEED_LIMIT_KPH 25.0f
-
 static params_id_t first_invalid(const params_t *p) {
 	params_id_t id;
 	if (!params_validate(p, &id)) {
@@ -45,6 +40,7 @@ params_id_t core_load_params(params_t *active, const params_t *own) {
 
 void core_init(core_state_t *state) {
 	memset(state, 0, sizeof(*state));
+	ride_state_init(&state->ride);
 	pas_init(&state->pas);
 	torque_init(&state->torque);
 	wheel_init(&state->wheel);
@@ -92,17 +88,13 @@ static void sensors_step(core_state_t *state, const core_inputs_t *in) {
 	motor_temp_step(&state->motor_temp_c, in->params, &s->motor_ntc, in->now_ms);
 }
 
-// The first configured mode. A failed sensor is INVALID, not ABSENT, so it never switches the mode.
-static mode_id_t pick_mode(const core_state_t *state) {
-	return state->pas.pedalling.status != SIGNAL_ABSENT ? MODE_ID_PAS : MODE_ID_TORQUE;
-}
-
 // False on a bad reading from the sensor the mode needs.
-static bool mode_f(const core_state_t *state, const core_inputs_t *in, mode_id_t mode, float *f) {
+static bool mode_f(const core_state_t *state, const core_inputs_t *in, float *f) {
 	const params_t *p = in->params;
 	const signal_f32_t *pedalling = &state->pas.pedalling;
 	const signal_f32_t *torque_nm = &state->torque.torque_nm;
-	switch (mode) {
+	mode_ride_t ride = state->ride.ride_mode;
+	switch (state->ride.mode) {
 	case MODE_ID_PAS:
 		if (!signal_ok(pedalling, in->now_ms, SIGNAL_MAX_AGE_MS)) {
 			return false;
@@ -114,7 +106,7 @@ static bool mode_f(const core_state_t *state, const core_inputs_t *in, mode_id_t
 			return false;
 		}
 		*f = modes_torque_f(
-				torque_nm->value, p->torque_full_nm[RIDE], p->torque_deadband_nm[RIDE], p->torque_exponent[RIDE]);
+				torque_nm->value, p->torque_full_nm[ride], p->torque_deadband_nm[ride], p->torque_exponent[ride]);
 		return true;
 	default: return false;
 	}
@@ -136,10 +128,11 @@ static fault_snapshot_t fault_snapshot(const core_state_t *state, const core_inp
 		.vesc_fault = in->vesc_fault };
 }
 
-static void find_faults(core_state_t *state, const core_inputs_t *in, mode_id_t mode) {
+static void find_faults(core_state_t *state, const core_inputs_t *in) {
 	faults_inputs_t faults_in = { .snapshot = fault_snapshot(state, in),
 		.now_ms = in->now_ms,
-		.mode = mode,
+		.mode = state->ride.mode,
+		.check_sensors = state->ride.mode_picked,
 		.assisting = state->assisting,
 		.pedalling = state->pas.pedalling,
 		.torque_nm = state->torque.torque_nm,
@@ -161,6 +154,9 @@ static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in)
 	if (!core_drive_allowed(in)) {
 		return CORE_BOUND_DRIVE_GATE;
 	}
+	if (!state->ride.mode_picked) {
+		return CORE_BOUND_NOT_READY;
+	}
 	if (is_braking(&state->brake.braking, in->now_ms)) {
 		return CORE_BOUND_BRAKE;
 	}
@@ -177,8 +173,7 @@ static void reset_assist(core_state_t *state) {
 	state->batt_limit = (batt_limit_state_t){ 0 };
 }
 
-static core_assist_t assist_pipeline(
-		core_state_t *state, const core_inputs_t *in, mode_id_t mode, float battery_current_max_a) {
+static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *in, float battery_current_max_a) {
 	// Run every tick so hysteresis keeps tracking through cuts and at rest.
 	limiters_inputs_t lim_in = {
 		.motor_temp_c = state->motor_temp_c,
@@ -199,6 +194,7 @@ static core_assist_t assist_pipeline(
 	}
 
 	const signal_f32_t *speed_kph = &state->speed.speed_cutoff_kph;
+	float speed_limit_kph = ride_state_speed_limit_kph(&state->ride, in->params);
 	float fade = 1.0f;
 	float scale = 0.0f;
 	if (!batt_limit_readings_ok(in->duty, in->battery_current_a) ||
@@ -206,14 +202,14 @@ static core_assist_t assist_pipeline(
 		out.bound = CORE_BOUND_VESC_READING;
 	} else if (!signal_ok(speed_kph, in->now_ms, SIGNAL_MAX_AGE_MS)) {
 		out.bound = CORE_BOUND_SPEED;
-	} else if (!mode_f(state, in, mode, &out.f)) {
+	} else if (!mode_f(state, in, &out.f)) {
 		out.bound = CORE_BOUND_MODE_SENSOR;
 	} else {
-		fade = assist_fade(speed_kph->value, SPEED_LIMIT_KPH);
+		fade = speed_limit_kph == 0.0f ? 1.0f : assist_fade(speed_kph->value, speed_limit_kph);
 		scale = out.f * fade;
 	}
 
-	assist_gear_t gear = assist_gear(in->params, mode, RIDE, GEAR);
+	assist_gear_t gear = assist_gear(in->params, state->ride.mode, state->ride.ride_mode, state->ride.gear);
 	assist_currents_t caps = { .phase_a = in->motor_current_max_a, .battery_a = battery_current_max_a };
 	bool battery_capped = assist_step(&state->ramped, &gear, scale, &caps, TICK_S);
 	assist_currents_t limited = {
@@ -222,7 +218,7 @@ static core_assist_t assist_pipeline(
 	};
 	out.target = limited;
 
-	if (out.f > 0.0f && fade < lim.scale) {
+	if (state->ride.gear > 0 && out.f > 0.0f && fade < lim.scale) {
 		out.reason = LIMIT_REASON_SPEED;
 	}
 
@@ -259,10 +255,25 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	outputs->motor_temp_override_c =
 			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
-	outputs->battery_current_max_a = inputs->params->battery_current_max_a;
-	mode_id_t mode = pick_mode(state);
-	find_faults(state, inputs, mode);
-	outputs->assist = assist_pipeline(state, inputs, mode, outputs->battery_current_max_a);
+	ride_state_inputs_t ride_in = { .now_ms = inputs->now_ms,
+		.pedalling = state->pas.pedalling,
+		.torque_nm = state->torque.torque_nm,
+		.torque_zero_valid = state->torque.zero.zero_valid,
+		.torque_zero_boot_done = state->torque.zero.boot_done,
+		.torque_needs_zero = state->torque.needs_zero,
+		.braking = state->brake.braking,
+		.has_stored_last_mode = inputs->has_stored_last_mode,
+		.stored_last_mode = inputs->stored_last_mode };
+	if (ride_state_step(&state->ride, inputs->params, &ride_in, CORE_TICK_MS)) {
+		fault_snapshot_t snapshot = fault_snapshot(state, inputs);
+		faults_latch(&state->faults, FAULT_INPUT, &snapshot);
+	}
+	ride_permissions_t perms = { .ready = state->ride.mode_picked, .allow_mountain = true, .allow_normal = true };
+	outputs->ride_result = ride_state_request(&state->ride, &inputs->ride_request, &perms);
+
+	outputs->battery_current_max_a = ride_state_battery_current_max_a(&state->ride, inputs->params);
+	find_faults(state, inputs);
+	outputs->assist = assist_pipeline(state, inputs, outputs->battery_current_max_a);
 	if (core_check_output(state, outputs, inputs->motor_current_max_a)) {
 		fault_snapshot_t snapshot = fault_snapshot(state, inputs);
 		faults_latch(&state->faults, FAULT_OUTPUT, &snapshot);

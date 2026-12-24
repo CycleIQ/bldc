@@ -32,7 +32,10 @@ static void run(rig_t *r, uint32_t ms) {
 
 // Riding in TORQUE at 20 Nm with a PAS turning at 60 rpm and a released brake. Crosses the wrap.
 static void rig_init(rig_t *r) {
-	*r = (rig_t){ .in = { .now_ms = UINT32_MAX - SETTLE_MS - 500, .mode = MODE_ID_TORQUE, .assisting = true } };
+	*r = (rig_t){ .in = { .now_ms = UINT32_MAX - SETTLE_MS - 500,
+						  .mode = MODE_ID_TORQUE,
+						  .check_sensors = true,
+						  .assisting = true } };
 	params_defaults(&r->p);
 	r->in.pedalling = (signal_f32_t){ .status = SIGNAL_OK, .value = 1.0f };
 	r->in.torque_nm = (signal_f32_t){ .status = SIGNAL_OK, .value = 20.0f };
@@ -241,12 +244,37 @@ static void test_vesc_faults_latch_except_the_ones_that_clear_themselves(void) {
 	}
 }
 
+static void test_sensor_fault_suppressed_before_mode_pick_and_on_input_fault(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.check_sensors = false;
+	r.in.torque_nm.status = SIGNAL_INVALID;
+	r.in.braking.status = SIGNAL_INVALID;
+	run(&r, 5 * FAULT_TIME_MS);
+	CHECK(r.faults.bits == 0);
+	CHECK(r.faults.torque_bad_ms == 0 && r.faults.brake_bad_ms == 0);
+
+	// Enabling sensor checks starts counting from 0, not from the pre-pick time.
+	r.in.check_sensors = true;
+	check_latches_after(&r, FAULT_TIME_MS, FAULT_SENSOR);
+
+	// While FAULT_INPUT is latched, FAULT_SENSOR never latches.
+	rig_init(&r);
+	fault_snapshot_t at = { .uptime_s = 1 };
+	faults_latch(&r.faults, FAULT_INPUT, &at);
+	r.in.braking.status = SIGNAL_INVALID;
+	r.in.torque_nm.status = SIGNAL_INVALID;
+	run(&r, 5 * FAULT_TIME_MS);
+	CHECK(r.faults.bits == BIT(FAULT_INPUT) && r.faults.log_count == 1);
+}
+
 void run_faults_tests(void) {
 	RUN_TEST(test_bits_match_the_protocol);
 	RUN_TEST(test_each_fault_is_logged_once_in_order);
 	RUN_TEST(test_a_needed_sensor_latches_after_the_fault_time);
 	RUN_TEST(test_a_sensor_the_mode_doesnt_need_never_latches);
 	RUN_TEST(test_a_missing_zero_isnt_a_failed_sensor);
+	RUN_TEST(test_sensor_fault_suppressed_before_mode_pick_and_on_input_fault);
 	RUN_TEST(test_stuck_torque_with_a_stopped_or_unreadable_crank);
 	RUN_TEST(test_turning_the_crank_restarts_the_stuck_time);
 	RUN_TEST(test_letting_go_restarts_the_stuck_time);

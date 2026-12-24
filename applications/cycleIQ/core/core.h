@@ -35,6 +35,7 @@
 #include "limiters.h"
 #include "params.h"
 #include "pas.h"
+#include "ride_state.h"
 #include "speed.h"
 #include "torque.h"
 #include "wheel.h"
@@ -68,6 +69,9 @@ typedef struct {
 	float timeout_brake_current_a;
 	bool app_output_disabled;   // app_is_output_disabled()
 	float stored_torque_zero_v; // boot snapshot, 0 until storage (#54)
+	bool has_stored_last_mode;  // boot snapshot, false until storage (#54)
+	mode_id_t stored_last_mode;
+	ride_request_t ride_request; // display command this tick (zero-init = none, #60)
 	sensor_inputs_t sensors;
 } core_inputs_t;
 
@@ -80,6 +84,7 @@ typedef enum {
 	CORE_BOUND_FAULT,      // latched
 	CORE_BOUND_VESC_FAULT, // active, latched or not
 	CORE_BOUND_DRIVE_GATE,
+	CORE_BOUND_NOT_READY, // waiting for startup mode pick
 	CORE_BOUND_BRAKE,
 	CORE_BOUND_MAX_CADENCE,
 	CORE_BOUND_OUTPUT_FAULT,
@@ -104,6 +109,7 @@ typedef struct {
 	float torque_zero_v;
 	float motor_temp_override_c;
 	float battery_current_max_a; // for VESC's l_in_current_max
+	ride_result_t ride_result;   // result of inputs->ride_request
 	core_assist_t assist;
 	float phase_current_a; // motor phase current to apply
 	bool output_fault;     // this tick's command failed the output check and became 0
@@ -111,6 +117,7 @@ typedef struct {
 
 typedef struct {
 	faults_t faults;
+	ride_state_t ride;
 	bool assisting;          // the last tick's command was above 0
 	can_torque_sensor_t can; // step 2 sensor signals
 	pas_t pas;

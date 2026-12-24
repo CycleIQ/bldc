@@ -58,10 +58,10 @@ New code follows the principles above. These parts don't yet:
   (CycleIQ/bldc#47).
 - Stall and traction limiting don't exist yet. They follow the power states
   (CycleIQ/bldc#51).
-- Nothing latches the input fault (CycleIQ/bldc#48) or the Hall fault
-  (CycleIQ/bldc#49) yet, and the fault log is lost at BOOT (CycleIQ/bldc#56).
-- Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
-  Normal at 25 km/h, without the region's battery cap (CycleIQ/bldc#48).
+- Nothing latches the Hall fault (CycleIQ/bldc#49) yet, and the fault log is
+  lost at BOOT (CycleIQ/bldc#56).
+- Display requests don't arrive over CAN yet (CycleIQ/bldc#60) and the last mode
+  isn't stored yet (CycleIQ/bldc#54).
 - The input layer checks its pointers for NULL.
 
 ## Layout
@@ -170,7 +170,8 @@ Inside `core_step`, in order:
    reason.
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
-9. Cuts: brake, maximum cadence, faults, OFF and the drive gate force 0 without
+9. Cuts: brake, maximum cadence, faults, OFF, waiting for startup mode pick
+   (`CORE_BOUND_NOT_READY`) and the drive gate force 0 without
    the ramp, and reset the ramp and the loop. They are checked before steps 6
    and 8, so a tick with a cut skips them; `limiters` (step 7) still runs on
    every tick (including cuts and at rest) without resetting, so hysteresis
@@ -366,9 +367,10 @@ Per-gear battery current is the app's job:
   - The time restarts when the rider pedals or torque drops. It only pauses while
     assist is off, so waiting at the lights doesn't count and tapping the brake
     doesn't hide a stuck sensor.
-- **A bad sensor reading isn't a fault yet.** It latches one after 1 s (default)
-  without a good reading. A torque sensor that reads well but has no zero yet
-  gives no assist, but isn't bad. An unknown speed never latches. Until then:
+- **A bad sensor reading isn't a fault yet.** After startup mode pick, it
+  latches `FAULT_SENSOR` after 1 s (default) without a good reading (suppressed
+  while `FAULT_INPUT` is latched). A torque sensor that reads well but has no
+  zero yet gives no assist, but isn't bad. An unknown speed never latches. Until then:
   - A sensor the mode needs, or an unknown speed: the command is 0 and `f` is 0,
     so the ramp runs down underneath. A one-tick glitch costs one tick, and a longer one ramps
     up from lower down.
@@ -423,11 +425,14 @@ OFF command: from any state, also with a fault latched
 
 ### Self-test
 
-- It ends once the torque zero has settled and the sensor that the last mode
-  needs has given a good reading, or after the fault time (about 1 s) at the
-  latest. A sensor with no good reading by then counts as failed, so its modes
-  aren't offered when the mode is picked. Otherwise a dead sensor would still
-  be offered, get picked, and latch a fault moments later on every power-on.
+- It ends once the torque zero has settled, the sensor that the preferred mode
+  needs has given a good reading, and any configured brake has given a good
+  reading (surviving a brief glitch), or after the fault time (about 1 s) at
+  the latest. A sensor with no good reading by then counts as failed, so its
+  modes aren't offered when the mode is picked; a failed configured brake or no
+  offered mode (except torque-only awaiting a zero) latches `FAULT_INPUT`.
+  Otherwise a dead sensor would still be offered, get picked, and latch a fault
+  moments later on every power-on.
 - **TORQUE stays at 0 until torque has read at or below the deadband once since
   BOOT.**
   With a stored zero, a pedal held through power-on, or a sensor stuck at a

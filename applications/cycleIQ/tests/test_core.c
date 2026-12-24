@@ -61,7 +61,7 @@ static void test_step_overwrites_outputs(void) {
 }
 
 // Scenario: two seconds across the millisecond wrap with no sensor.
-// Every tick must see now_ms advance by exactly 1 and command 0 A, no fault.
+// Every tick must see now_ms advance by exactly 1 and command 0 A; startup latches FAULT_INPUT once.
 typedef struct {
 	uint32_t expected_now_ms;
 	uint32_t bad_ticks;
@@ -95,7 +95,7 @@ static void test_scenario_idle_across_wrap(void) {
 	CHECK(ctx.bad_ticks == 0);
 	CHECK(sc.ticks == 2000);
 	CHECK(sc.inputs.now_ms == 999); // the last tick, after the wrap
-	CHECK(sc.state.faults.bits == 0);
+	CHECK(sc.state.faults.bits == (1U << FAULT_INPUT) && sc.state.faults.log_count == 1);
 }
 
 static core_inputs_t armed_inputs(void) {

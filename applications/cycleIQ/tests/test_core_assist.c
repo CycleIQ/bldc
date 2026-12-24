@@ -96,13 +96,22 @@ static void ride_check(scenario_t *sc, uint32_t elapsed_ms, void *ctx) {
 	bool ok = out->phase_current_a == 0.0f && // not applied yet
 			out->assist.command_a >= 0.0f && out->assist.command_a <= sc->inputs.motor_current_max_a &&
 			out->output_fault == (out->assist.bound == CORE_BOUND_OUTPUT_FAULT) &&
-			(!cut || out->assist.command_a == 0.0f) && out->battery_current_max_a == r->p.battery_current_max_a;
+			(!cut || out->assist.command_a == 0.0f) &&
+			out->battery_current_max_a == ride_state_battery_current_max_a(&sc->state.ride, &r->p);
 	r->bad_ticks += ok ? 0 : 1;
 }
 
 static void run(ride_t *r, uint32_t duration_ms) {
 	scenario_run(&r->sc, duration_ms, ride_inputs, ride_check, r);
 	CHECK(r->bad_ticks == 0);
+}
+
+static ride_result_t send_request(ride_t *r, ride_req_type_t type, uint8_t value) {
+	r->sc.inputs.ride_request = (ride_request_t){ .type = type, .value = value };
+	run(r, 1);
+	ride_result_t res = r->sc.outputs.ride_result;
+	r->sc.inputs.ride_request = (ride_request_t){ 0 };
+	return res;
 }
 
 static const core_assist_t *assist(const ride_t *r) {
@@ -199,6 +208,7 @@ static void test_battery_current_settles(void) {
 static float peak_after_hold_a(float model_error, float target_a) {
 	ride_t r;
 	ride_init(&r, duty_mid);
+	r.p.region = PARAMS_REGION_US_CLASS1; // 15 A regional cap so 10 A target has overshoot headroom
 	r.model_error = model_error;
 	r.p.normal_pas_gear_phase_a[0] = 50.0f;
 	r.p.normal_pas_gear_battery_a[0] = target_a;
@@ -231,13 +241,15 @@ static void test_overshoot_after_vesc_held_the_current(void) {
 static void test_mountain_gear_5_stops_at_vescs_limit(void) {
 	ride_t r;
 	ride_init(&r, duty_low);
-	assist_gear_t g = assist_gear(&r.p, MODE_ID_PAS, MODE_RIDE_MOUNTAIN, 5);
-	CHECK(g.target.phase_a == 60.0f && g.target.battery_a == 30.0f);
-	r.p.normal_pas_gear_phase_a[0] = g.target.phase_a;
-	r.p.normal_pas_gear_battery_a[0] = g.target.battery_a;
+	CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
+	for (int i = 0; i < 4; i++) {
+		CHECK(send_request(&r, RIDE_REQ_GEAR_UP, 0) == RIDE_RESULT_APPLIED);
+	}
+	CHECK(r.sc.state.ride.gear == 5 && r.sc.state.ride.ride_mode == MODE_RIDE_MOUNTAIN);
 	run(&r, 3000);
 	CHECK(assist(&r)->command_a == 50.0f && assist(&r)->bound == CORE_BOUND_PHASE);
-	CHECK(assist(&r)->target.battery_a == 15.0f); // the pack's cap
+	CHECK(assist(&r)->target.battery_a == 15.0f); // the pack's cap (Mountain ignores EU's 10 A cap)
+	CHECK(r.sc.outputs.battery_current_max_a == 15.0f);
 	CHECK(r.sc.state.faults.bits == 0);
 
 	r.p.battery_current_max_a = 8.0f; // live, and at once
@@ -450,14 +462,17 @@ static void test_failed_pas_never_switches_to_torque(void) {
 	}
 	CHECK(r.sc.state.torque.torque_nm.status == SIGNAL_OK);
 
-	// Nor does a PAS that was already dead at power-on.
+	// A PAS already dead at power-on falls back to TORQUE at mode pick with no fault.
 	ride_init(&r, duty_low);
 	use_torque(&r, 60.0f);
 	r.sc.inputs.sensors.pas.status = SIGNAL_INVALID;
-	run(&r, 999);
-	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+	run(&r, r.p.sensor_fault_time_ms);
+	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_NOT_READY);
 	run(&r, 1);
-	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(r.sc.state.ride.mode_picked && r.sc.state.ride.mode == MODE_ID_TORQUE);
+	CHECK(r.sc.state.faults.bits == 0);
+	run(&r, 500);
+	CHECK(assist(&r)->command_a == 6.0f && r.sc.state.faults.bits == 0);
 }
 
 static void test_no_sensor_gives_0(void) {
@@ -465,7 +480,8 @@ static void test_no_sensor_gives_0(void) {
 	ride_init(&r, duty_low);
 	r.sc.inputs.sensors.pas.status = SIGNAL_ABSENT;
 	run(&r, 1000);
-	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_FAULT);
+	CHECK(r.sc.state.faults.bits == (1U << FAULT_INPUT) && r.sc.state.faults.log_count == 1);
 }
 
 static void step_bad_reading(ride_t *r, float duty, float battery_current_a) {
@@ -688,16 +704,20 @@ static void test_assist_limited_reason_precedence(void) {
 	CHECK(assist(&r)->bound == CORE_BOUND_PHASE);
 	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
 
-	// Uncapped gear (below or equal to cap) never reports battery limit.
+	// Uncapped gear (below or equal to Normal EU's 10 A cap) never reports battery limit.
 	r.sc.inputs.duty = duty_mid;
+	r.p.normal_pas_gear_battery_a[0] = 8.0f;
+	run(&r, 1000);
+	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY);
+	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
 	r.p.normal_pas_gear_battery_a[0] = 10.0f;
 	run(&r, 1000);
 	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY);
 	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
-	r.p.normal_pas_gear_battery_a[0] = 15.0f;
+	r.p.normal_pas_gear_battery_a[0] = 15.0f; // above EU cap (10 A) even though at pack cap
 	run(&r, 1000);
 	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY);
-	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
+	CHECK(assist(&r)->reason == LIMIT_REASON_BATTERY);
 
 	// Speed fade beats battery cap, and ties break motor > FET > low voltage > speed.
 	r.p.normal_pas_gear_battery_a[0] = 20.0f;
@@ -994,6 +1014,187 @@ static void test_overrun_neither_cuts_nor_jumps(void) {
 	}
 }
 
+static void test_regional_profiles_cap_speed_and_battery(void) {
+	const struct {
+		params_region_t region;
+		float speed_kph;
+		float battery_a;
+	} cases[] = {
+		{ PARAMS_REGION_EU, 25.0f, 10.0f },
+		{ PARAMS_REGION_US_CLASS1, 32.0f, 15.0f },
+		{ PARAMS_REGION_US_CLASS2, 32.0f, 15.0f },
+		{ PARAMS_REGION_US_CLASS3, 45.0f, 15.0f },
+	};
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		ride_t r;
+		ride_init(&r, duty_mid);
+		r.p.region = cases[i].region;
+		r.p.battery_current_max_a = 20.0f; // above every region cap
+		r.p.normal_pas_gear_phase_a[0] = 50.0f;
+		r.p.normal_pas_gear_battery_a[0] = 20.0f;
+		run(&r, 2000);
+		CHECK(r.sc.outputs.battery_current_max_a == cases[i].battery_a);
+		CHECK(assist(&r)->target.battery_a == cases[i].battery_a);
+		CHECK_NEAR(r.battery_a, cases[i].battery_a, 0.25);
+
+		// Halfway through the 2 km/h speed fade band, and 0 above the cap.
+		r.sc.inputs.duty = duty_low;
+		r.sc.inputs.erpm = (cases[i].speed_kph - 1.0f) * ERPM_PER_KPH;
+		run(&r, 1500);
+		CHECK_NEAR(assist(&r)->command_a, 25.0, 0.05);
+		r.sc.inputs.erpm = (cases[i].speed_kph + 0.1f) * ERPM_PER_KPH;
+		run(&r, 1500);
+		CHECK(assist(&r)->command_a == 0.0f);
+	}
+
+	// Pack lower than region wins in Normal.
+	ride_t r;
+	ride_init(&r, duty_mid);
+	r.p.region = PARAMS_REGION_US_CLASS1;
+	r.p.battery_current_max_a = 8.0f;
+	r.p.normal_pas_gear_phase_a[0] = 50.0f;
+	r.p.normal_pas_gear_battery_a[0] = 20.0f;
+	run(&r, 2000);
+	CHECK(r.sc.outputs.battery_current_max_a == 8.0f && assist(&r)->target.battery_a == 8.0f);
+}
+
+static void test_mountain_speed_limit_battery_cap_and_torque_curve(void) {
+	ride_t r;
+	ride_init(&r, duty_mid);
+	r.p.battery_current_max_a = 20.0f;
+	r.p.mountain_pas_gear_phase_a[0] = 50.0f;
+	r.p.mountain_pas_gear_battery_a[0] = 20.0f;
+	r.p.normal_pas_gear_phase_a[0] = 50.0f;
+	r.p.normal_pas_gear_battery_a[0] = 20.0f;
+	run(&r, 1500);
+	CHECK(r.sc.outputs.battery_current_max_a == 10.0f); // Normal EU cap
+
+	// Switch to Mountain inside 5 s: battery cap rises to pack (20 A), speed limit 0 = no fade even at 60 km/h.
+	CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
+	CHECK(r.sc.outputs.battery_current_max_a == 20.0f);
+	r.sc.inputs.erpm = 60.0f * ERPM_PER_KPH;
+	run(&r, 1500);
+	CHECK(assist(&r)->target.battery_a == 20.0f);
+	CHECK_NEAR(r.battery_a, 20.0, 0.3);
+	CHECK(assist(&r)->reason == LIMIT_REASON_NONE);
+
+	// Even with no Mountain speed limit (0), unknown speed still cuts assist.
+	r.sc.inputs.erpm = NAN;
+	run(&r, 1);
+	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_SPEED);
+	r.sc.inputs.erpm = 60.0f * ERPM_PER_KPH;
+	run(&r, 500);
+	CHECK(assist(&r)->command_a > 0.0f);
+
+	// Configured Mountain speed limit fades and cuts at that limit.
+	r.p.mountain_speed_limit_kph = 40.0f;
+	r.sc.inputs.duty = duty_low;
+	r.sc.inputs.erpm = 39.0f * ERPM_PER_KPH;
+	run(&r, 2000);
+	CHECK_NEAR(assist(&r)->command_a, 25.0, 0.05);
+	CHECK(assist(&r)->reason == LIMIT_REASON_SPEED);
+	r.sc.inputs.erpm = 40.1f * ERPM_PER_KPH;
+	run(&r, 2000);
+	CHECK(assist(&r)->command_a == 0.0f);
+
+	// Switching back to Normal restores EU battery cap immediately.
+	CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL) == RIDE_RESULT_APPLIED);
+	CHECK(r.sc.outputs.battery_current_max_a == 10.0f);
+
+	// Mountain uses torque_*[MODE_RIDE_MOUNTAIN] parameters.
+	ride_init(&r, duty_low);
+	use_torque(&r, 22.0f);
+	r.p.torque_full_nm[MODE_RIDE_NORMAL] = 40.0f;   // f = (22 - 2)/40 = 0.5
+	r.p.torque_full_nm[MODE_RIDE_MOUNTAIN] = 20.0f; // f = (22 - 2)/20 = 1.0
+	run(&r, 1000);
+	CHECK_NEAR(assist(&r)->f, 0.5, 1e-3);
+	CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
+	run(&r, 1);
+	CHECK_NEAR(assist(&r)->f, 1.0, 1e-3);
+}
+
+static void test_gear_and_mode_changes_ramp_smoothly(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 22.0f); // f = 0.5 in TORQUE
+	r.sc.inputs.sensors.pas.status = SIGNAL_OK;
+	run(&r, 1000);
+	CHECK(r.sc.state.ride.mode == MODE_ID_PAS && r.sc.state.ride.gear == 1);
+	CHECK(assist(&r)->command_a == 6.0f);
+
+	// Gear 1 (6 A) -> Gear 2 (9 A) ramps at 40 A/s (0.04 A/tick).
+	CHECK(send_request(&r, RIDE_REQ_GEAR_UP, 0) == RIDE_RESULT_APPLIED);
+	CHECK_NEAR(assist(&r)->command_a, 6.0f + RAMP_A_PER_TICK, 1e-4);
+	run(&r, 200);
+	CHECK(assist(&r)->command_a == 9.0f);
+
+	// Mode PAS (f=1, 9 A) -> TORQUE (f=0.5, 4.5 A) ramps down smoothly at 40 A/s.
+	CHECK(send_request(&r, RIDE_REQ_SET_MODE, MODE_ID_TORQUE) == RIDE_RESULT_APPLIED);
+	CHECK_NEAR(assist(&r)->command_a, 9.0f - RAMP_A_PER_TICK, 1e-4);
+	run(&r, 200);
+	CHECK_NEAR(assist(&r)->command_a, 4.5, 1e-3);
+
+	// Gear 2 -> Gear 1 -> Gear 0 ramps down smoothly to 0 A.
+	CHECK(send_request(&r, RIDE_REQ_GEAR_DOWN, 0) == RIDE_RESULT_APPLIED);
+	CHECK(send_request(&r, RIDE_REQ_GEAR_DOWN, 0) == RIDE_RESULT_APPLIED);
+	CHECK(r.sc.state.ride.gear == 0);
+	CHECK(assist(&r)->command_a > 0.0f && assist(&r)->command_a < 4.5f);
+	run(&r, 200);
+	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_NONE);
+
+	// Gear 0 never reports LIMIT_REASON_SPEED even while pedalling inside the fade band; gear 1 does.
+	CHECK(send_request(&r, RIDE_REQ_SET_MODE, MODE_ID_PAS) == RIDE_RESULT_APPLIED);
+	r.sc.inputs.erpm = 24.0f * ERPM_PER_KPH;
+	run(&r, 100);
+	CHECK(assist(&r)->f == 1.0f && assist(&r)->command_a == 0.0f && assist(&r)->reason == LIMIT_REASON_NONE);
+	CHECK(send_request(&r, RIDE_REQ_GEAR_UP, 0) == RIDE_RESULT_APPLIED);
+	CHECK(assist(&r)->reason == LIMIT_REASON_SPEED);
+}
+
+static void test_input_fault_at_boot_suppresses_sensor_fault(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
+	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_UNKNOWN } };
+	run(&r, r.p.sensor_fault_time_ms);
+	CHECK(r.sc.state.faults.bits == 0);
+	CHECK(assist(&r)->bound == CORE_BOUND_NOT_READY);
+
+	run(&r, 1);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(r.sc.state.faults.bits == (1U << FAULT_INPUT) && r.sc.state.faults.log_count == 1);
+
+	// Running several seconds longer never adds a duplicate FAULT_SENSOR entry.
+	run(&r, 5000);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(r.sc.state.faults.bits == (1U << FAULT_INPUT) && r.sc.state.faults.log_count == 1);
+}
+
+static void test_deadline_tick_glitches_do_not_latch_input_fault(void) {
+	// Loaded torque-only first boot: empty ADC batch (fresh = false) on the deadline tick.
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 10.0f);
+	r.sc.inputs.stored_torque_zero_v = 0.0f;
+	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
+	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_HIGH } };
+	run(&r, r.p.sensor_fault_time_ms);
+	CHECK(!r.sc.state.ride.mode_picked && r.sc.state.faults.bits == 0);
+
+	// Both sensors glitch on the exact deadline tick.
+	r.sc.inputs.sensors.torque.fresh = false;
+	brake->level[0] = INPUT_LEVEL_UNKNOWN;
+	run(&r, 1);
+	CHECK(r.sc.state.ride.mode_picked && r.sc.state.ride.mode == MODE_ID_TORQUE);
+	CHECK(r.sc.state.faults.bits == 0);
+
+	// Next tick recovers cleanly; no FAULT_INPUT or FAULT_SENSOR.
+	r.sc.inputs.sensors.torque.fresh = true;
+	brake->level[0] = INPUT_LEVEL_HIGH;
+	run(&r, 2000);
+	CHECK(r.sc.state.faults.bits == 0);
+}
+
 void run_core_assist_tests(void) {
 	RUN_TEST(test_pedalling_ramps_to_the_gear_current);
 	RUN_TEST(test_battery_current_settles);
@@ -1028,4 +1229,9 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_stuck_analog_torque_without_cadence);
 	RUN_TEST(test_stopping_never_latches_stuck_torque);
 	RUN_TEST(test_overrun_neither_cuts_nor_jumps);
+	RUN_TEST(test_regional_profiles_cap_speed_and_battery);
+	RUN_TEST(test_mountain_speed_limit_battery_cap_and_torque_curve);
+	RUN_TEST(test_gear_and_mode_changes_ramp_smoothly);
+	RUN_TEST(test_input_fault_at_boot_suppresses_sensor_fault);
+	RUN_TEST(test_deadline_tick_glitches_do_not_latch_input_fault);
 }

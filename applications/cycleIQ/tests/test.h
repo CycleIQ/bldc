@@ -51,6 +51,7 @@ void run_assist_tests(void);
 void run_limiters_tests(void);
 void run_batt_limit_tests(void);
 void run_faults_tests(void);
+void run_ride_state_tests(void);
 void run_pas_tests(void);
 void run_wheel_tests(void);
 void run_speed_tests(void);

@@ -834,3 +834,15 @@ default = 2.0
 access = "tuner"
 apply = "live"
 description = "Stuck torque fault: without cadence, torque moving more than this is pedalling"
+
+# Ride state (docs/spec.md, "Legal profiles: Normal and Mountain"). core/ride_state.c reads it.
+[[param]]
+name = "mountain_speed_limit_kph"
+type = "f32"
+unit = "km/h"
+min = 0.0
+max = 100.0
+default = 0.0
+access = "tuner"
+apply = "live"
+description = "Mountain: assist speed limit (0 means no limit)"
