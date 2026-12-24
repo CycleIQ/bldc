@@ -678,3 +678,114 @@ default = 50
 access = "tuner"
 apply = "live"
 description = "CAN torque sensor: torque is invalid this long after the last frame"
+
+# Battery and limiters (docs/architecture.md, "Limiters and faults"). core/limiters.c reads them.
+[[param]]
+name = "battery_cells"
+type = "u8"
+unit = ""
+min = 4
+max = 24
+default = 13
+access = "tuner"
+apply = "boot"
+description = "Battery cells in series, for loaded cell voltage and SoC"
+
+[[param]]
+name = "motor_temp_limit_start_c"
+type = "f32"
+unit = "C"
+min = 40.0
+max = 120.0
+default = 85.0
+access = "tuner"
+apply = "live"
+description = "Motor thermal limiter: assist taper starts at this temperature"
+
+[[param]]
+name = "motor_temp_limit_end_c"
+type = "f32"
+unit = "C"
+min = 50.0
+max = 130.0
+default = 105.0
+access = "tuner"
+apply = "live"
+description = "Motor thermal limiter: assist reaches 0 at this temperature"
+
+[[param]]
+name = "motor_temp_limit_hysteresis_c"
+type = "f32"
+unit = "C"
+min = 0.0
+max = 30.0
+default = 5.0
+access = "tuner"
+apply = "live"
+description = "Motor thermal limiter: recovery hysteresis band"
+
+[[param]]
+name = "fet_temp_limit_start_c"
+type = "f32"
+unit = "C"
+min = 40.0
+max = 105.0
+default = 80.0
+access = "tuner"
+apply = "live"
+description = "FET thermal limiter: assist taper starts at this temperature"
+
+[[param]]
+name = "fet_temp_limit_end_c"
+type = "f32"
+unit = "C"
+min = 50.0
+max = 110.0
+default = 95.0
+access = "tuner"
+apply = "live"
+description = "FET thermal limiter: assist reaches 0 at this temperature"
+
+[[param]]
+name = "fet_temp_limit_hysteresis_c"
+type = "f32"
+unit = "C"
+min = 0.0
+max = 30.0
+default = 5.0
+access = "tuner"
+apply = "live"
+description = "FET thermal limiter: recovery hysteresis band"
+
+[[param]]
+name = "cell_voltage_limit_start_v"
+type = "f32"
+unit = "V"
+min = 2.5
+max = 4.2
+default = 3.4
+access = "tuner"
+apply = "live"
+description = "Low-voltage limiter: assist taper starts at this loaded cell voltage"
+
+[[param]]
+name = "cell_voltage_limit_end_v"
+type = "f32"
+unit = "V"
+min = 2.0
+max = 4.0
+default = 3.0
+access = "tuner"
+apply = "live"
+description = "Low-voltage limiter: assist reaches 0 at this loaded cell voltage"
+
+[[param]]
+name = "cell_voltage_limit_hysteresis_v"
+type = "f32"
+unit = "V"
+min = 0.0
+max = 0.5
+default = 0.1
+access = "tuner"
+apply = "live"
+description = "Low-voltage limiter: recovery hysteresis band"

@@ -50,10 +50,12 @@ static float cap(float current_a, float max_a) {
 	return current_a > max_a ? max_a : current_a;
 }
 
-void assist_step(assist_currents_t *ramped, const assist_gear_t *gear, float scale, const assist_currents_t *caps,
+bool assist_step(assist_currents_t *ramped, const assist_gear_t *gear, float scale, const assist_currents_t *caps,
 		float tick_s) {
 	float up_a = gear->ramp_up_a_per_s * tick_s;
 	float down_a = gear->ramp_down_a_per_s * tick_s;
 	ramped->phase_a = cap(ramp(ramped->phase_a, scale * gear->target.phase_a, up_a, down_a), caps->phase_a);
-	ramped->battery_a = cap(ramp(ramped->battery_a, scale * gear->target.battery_a, up_a, down_a), caps->battery_a);
+	float battery_a = ramp(ramped->battery_a, scale * gear->target.battery_a, up_a, down_a);
+	ramped->battery_a = cap(battery_a, caps->battery_a);
+	return battery_a > caps->battery_a;
 }

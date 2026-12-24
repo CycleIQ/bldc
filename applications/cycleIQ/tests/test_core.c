@@ -217,6 +217,55 @@ static void test_boot_rejects_an_unreachable_brake_release(void) {
 	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
 }
 
+static void test_boot_rejects_bad_limiter_spans(void) {
+	params_t own, active;
+
+	// Motor thermal: end - start must be >= 1 C.
+	const float bad_motor[][2] = { { 90.0f, 85.0f }, { 85.0f, 85.0f }, { 85.0f, 85.9f } };
+	for (unsigned i = 0; i < sizeof(bad_motor) / sizeof(bad_motor[0]); i++) {
+		own = own_params();
+		own.motor_temp_limit_start_c = bad_motor[i][0];
+		own.motor_temp_limit_end_c = bad_motor[i][1];
+		CHECK(params_validate(&own, NULL));
+		check_boot_blocks(own, PARAMS_ID_MOTOR_TEMP_LIMIT_END_C);
+	}
+	own = own_params();
+	own.motor_temp_limit_start_c = 85.0f;
+	own.motor_temp_limit_end_c = 86.0f;
+	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
+
+	// FET thermal: end - start must be >= 1 C.
+	const float bad_fet[][2] = { { 90.0f, 80.0f }, { 80.0f, 80.0f }, { 80.0f, 80.9f } };
+	for (unsigned i = 0; i < sizeof(bad_fet) / sizeof(bad_fet[0]); i++) {
+		own = own_params();
+		own.fet_temp_limit_start_c = bad_fet[i][0];
+		own.fet_temp_limit_end_c = bad_fet[i][1];
+		CHECK(params_validate(&own, NULL));
+		check_boot_blocks(own, PARAMS_ID_FET_TEMP_LIMIT_END_C);
+	}
+	own = own_params();
+	own.fet_temp_limit_start_c = 80.0f;
+	own.fet_temp_limit_end_c = 81.0f;
+	CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
+
+	// Low voltage: start - end must be >= 0.05 V.
+	const float bad_volt[][2] = { { 3.0f, 3.4f }, { 3.2f, 3.2f }, { 3.04f, 3.0f }, { 3.049f, 3.0f } };
+	for (unsigned i = 0; i < sizeof(bad_volt) / sizeof(bad_volt[0]); i++) {
+		own = own_params();
+		own.cell_voltage_limit_start_v = bad_volt[i][0];
+		own.cell_voltage_limit_end_v = bad_volt[i][1];
+		CHECK(params_validate(&own, NULL));
+		check_boot_blocks(own, PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V);
+	}
+	const float ok_volt[][2] = { { 3.05f, 3.00f }, { 3.10f, 3.05f }, { 3.40f, 3.35f } };
+	for (unsigned i = 0; i < sizeof(ok_volt) / sizeof(ok_volt[0]); i++) {
+		own = own_params();
+		own.cell_voltage_limit_start_v = ok_volt[i][0];
+		own.cell_voltage_limit_end_v = ok_volt[i][1];
+		CHECK(core_load_params(&active, &own) == PARAMS_COUNT);
+	}
+}
+
 void run_core_tests(void) {
 	RUN_TEST(test_output_check_zeroes_non_finite_negative_and_over_max);
 	RUN_TEST(test_output_check_keeps_zero_up_to_max);
@@ -225,6 +274,7 @@ void run_core_tests(void) {
 	RUN_TEST(test_boot_loads_valid_params);
 	RUN_TEST(test_boot_blocks_drive_on_invalid_params);
 	RUN_TEST(test_boot_rejects_an_unreachable_brake_release);
+	RUN_TEST(test_boot_rejects_bad_limiter_spans);
 	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);
 	RUN_TEST(test_scenario_idle_across_wrap);

@@ -38,6 +38,9 @@ typedef struct {
 	uint32_t uptime_ms;
 	bool drive_allowed;
 	core_assist_t assist;
+	signal_f32_t motor_temp_c;
+	float fet_temp_c;
+	float battery_voltage_v;
 } tick_stats_t;
 
 static THD_FUNCTION(control_thread, arg);
@@ -74,9 +77,10 @@ void app_custom_start(void) {
 	chSysUnlock();
 	inputs_view = (inputs_view_t){ 0 };
 
-	// Until stored parameters exist (#57), the bike's own are the defaults with the board's motor.
+	// Until stored parameters exist (#57), the bike's own are the defaults with the board's motor and battery.
 	params_defaults(&own_params);
 	own_params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
+	own_params.battery_cells = MCCONF_SI_BATTERY_CELLS;
 	core_inputs.params = &params;
 	core_inputs.invalid_param = core_load_params(&params, &own_params);
 	hal_sampler_start(&params);
@@ -119,6 +123,9 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.uptime_ms = now_ms;
 	stats.drive_allowed = core_drive_allowed(&core_inputs);
 	stats.assist = core_outputs.assist;
+	stats.motor_temp_c = core_state.motor_temp_c;
+	stats.fet_temp_c = core_inputs.fet_temp_c;
+	stats.battery_voltage_v = core_inputs.battery_voltage_v;
 	if (tick_timer > stats.max_tick_timer) {
 		stats.max_tick_timer = tick_timer;
 	}
@@ -179,18 +186,30 @@ static THD_FUNCTION(control_thread, arg) {
 
 static const char *bound_name(core_bound_t bound) {
 	static const char *const names[CORE_BOUND_COUNT] = {
-		[CORE_BOUND_NONE] = "nothing: no assist asked for, or faded out at the speed limit",
+		[CORE_BOUND_NONE] = "nothing: no assist asked for, faded out at the speed limit, or held to 0 by a limiter",
 		[CORE_BOUND_PHASE] = "the phase target",
 		[CORE_BOUND_BATTERY] = "the battery target",
 		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",
 		[CORE_BOUND_BRAKE] = "a cut: brake, or it can't be read",
 		[CORE_BOUND_MAX_CADENCE] = "a cut: maximum cadence",
 		[CORE_BOUND_OUTPUT_FAULT] = "a cut: OUTPUT FAULT",
-		[CORE_BOUND_VESC_READING] = "a bad duty or battery current from VESC",
+		[CORE_BOUND_VESC_READING] = "a bad VESC reading (duty, current, voltage or FET temp)",
 		[CORE_BOUND_MODE_SENSOR] = "a bad or missing reading from the mode's sensor",
 		[CORE_BOUND_SPEED] = "an unknown speed",
 	};
 	return names[bound];
+}
+
+static const char *reason_name(limit_reason_t reason) {
+	static const char *const names[LIMIT_REASON_COUNT] = {
+		[LIMIT_REASON_NONE] = "none",
+		[LIMIT_REASON_SPEED] = "speed limit",
+		[LIMIT_REASON_BATTERY] = "battery limit",
+		[LIMIT_REASON_MOTOR_THERMAL] = "motor thermal",
+		[LIMIT_REASON_FET_THERMAL] = "FET thermal",
+		[LIMIT_REASON_LOW_VOLTAGE] = "low voltage",
+	};
+	return reason < LIMIT_REASON_COUNT ? names[reason] : "?";
 }
 
 static void terminal_status(int argc, const char **argv) {
@@ -225,6 +244,18 @@ static void terminal_status(int argc, const char **argv) {
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
 	commands_printf("  assist:     f %.2f, targets %.1f A phase, %.1f A battery", (double)s.assist.f,
 			(double)s.assist.target.phase_a, (double)s.assist.target.battery_a);
+	commands_printf(
+			"  limiters:   scale %.2f, reason %s", (double)s.assist.limiter_scale, reason_name(s.assist.reason));
+	if (s.motor_temp_c.status == SIGNAL_OK || s.motor_temp_c.status == SIGNAL_STALE) {
+		commands_printf("  motor temp: %.1f C%s", (double)s.motor_temp_c.value,
+				s.motor_temp_c.status == SIGNAL_STALE ? " STALE" : "");
+	} else {
+		commands_printf("  motor temp: %s", s.motor_temp_c.status == SIGNAL_ABSENT ? "ABSENT" : "INVALID");
+	}
+	commands_printf("  FET temp:   %.1f C", (double)s.fet_temp_c);
+	commands_printf("  battery:    %.2f V/cell (%.1f V, %uS)",
+			(double)(s.battery_voltage_v / (float)params.battery_cells), (double)s.battery_voltage_v,
+			(unsigned)params.battery_cells);
 	commands_printf("  command:    %.1f A phase (not applied), set by %s", (double)s.assist.command_a,
 			bound_name(s.assist.bound));
 

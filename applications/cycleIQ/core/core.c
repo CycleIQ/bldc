@@ -22,6 +22,16 @@ static params_id_t first_invalid(const params_t *p) {
 	if (p->brake_analog_threshold_v - p->brake_analog_hysteresis_v < BRAKE_RAIL_MARGIN_V) {
 		return PARAMS_ID_BRAKE_ANALOG_HYSTERESIS_V;
 	}
+	if (p->motor_temp_limit_end_c - p->motor_temp_limit_start_c < LIMITERS_TEMP_MIN_SPAN_C) {
+		return PARAMS_ID_MOTOR_TEMP_LIMIT_END_C;
+	}
+	if (p->fet_temp_limit_end_c - p->fet_temp_limit_start_c < LIMITERS_TEMP_MIN_SPAN_C) {
+		return PARAMS_ID_FET_TEMP_LIMIT_END_C;
+	}
+	// 1e-4 V margin so exact 0.05 V decimal spans like 3.05 - 3.00 pass in float32.
+	if (p->cell_voltage_limit_start_v - p->cell_voltage_limit_end_v < LIMITERS_CELL_V_MIN_SPAN_V - 1e-4f) {
+		return PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V;
+	}
 	return PARAMS_COUNT;
 }
 
@@ -41,6 +51,7 @@ void core_init(core_state_t *state) {
 	torque_init(&state->torque);
 	wheel_init(&state->wheel);
 	brake_init(&state->brake);
+	limiters_init(&state->limiters);
 }
 
 // A configured CAN sensor is the only torque source: if it fails, torque is
@@ -136,7 +147,20 @@ static void reset_assist(core_state_t *state) {
 }
 
 static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *in, float battery_current_max_a) {
-	core_assist_t out = { .bound = find_cut(state, in) };
+	// Run every tick so hysteresis keeps tracking through cuts and at rest.
+	limiters_inputs_t lim_in = {
+		.motor_temp_c = state->motor_temp_c,
+		.now_ms = in->now_ms,
+		.fet_temp_c = in->fet_temp_c,
+		.battery_voltage_v = in->battery_voltage_v,
+	};
+	limiters_output_t lim = limiters_step(&state->limiters, in->params, &lim_in);
+
+	core_assist_t out = {
+		.limiter_scale = lim.scale,
+		.reason = lim.reason,
+		.bound = find_cut(state, in),
+	};
 	if (out.bound != CORE_BOUND_NONE) {
 		reset_assist(state);
 		return out;
@@ -144,38 +168,52 @@ static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *i
 
 	mode_id_t mode = pick_mode(state);
 	const signal_f32_t *speed_kph = &state->speed.speed_cutoff_kph;
+	float fade = 1.0f;
 	float scale = 0.0f;
-	if (!batt_limit_readings_ok(in->duty, in->battery_current_a)) {
+	if (!batt_limit_readings_ok(in->duty, in->battery_current_a) ||
+			!limiters_readings_ok(in->fet_temp_c, in->battery_voltage_v)) {
 		out.bound = CORE_BOUND_VESC_READING;
 	} else if (!signal_ok(speed_kph, in->now_ms, SIGNAL_MAX_AGE_MS)) {
 		out.bound = CORE_BOUND_SPEED;
 	} else if (!mode_f(state, in, mode, &out.f)) {
 		out.bound = CORE_BOUND_MODE_SENSOR;
 	} else {
-		scale = out.f * assist_fade(speed_kph->value, SPEED_LIMIT_KPH);
+		fade = assist_fade(speed_kph->value, SPEED_LIMIT_KPH);
+		scale = out.f * fade;
 	}
 
 	assist_gear_t gear = assist_gear(in->params, mode, RIDE, GEAR);
 	assist_currents_t caps = { .phase_a = in->motor_current_max_a, .battery_a = battery_current_max_a };
-	assist_step(&state->ramped, &gear, scale, &caps, TICK_S);
-	out.target = state->ramped;
+	bool battery_capped = assist_step(&state->ramped, &gear, scale, &caps, TICK_S);
+	assist_currents_t limited = {
+		.phase_a = state->ramped.phase_a * lim.scale,
+		.battery_a = state->ramped.battery_a * lim.scale,
+	};
+	out.target = limited;
 
-	bool idle = state->ramped.phase_a == 0.0f && state->ramped.battery_a == 0.0f;
-	if (out.bound == CORE_BOUND_VESC_READING || idle) {
+	if (out.f > 0.0f && fade < lim.scale) {
+		out.reason = LIMIT_REASON_SPEED;
+	}
+
+	bool zero_target = limited.phase_a == 0.0f && limited.battery_a == 0.0f;
+	if (out.bound == CORE_BOUND_VESC_READING || zero_target) {
 		state->batt_limit = (batt_limit_state_t){ 0 };
 	}
-	if (out.bound != CORE_BOUND_NONE || idle) {
+	if (out.bound != CORE_BOUND_NONE || zero_target) {
 		return out; // on a bad speed or mode sensor the battery loop pauses and keeps its state
 	}
 
-	batt_limit_inputs_t loop = { .phase_target_a = state->ramped.phase_a,
-		.battery_target_a = state->ramped.battery_a,
+	batt_limit_inputs_t loop = { .phase_target_a = limited.phase_a,
+		.battery_target_a = limited.battery_a,
 		.duty = in->duty,
 		.overmod_factor = in->overmod_factor,
 		.battery_current_a = in->battery_current_a };
-	batt_limit_output_t limited = batt_limit_step(&state->batt_limit, in->params, &loop, TICK_S);
-	out.command_a = limited.phase_a;
-	out.bound = limited.battery_bound ? CORE_BOUND_BATTERY : CORE_BOUND_PHASE;
+	batt_limit_output_t batt = batt_limit_step(&state->batt_limit, in->params, &loop, TICK_S);
+	out.command_a = batt.phase_a;
+	out.bound = batt.battery_bound ? CORE_BOUND_BATTERY : CORE_BOUND_PHASE;
+	if (out.f > 0.0f && out.reason == LIMIT_REASON_NONE && battery_capped && batt.battery_bound) {
+		out.reason = LIMIT_REASON_BATTERY;
+	}
 	return out;
 }
 
@@ -211,6 +249,7 @@ bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_c
 		outputs->assist.command_a = 0.0f;
 		outputs->assist.bound = CORE_BOUND_OUTPUT_FAULT;
 		reset_assist(state);
+		limiters_clear_invalid(&state->limiters);
 		if (state->output_fault_ticks < UINT32_MAX) {
 			state->output_fault_ticks++;
 		}

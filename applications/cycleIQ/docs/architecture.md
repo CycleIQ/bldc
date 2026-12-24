@@ -50,11 +50,12 @@ and this file gets fixed.
 New code follows the principles above. These parts don't yet:
 
 - The bike's own parameters aren't stored yet. BOOT builds them from the
-  defaults, with `hub_effective_pole_pairs` set from the board's motor settings
-  (CycleIQ/bldc#57).
+  defaults, with `hub_effective_pole_pairs` and `battery_cells` set from the
+  board's motor settings (CycleIQ/bldc#57).
 - The assist command is worked out, checked and shown by `cycleiq_status`, but
-  not applied: `phase_current_a` stays 0 until the limiters (CycleIQ/bldc#45),
-  faults (CycleIQ/bldc#46) and power states (CycleIQ/bldc#47) are in.
+  not applied: `phase_current_a` stays 0 until stall and traction
+  (CycleIQ/bldc#51), faults (CycleIQ/bldc#46) and power states
+  (CycleIQ/bldc#47) are in.
 - Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
   Normal at 25 km/h, without the region's battery cap (CycleIQ/bldc#48).
 - The input layer checks its pointers for NULL.
@@ -166,8 +167,11 @@ Inside `core_step`, in order:
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
 9. Cuts: brake, maximum cadence, faults, OFF and the drive gate force 0 without
-   the ramp, and reset the ramp and the loop. They are checked first, so a tick
-   with a cut skips steps 6 to 8. A bad brake reading counts as braking.
+   the ramp, and reset the ramp and the loop. They are checked before steps 6
+   and 8, so a tick with a cut skips them; `limiters` (step 7) still runs on
+   every tick (including cuts and at rest) without resetting, so hysteresis
+   does not freeze while braking or drive-gated. A bad brake reading counts as
+   braking.
    Maximum cadence is checked on the PAS and on a CAN torque sensor. An
    unreadable CAN cadence doesn't cut by itself, but its hysteresis carries over
    to the next good frame, so a bad frame can't end the cut early. The drive
@@ -177,9 +181,11 @@ Inside `core_step`, in order:
    [without the reset](#limiters-and-faults).
 10. `soc`, then `link` again: telemetry due this tick, from the final state.
 11. Output check: a NaN, infinite or negative command, or one above VESC's
-    configured motor current, is a fault. It gives 0 and resets the ramp and the
-    loop, so a NaN in them can't persist. `modes`, `assist` and `batt_limit` pass
-    a NaN on instead of clamping it, so that it gets here.
+    configured motor current, is a fault. It gives 0, resets the ramp and the
+    loop, and zeroes any non-finite or negative limiter scale while preserving
+    finite held deratings, so a NaN can't persist and a fault never moves
+    towards more assist. `modes`, `assist`, `limiters` and `batt_limit` pass a
+    NaN on instead of clamping it, so that it gets here.
 
 ## Signals
 
@@ -277,16 +283,19 @@ Per-gear battery current is the app's job:
   the feed-forward is also 10% off). That is why the range is narrow. While a mode's sensor reads bad, the loop pauses and
   keeps its state.
 - Output: `min(phase_target, phase_from_batt)`. Which one bound is reported.
-- Duty and bus current are read every tick and must be finite, with duty in
-  [−1, 1]. Otherwise the command is 0, the loop resets and the ramp runs down, so
-  assist doesn't come back in one step. Zero targets give 0 and reset the loop.
+- Duty, bus current, FET temperature and battery voltage are read every tick
+  and must be valid (finite, duty in [−1, 1], FET temperature in [−40, 600] °C,
+  voltage > 0 V). Otherwise the command is 0, the loop resets and the ramp runs
+  down, so assist doesn't come back in one step (bad FET temperature or battery
+  voltage also holds the limiter states). Zero targets give 0 and reset the
+  loop.
 - The first sample seeds a 10 ms low-pass filter. The PI error is the battery
   target minus filtered current, divided by the target with a 1 A floor to
   limit noise near zero. The default gains, 0.25 proportional and 10/s
   integral, are tuner parameters.
 - The scenario tests (`test_core_assist.c`) close the loop with VESC's own
-  current equation, noise and lag. CycleIQ/bldc#45 adds the limiters in front of
-  the loop.
+  current equation, noise and lag, with the thermal and low-voltage limiters in
+  front of the loop. CycleIQ/bldc#51 adds stall and traction.
 
 ### Speed
 
@@ -317,10 +326,11 @@ Per-gear battery current is the app's job:
   and traction.
 - **The app owns the thermal and low-voltage tapers.** VESC tapers its maximum
   current, not the gear's: with 50 A allowed and a 10 A gear, nothing happens
-  until its taper is 80% done. The app scales the gear's own current. VESC's
-  tapers must start no earlier than the app's end, or they act first. The board
-  defaults start at 85 °C, but at about 76 °C while accelerating
-  (`l_temp_accel_dec` 0.15), and at 44.2 V (3.4 V per cell on 13 cells).
+  until its taper is 80% done. The app scales the gear's own current (defaults:
+  motor 85 → 105 °C, FET 80 → 95 °C, cell voltage 3.40 → 3.00 V). VESC's tapers
+  start no earlier than the app's end, as a hard floor: on both boards motor
+  110 → 120 °C, FET 100 → 110 °C (`l_temp_accel_dec` 0), and battery
+  39.0 → 36.4 V (3.0 → 2.8 V per cell on 13 cells).
 - **Lowest-gear limit:** with the wheel sensor lost, each target is the lower of
   gear 1's and the selected gear's, so it never adds current, and gear 0 still
   gives none. It applies before the ramp, which smooths the change. Its reason is
@@ -627,9 +637,11 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
   and `cycleiq_status` names the parameter. Meanwhile the defaults are loaded,
   only so the modules never see an invalid value: the bike never drives on them
   in place of its own settings.
-- The validation covers each parameter's range and the one relation between two:
+- The validation covers each parameter's range and the relations between pairs:
   the analog brake's release point (threshold minus hysteresis) must not lie in
-  the band that reads as a broken wire.
+  the band that reads as a broken wire, and each limiter taper must have a
+  positive span (at least 1 °C for motor and FET temperature, and 0.05 V for
+  cell voltage).
 - The control thread swaps the staging copy in at a tick boundary.
 - **Tuning parameters** apply on the next tick, smoothed by the ramps.
 - **Structural parameters** (pin roles, sensor types, `drive_type`, `region`,
