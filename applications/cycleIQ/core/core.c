@@ -143,6 +143,7 @@ static void find_faults(core_state_t *state, const core_inputs_t *in, mode_id_t 
 		.assisting = state->assisting,
 		.pedalling = state->pas.pedalling,
 		.torque_nm = state->torque.torque_nm,
+		.raw_torque_nm = state->torque.raw_nm,
 		.torque_needs_zero = state->torque.needs_zero,
 		.cadence_rpm = *torque_cadence(state),
 		.braking = state->brake.braking };

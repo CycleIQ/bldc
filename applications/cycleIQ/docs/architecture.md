@@ -55,6 +55,8 @@ New code follows the principles above. These parts don't yet:
 - The assist command is worked out, checked and shown by `cycleiq_status`, but
   not applied: `phase_current_a` stays 0 until the power states are in
   (CycleIQ/bldc#47).
+- Stall and traction limiting don't exist yet. They follow the power states
+  (CycleIQ/bldc#51).
 - Nothing latches the input fault (CycleIQ/bldc#48) or the Hall fault
   (CycleIQ/bldc#49) yet, and the fault log is lost at BOOT (CycleIQ/bldc#56).
 - Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
@@ -356,7 +358,8 @@ Per-gear battery current is the app's job:
   assist while nobody pedals:
   - Nobody pedals while cadence is 0 or can't be read. Without a cadence sensor,
     it is torque that stays within 2 Nm, because a pedal stroke swings by far
-    more.
+    more. That uses unsmoothed torque behind a fixed 50 ms filter, so
+    `torque_filter_ms` can't flatten the stroke.
   - The time restarts when the rider pedals or torque drops. It only pauses while
     assist is off, so waiting at the lights doesn't count and tapping the brake
     doesn't hide a stuck sensor.

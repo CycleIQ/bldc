@@ -12,6 +12,7 @@ typedef struct {
 	params_t p;
 	faults_t faults;
 	faults_inputs_t in;
+	float noise_nm; // on the unsmoothed torque
 } rig_t;
 
 // Riding in TORQUE at 20 Nm with a PAS turning at 60 rpm and a released brake. Crosses the wrap.
@@ -31,6 +32,7 @@ static void run(rig_t *r, uint32_t ms) {
 		for (unsigned s = 0; s < 4; s++) {
 			signals[s]->t_ms = r->in.now_ms;
 		}
+		r->in.raw_torque_nm = r->in.torque_nm.value + r->noise_nm;
 		faults_step(&r->faults, &r->p, &r->in, 1);
 	}
 }
@@ -167,42 +169,50 @@ static void test_stuck_torque_doesnt_stop_a_pas_rider(void) {
 	CHECK(r.faults.bits == 0);
 }
 
+// The check's filter needs about 200 ms to settle within the spread after a step.
+#define SETTLE_MS 200
+
 static void test_without_cadence_still_torque_is_stuck(void) {
 	rig_t r;
 	rig_init(&r);
 	r.in.cadence_rpm.status = SIGNAL_ABSENT;
-	// Sensor noise just inside the spread. The first tick only sets the range.
-	r.in.torque_nm.value = 20.0f + r.p.stuck_torque_spread_nm;
-	for (uint32_t ms = 1; ms <= STUCK_TIME_MS; ms++) {
+	uint32_t seed = 42;
+	for (uint32_t ms = 0; ms < STUCK_TIME_MS + SETTLE_MS; ms++) {
+		CHECK(ms >= STUCK_TIME_MS || r.faults.bits == 0);
+		seed = seed * 1664525u + 1013904223u;
+		r.noise_nm = 4.0f * ((float)(seed >> 16) / 65535.0f - 0.5f); // twice the spread
 		run(&r, 1);
-		r.in.torque_nm.value = ms % 2 ? 20.0f : 20.0f + r.p.stuck_torque_spread_nm;
-		if (ms < STUCK_TIME_MS) {
-			CHECK(r.faults.bits == 0);
-		}
 	}
-	run(&r, 1);
 	CHECK(r.faults.bits == BIT(FAULT_STUCK_TORQUE));
 }
 
 static void test_without_cadence_moving_torque_is_a_rider(void) {
+	// Steep climbs that never drop below the stuck threshold.
+	const float strokes_per_s[] = { 1.0f, 4.0f }; // 30 and 120 rpm
+	for (unsigned i = 0; i < 2; i++) {
+		rig_t r;
+		rig_init(&r);
+		r.in.cadence_rpm.status = SIGNAL_ABSENT;
+		for (uint32_t ms = 0; ms < 60000; ms++) {
+			r.in.torque_nm.value = 40.0f + 10.0f * sinf(6.2831853f * strokes_per_s[i] * (float)ms / 1000.0f);
+			run(&r, 1);
+		}
+		CHECK(r.faults.bits == 0);
+	}
+
+	// One movement restarts the time, even with assist off.
 	rig_t r;
 	rig_init(&r);
 	r.in.cadence_rpm.status = SIGNAL_ABSENT;
-	// A steep climb at 30 rpm that never drops below the stuck threshold.
-	for (uint32_t ms = 0; ms < 60000; ms++) {
-		r.in.torque_nm.value = 40.0f + 10.0f * sinf(6.2831853f * (float)(ms % 1000) / 1000.0f);
-		run(&r, 1);
-	}
-	CHECK(r.faults.bits == 0);
-
-	// One movement restarts the time, even with assist off.
-	r.in.torque_nm.value = 20.0f;
 	run(&r, STUCK_TIME_MS - 10);
 	r.in.assisting = false;
-	r.in.torque_nm.value = 23.0f;
-	run(&r, 1);
+	r.in.torque_nm.value = 30.0f;
+	run(&r, 100);
 	r.in.assisting = true;
-	check_latches_after(&r, STUCK_TIME_MS, FAULT_STUCK_TORQUE);
+	run(&r, STUCK_TIME_MS - 1);
+	CHECK(r.faults.bits == 0);
+	run(&r, SETTLE_MS);
+	CHECK(r.faults.bits == BIT(FAULT_STUCK_TORQUE));
 }
 
 static void test_vesc_faults_latch_except_the_ones_that_clear_themselves(void) {

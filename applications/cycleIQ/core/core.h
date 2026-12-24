@@ -7,6 +7,7 @@
  *
  * The assist command is worked out, checked and reported, but not applied:
  * phase_current_a stays 0 until the power states are in (CycleIQ/bldc#47).
+ * Stall and traction limiting don't exist yet (CycleIQ/bldc#51).
  *
  * Output check: a command above motor_current_max_a is a fault, not clamped,
  * because the caps already hold it there, so it can only come from a bug.

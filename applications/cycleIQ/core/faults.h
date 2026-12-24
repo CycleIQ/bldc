@@ -51,7 +51,8 @@ typedef struct {
 	uint32_t torque_bad_ms;
 	uint32_t brake_bad_ms;
 	uint32_t stuck_torque_ms;
-	float stuck_min_nm; // torque's range while stuck_torque_ms runs
+	float pedal_nm;     // torque behind the check's own filter
+	float stuck_min_nm; // its range while stuck_torque_ms runs
 	float stuck_max_nm;
 } faults_t;
 
@@ -62,6 +63,7 @@ typedef struct {
 	bool assisting; // the last tick's command was above 0
 	signal_f32_t pedalling;
 	signal_f32_t torque_nm;
+	float raw_torque_nm;      // unsmoothed; good when torque_nm is
 	bool torque_needs_zero;   // torque_nm is INVALID only for lack of a zero
 	signal_f32_t cadence_rpm; // the torque sensor's or the PAS's
 	signal_f32_t braking;

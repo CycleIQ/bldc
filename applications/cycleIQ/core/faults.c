@@ -2,6 +2,9 @@
 
 #include <math.h>
 
+// Takes out sensor noise but keeps a pedal stroke, whatever smoothing the rider's torque has.
+#define PEDAL_FILTER_MS 50.0f
+
 void faults_latch(faults_t *faults, fault_id_t fault, const fault_snapshot_t *snapshot) {
 	uint16_t bit = (uint16_t)(1U << fault);
 	if (faults->bits & bit) {
@@ -54,12 +57,12 @@ static bool torque_stuck(faults_t *faults, const params_t *p, const faults_input
 	if (in->mode != MODE_ID_TORQUE || !signal_ok(&in->torque_nm, in->now_ms, SIGNAL_MAX_AGE_MS)) {
 		return false;
 	}
-	float torque_nm = in->torque_nm.value;
-	faults->stuck_min_nm = fminf(faults->stuck_min_nm, torque_nm);
-	faults->stuck_max_nm = fmaxf(faults->stuck_max_nm, torque_nm);
-	if (torque_nm < p->stuck_torque_nm || rider_pedalling(faults, p, in)) {
+	faults->pedal_nm += (float)tick_ms / (PEDAL_FILTER_MS + (float)tick_ms) * (in->raw_torque_nm - faults->pedal_nm);
+	faults->stuck_min_nm = fminf(faults->stuck_min_nm, faults->pedal_nm);
+	faults->stuck_max_nm = fmaxf(faults->stuck_max_nm, faults->pedal_nm);
+	if (in->torque_nm.value < p->stuck_torque_nm || rider_pedalling(faults, p, in)) {
 		faults->stuck_torque_ms = 0;
-		faults->stuck_min_nm = faults->stuck_max_nm = torque_nm;
+		faults->stuck_min_nm = faults->stuck_max_nm = faults->pedal_nm;
 	} else if (in->assisting) {
 		// Only pauses without assist, so that tapping the brake can't hide a stuck sensor.
 		faults->stuck_torque_ms += tick_ms;

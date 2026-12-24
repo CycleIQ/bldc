@@ -924,13 +924,13 @@ static void test_stuck_can_torque_latches_despite_brake_taps(void) {
 	CHECK(fault_bits(&r) == 1U << FAULT_STUCK_TORQUE);
 }
 
-static void test_stuck_analog_torque_without_cadence(void) {
+static void check_stuck_analog_torque_without_cadence(uint16_t torque_filter_ms) {
 	ride_t r;
 	ride_init(&r, duty_low);
 	use_torque(&r, 20.0f);
-	r.p.torque_filter_ms = 100;
+	r.p.torque_filter_ms = torque_filter_ms;
 	for (uint32_t ms = 0; ms < 30000; ms++) { // 60 rpm: a stroke every 500 ms
-		float torque_nm = 40.0f + 15.0f * sinf(6.2831853f * (float)(ms % 500) / 500.0f);
+		float torque_nm = 40.0f + 10.0f * sinf(6.2831853f * (float)(ms % 500) / 500.0f);
 		r.sc.inputs.sensors.torque.voltage_v = TORQUE_ZERO_V + torque_nm / r.p.torque_slope_nm_per_v;
 		run(&r, 1);
 	}
@@ -940,6 +940,14 @@ static void test_stuck_analog_torque_without_cadence(void) {
 	run(&r, 1000);
 	check_cut(&r, CORE_BOUND_FAULT);
 	CHECK(fault_bits(&r) == 1U << FAULT_STUCK_TORQUE);
+}
+
+// The rider's smoothing setting must not hide the pedal strokes from the check.
+static void test_stuck_analog_torque_without_cadence(void) {
+	const uint16_t filters_ms[] = { 0, 100, 1000 };
+	for (unsigned i = 0; i < sizeof(filters_ms) / sizeof(filters_ms[0]); i++) {
+		check_stuck_analog_torque_without_cadence(filters_ms[i]);
+	}
 }
 
 // A late tick ramps like any other.
