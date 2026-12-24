@@ -2,7 +2,8 @@
 
 #include <math.h>
 
-// Takes out sensor noise but keeps a pedal stroke, whatever smoothing the rider's torque has.
+// Takes out sensor noise but keeps a pedal stroke. The torque that drives assist may be smoothed for
+// over a second, which would hide the strokes and outlast a rider who stops.
 #define PEDAL_FILTER_MS 50.0f
 
 void faults_latch(faults_t *faults, fault_id_t fault, const fault_snapshot_t *snapshot) {
@@ -60,7 +61,7 @@ static bool torque_stuck(faults_t *faults, const params_t *p, const faults_input
 	faults->pedal_nm += (float)tick_ms / (PEDAL_FILTER_MS + (float)tick_ms) * (in->raw_torque_nm - faults->pedal_nm);
 	faults->stuck_min_nm = fminf(faults->stuck_min_nm, faults->pedal_nm);
 	faults->stuck_max_nm = fmaxf(faults->stuck_max_nm, faults->pedal_nm);
-	if (in->torque_nm.value < p->stuck_torque_nm || rider_pedalling(faults, p, in)) {
+	if (faults->pedal_nm < p->stuck_torque_nm || rider_pedalling(faults, p, in)) {
 		faults->stuck_torque_ms = 0;
 		faults->stuck_min_nm = faults->stuck_max_nm = faults->pedal_nm;
 	} else if (in->assisting) {

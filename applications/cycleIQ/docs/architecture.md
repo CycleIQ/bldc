@@ -359,8 +359,10 @@ Per-gear battery current is the app's job:
   assist while nobody pedals:
   - Nobody pedals while cadence is 0 or can't be read. Without a cadence sensor,
     it is torque that stays within 2 Nm, because a pedal stroke swings by far
-    more. That uses unsmoothed torque behind a fixed 50 ms filter, so
-    `torque_filter_ms` can't flatten the stroke.
+    more.
+  - It looks at unsmoothed torque behind its own fixed 50 ms filter. With a long
+    `torque_filter_ms`, the smoothed torque would hide the strokes and stay high
+    after the rider stops.
   - The time restarts when the rider pedals or torque drops. It only pauses while
     assist is off, so waiting at the lights doesn't count and tapping the brake
     doesn't hide a stuck sensor.

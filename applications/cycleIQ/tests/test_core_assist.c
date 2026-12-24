@@ -950,6 +950,34 @@ static void test_stuck_analog_torque_without_cadence(void) {
 	}
 }
 
+// The smoothed torque, and with it assist, outlasts the rider's by over a second here.
+static void test_stopping_never_latches_stuck_torque(void) {
+	for (int can = 0; can < 2; can++) {
+		ride_t r;
+		ride_init(&r, duty_low);
+		if (can) {
+			use_can_torque(&r);
+			bafang_frame(&r, 60.0f); // 75 Nm
+		} else {
+			use_torque(&r, 75.0f);
+		}
+		r.p.torque_filter_ms = 1000;
+		r.p.stuck_torque_time_ms = 1000;
+		run(&r, 900);
+		CHECK(assist(&r)->command_a > 0.0f && fault_bits(&r) == 0);
+		r.sc.inputs.sensors.torque.voltage_v = TORQUE_ZERO_V;
+		if (can) {
+			bafang_frame(&r, 0.0f);
+			r.sc.inputs.sensors.can_torque.data[0] = 0xEE; // 0.75 V, the zero
+			r.sc.inputs.sensors.can_torque.data[1] = 0x02;
+		}
+		run(&r, 1200);
+		CHECK(assist(&r)->command_a > 0.0f);
+		run(&r, 5000);
+		CHECK(assist(&r)->command_a == 0.0f && fault_bits(&r) == 0);
+	}
+}
+
 // A late tick ramps like any other.
 static void test_overrun_neither_cuts_nor_jumps(void) {
 	ride_t r;
@@ -998,5 +1026,6 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_vesc_fault_cuts_and_only_some_latch);
 	RUN_TEST(test_stuck_can_torque_latches_despite_brake_taps);
 	RUN_TEST(test_stuck_analog_torque_without_cadence);
+	RUN_TEST(test_stopping_never_latches_stuck_torque);
 	RUN_TEST(test_overrun_neither_cuts_nor_jumps);
 }

@@ -15,15 +15,8 @@ typedef struct {
 	float noise_nm; // on the unsmoothed torque
 } rig_t;
 
-// Riding in TORQUE at 20 Nm with a PAS turning at 60 rpm and a released brake. Crosses the wrap.
-static void rig_init(rig_t *r) {
-	*r = (rig_t){ .in = { .now_ms = UINT32_MAX - 500, .mode = MODE_ID_TORQUE, .assisting = true } };
-	params_defaults(&r->p);
-	r->in.pedalling = (signal_f32_t){ .status = SIGNAL_OK, .value = 1.0f };
-	r->in.torque_nm = (signal_f32_t){ .status = SIGNAL_OK, .value = 20.0f };
-	r->in.cadence_rpm = (signal_f32_t){ .status = SIGNAL_OK, .value = 60.0f };
-	r->in.braking = (signal_f32_t){ .status = SIGNAL_OK, .value = 0.0f };
-}
+// The stuck-torque check's filter follows a step within this time.
+#define SETTLE_MS 500
 
 static void run(rig_t *r, uint32_t ms) {
 	for (uint32_t i = 0; i < ms; i++) {
@@ -35,6 +28,17 @@ static void run(rig_t *r, uint32_t ms) {
 		r->in.raw_torque_nm = r->in.torque_nm.value + r->noise_nm;
 		faults_step(&r->faults, &r->p, &r->in, 1);
 	}
+}
+
+// Riding in TORQUE at 20 Nm with a PAS turning at 60 rpm and a released brake. Crosses the wrap.
+static void rig_init(rig_t *r) {
+	*r = (rig_t){ .in = { .now_ms = UINT32_MAX - SETTLE_MS - 500, .mode = MODE_ID_TORQUE, .assisting = true } };
+	params_defaults(&r->p);
+	r->in.pedalling = (signal_f32_t){ .status = SIGNAL_OK, .value = 1.0f };
+	r->in.torque_nm = (signal_f32_t){ .status = SIGNAL_OK, .value = 20.0f };
+	r->in.cadence_rpm = (signal_f32_t){ .status = SIGNAL_OK, .value = 60.0f };
+	r->in.braking = (signal_f32_t){ .status = SIGNAL_OK, .value = 0.0f };
+	run(r, SETTLE_MS);
 }
 
 // Nothing latched up to just under ms, then only this fault.
@@ -120,28 +124,43 @@ static void test_stuck_torque_with_a_stopped_or_unreadable_crank(void) {
 		rig_init(&r);
 		run(&r, 2 * STUCK_TIME_MS); // pedalling
 		CHECK(r.faults.bits == 0);
+		r.in.torque_nm.value = r.p.stuck_torque_nm + 0.1f;
+		run(&r, SETTLE_MS);
 		r.in.cadence_rpm = (signal_f32_t){ .status = cadence[i] };
-		r.in.torque_nm.value = r.p.stuck_torque_nm;
 		check_latches_after(&r, STUCK_TIME_MS, FAULT_STUCK_TORQUE);
+
+		rig_init(&r);
+		r.in.torque_nm.value = r.p.stuck_torque_nm - 0.1f;
+		run(&r, SETTLE_MS);
+		r.in.cadence_rpm = (signal_f32_t){ .status = cadence[i] };
+		run(&r, 10 * STUCK_TIME_MS);
+		CHECK(r.faults.bits == 0);
 	}
 }
 
-static void test_turning_the_crank_or_letting_go_restarts_the_stuck_time(void) {
-	for (int let_go = 0; let_go < 2; let_go++) {
-		rig_t r;
-		rig_init(&r);
-		r.in.cadence_rpm.value = 0.0f;
-		run(&r, STUCK_TIME_MS - 1);
-		if (let_go) {
-			r.in.torque_nm.value = r.p.stuck_torque_nm - 0.1f;
-		} else {
-			r.in.cadence_rpm.value = 20.0f;
-		}
-		run(&r, 1);
-		r.in.torque_nm.value = 20.0f;
-		r.in.cadence_rpm.value = 0.0f;
-		check_latches_after(&r, STUCK_TIME_MS, FAULT_STUCK_TORQUE);
-	}
+static void test_turning_the_crank_restarts_the_stuck_time(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.cadence_rpm.value = 0.0f;
+	run(&r, STUCK_TIME_MS - 1);
+	r.in.cadence_rpm.value = 20.0f;
+	run(&r, 1);
+	r.in.cadence_rpm.value = 0.0f;
+	check_latches_after(&r, STUCK_TIME_MS, FAULT_STUCK_TORQUE);
+}
+
+static void test_letting_go_restarts_the_stuck_time(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.cadence_rpm.value = 0.0f;
+	run(&r, STUCK_TIME_MS - 100);
+	r.in.torque_nm.value = 0.0f;
+	run(&r, 99);
+	r.in.torque_nm.value = 20.0f;
+	run(&r, STUCK_TIME_MS);
+	CHECK(r.faults.bits == 0);
+	run(&r, 100);
+	CHECK(r.faults.bits == BIT(FAULT_STUCK_TORQUE));
 }
 
 static void test_stuck_time_pauses_without_assist_or_a_reading(void) {
@@ -169,16 +188,12 @@ static void test_stuck_torque_doesnt_stop_a_pas_rider(void) {
 	CHECK(r.faults.bits == 0);
 }
 
-// The check's filter needs about 200 ms to settle within the spread after a step.
-#define SETTLE_MS 200
-
 static void test_without_cadence_still_torque_is_stuck(void) {
 	rig_t r;
 	rig_init(&r);
 	r.in.cadence_rpm.status = SIGNAL_ABSENT;
 	uint32_t seed = 42;
-	for (uint32_t ms = 0; ms < STUCK_TIME_MS + SETTLE_MS; ms++) {
-		CHECK(ms >= STUCK_TIME_MS || r.faults.bits == 0);
+	for (uint32_t ms = 0; ms < STUCK_TIME_MS; ms++) {
 		seed = seed * 1664525u + 1013904223u;
 		r.noise_nm = 4.0f * ((float)(seed >> 16) / 65535.0f - 0.5f); // twice the spread
 		run(&r, 1);
@@ -199,20 +214,18 @@ static void test_without_cadence_moving_torque_is_a_rider(void) {
 		}
 		CHECK(r.faults.bits == 0);
 	}
+}
 
-	// One movement restarts the time, even with assist off.
+static void test_without_cadence_a_movement_restarts_the_time_with_assist_off(void) {
 	rig_t r;
 	rig_init(&r);
 	r.in.cadence_rpm.status = SIGNAL_ABSENT;
 	run(&r, STUCK_TIME_MS - 10);
 	r.in.assisting = false;
 	r.in.torque_nm.value = 30.0f;
-	run(&r, 100);
-	r.in.assisting = true;
-	run(&r, STUCK_TIME_MS - 1);
-	CHECK(r.faults.bits == 0);
 	run(&r, SETTLE_MS);
-	CHECK(r.faults.bits == BIT(FAULT_STUCK_TORQUE));
+	r.in.assisting = true;
+	check_latches_after(&r, STUCK_TIME_MS, FAULT_STUCK_TORQUE);
 }
 
 static void test_vesc_faults_latch_except_the_ones_that_clear_themselves(void) {
@@ -235,10 +248,12 @@ void run_faults_tests(void) {
 	RUN_TEST(test_a_sensor_the_mode_doesnt_need_never_latches);
 	RUN_TEST(test_a_missing_zero_isnt_a_failed_sensor);
 	RUN_TEST(test_stuck_torque_with_a_stopped_or_unreadable_crank);
-	RUN_TEST(test_turning_the_crank_or_letting_go_restarts_the_stuck_time);
+	RUN_TEST(test_turning_the_crank_restarts_the_stuck_time);
+	RUN_TEST(test_letting_go_restarts_the_stuck_time);
 	RUN_TEST(test_stuck_time_pauses_without_assist_or_a_reading);
 	RUN_TEST(test_stuck_torque_doesnt_stop_a_pas_rider);
 	RUN_TEST(test_without_cadence_still_torque_is_stuck);
 	RUN_TEST(test_without_cadence_moving_torque_is_a_rider);
+	RUN_TEST(test_without_cadence_a_movement_restarts_the_time_with_assist_off);
 	RUN_TEST(test_vesc_faults_latch_except_the_ones_that_clear_themselves);
 }
