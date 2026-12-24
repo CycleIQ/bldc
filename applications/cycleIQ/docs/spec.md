@@ -220,7 +220,8 @@ loses power on its own.
   none until the pedal has been unloaded once since power-on. That also covers a
   torque sensor stuck at a high value.
 - **While riding:**
-  - stuck torque (high torque with zero cadence for more than N s). The time
+  - stuck torque (high torque with zero cadence for more than N s). Without a
+    cadence sensor, high torque that stays almost still counts instead. The time
     counts only while assist is on, so waiting at the lights with the brake held
     and a foot on the pedal isn't a fault;
   - stall protection: current is limited after a few seconds near zero speed,
@@ -245,6 +246,8 @@ loses power on its own.
   they scale the motor's maximum current, not the gear's, so in a low gear they
   act late.
 - **Hall failure** is a fault; there's no sensorless fallback.
+- **VESC's own faults** cut assist and latch too, except overtemperature, which
+  recovers on its own, and the notice after a watchdog reset.
 - **Fault log:** the last N faults with timestamps, readable from VESC Tool.
 
 ## Battery

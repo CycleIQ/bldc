@@ -238,14 +238,14 @@ static void test_mountain_gear_5_stops_at_vescs_limit(void) {
 	run(&r, 3000);
 	CHECK(assist(&r)->command_a == 50.0f && assist(&r)->bound == CORE_BOUND_PHASE);
 	CHECK(assist(&r)->target.battery_a == 15.0f); // the pack's cap
-	CHECK(r.sc.state.output_fault_ticks == 0);
+	CHECK(r.sc.state.faults.bits == 0);
 
 	r.p.battery_current_max_a = 8.0f; // live, and at once
 	run(&r, 1);
 	CHECK(assist(&r)->target.battery_a == 8.0f && r.sc.outputs.battery_current_max_a == 8.0f);
 	r.sc.inputs.motor_current_max_a = 20.0f;
 	run(&r, 1);
-	CHECK(assist(&r)->command_a == 20.0f && r.sc.state.output_fault_ticks == 0);
+	CHECK(assist(&r)->command_a == 20.0f && r.sc.state.faults.bits == 0);
 }
 
 static void test_brake_cuts_and_restarts_the_ramp(void) {
@@ -443,9 +443,10 @@ static void test_failed_pas_never_switches_to_torque(void) {
 	run(&r, 2000);
 	CHECK(assist(&r)->command_a == 6.0f);
 	r.sc.inputs.sensors.pas.status = SIGNAL_INVALID;
-	for (int tick = 0; tick < 3000; tick++) {
+	for (uint32_t tick = 1; tick <= 3000; tick++) {
 		run(&r, 1);
-		CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+		CHECK(assist(&r)->command_a == 0.0f);
+		CHECK(assist(&r)->bound == (tick < r.p.sensor_fault_time_ms ? CORE_BOUND_MODE_SENSOR : CORE_BOUND_FAULT));
 	}
 	CHECK(r.sc.state.torque.torque_nm.status == SIGNAL_OK);
 
@@ -453,8 +454,10 @@ static void test_failed_pas_never_switches_to_torque(void) {
 	ride_init(&r, duty_low);
 	use_torque(&r, 60.0f);
 	r.sc.inputs.sensors.pas.status = SIGNAL_INVALID;
-	run(&r, 1000);
+	run(&r, 999);
 	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+	run(&r, 1);
+	check_cut(&r, CORE_BOUND_FAULT);
 }
 
 static void test_no_sensor_gives_0(void) {
@@ -488,7 +491,7 @@ static void test_bad_vesc_reading_gives_0_and_resets_the_loop(void) {
 		CHECK_NEAR(r.sc.state.ramped.phase_a, 6.0f - RAMP_A_PER_TICK, 1e-4); // runs down, no reset
 		run(&r, 1000);
 	}
-	CHECK(r.sc.state.output_fault_ticks == 0);
+	CHECK(r.sc.state.faults.bits == 0);
 }
 
 static void set_motor_ntc_c(ride_t *r, float temp_c) {
@@ -626,7 +629,7 @@ static void test_bad_fet_temp_and_voltage_give_vesc_reading_and_hold_limiters(vo
 		r.sc.inputs.battery_voltage_v = good_v;
 		run(&r, 500);
 	}
-	CHECK(r.sc.state.output_fault_ticks == 0);
+	CHECK(r.sc.state.faults.bits == 0);
 }
 
 static void test_limiters_keep_tracking_through_brake_cut(void) {
@@ -731,31 +734,26 @@ static void test_assist_limited_reason_precedence(void) {
 	CHECK(assist(&r)->reason == LIMIT_REASON_NONE); // speed still 24.4 km/h, but f == 0
 }
 
-static void test_nan_in_any_state_is_an_output_fault_then_recovers(void) {
+static void test_nan_in_any_state_latches_an_output_fault(void) {
 	const float duties[] = { duty_low, duty_mid }; // phase-bound and battery-bound
-	for (int d = 0; d < 2; d++) {
+	for (unsigned i = 0; i < 14; i++) {
 		ride_t r;
-		ride_init(&r, duties[d]);
+		ride_init(&r, duties[i / 7]);
 		r.p.ntc_filter_ms = 0;
-		set_motor_ntc_c(&r, 25.0f); // fresh cool reading so cleared motor_scale can recover
+		set_motor_ntc_c(&r, 25.0f);
 		run(&r, 2000);
 		float *states[] = { &r.sc.state.ramped.phase_a, &r.sc.state.ramped.battery_a, &r.sc.state.batt_limit.integral,
 			&r.sc.state.batt_limit.filtered_a, &r.sc.state.limiters.motor_scale, &r.sc.state.limiters.fet_scale,
 			&r.sc.state.limiters.voltage_scale };
-		for (uint32_t i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
-			float before_a = assist(&r)->command_a;
-			*states[i] = NAN;
-			run(&r, 1);
-			CHECK(r.sc.outputs.output_fault);
-			CHECK(r.sc.state.output_fault_ticks == i + 1);
-			check_cut(&r, CORE_BOUND_OUTPUT_FAULT);
-			if (i >= 4) {
-				CHECK(*states[i] == 0.0f); // cleared to 0, then next tick recovers on the cool reading
-			}
-			check_ramps_from_0(&r);
-			CHECK_NEAR(assist(&r)->command_a, before_a, 0.01);
-			CHECK(r.sc.state.output_fault_ticks == i + 1);
-		}
+		*states[i % 7] = NAN;
+		run(&r, 1);
+		CHECK(r.sc.outputs.output_fault);
+		check_cut(&r, CORE_BOUND_OUTPUT_FAULT);
+		CHECK(*states[i % 7] == 0.0f);
+		run(&r, 1000);
+		check_cut(&r, CORE_BOUND_FAULT);
+		CHECK(r.sc.state.faults.bits == 1U << FAULT_OUTPUT && r.sc.state.faults.log_count == 1);
+		CHECK(assist(&r)->limiter_scale == 1.0f);
 	}
 }
 
@@ -778,9 +776,11 @@ static void test_output_fault_preserves_held_limiters(void) {
 	CHECK_NEAR(r.sc.state.limiters.fet_scale, 0.5, 1e-5);
 	run(&r, 500);
 	CHECK_NEAR(r.sc.state.limiters.fet_scale, 0.5, 1e-5);
-	CHECK_NEAR(assist(&r)->command_a, 3.0, 1e-3);
 
 	// Motor at 0 with invalid NTC must stay 0 after an unrelated output fault.
+	ride_init(&r, duty_low);
+	r.p.ntc_filter_ms = 0;
+	run(&r, 1500);
 	set_motor_ntc_c(&r, 105.0f);
 	run(&r, 10);
 	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
@@ -791,7 +791,7 @@ static void test_output_fault_preserves_held_limiters(void) {
 	CHECK(r.sc.outputs.output_fault);
 	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
 	run(&r, 500);
-	CHECK(r.sc.state.limiters.motor_scale == 0.0f && assist(&r)->command_a == 0.0f);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
 
 	// A NaN motor_scale with absent NTC clears to 0 and stays 0 until a good reading arrives.
 	ride_init(&r, duty_low);
@@ -801,7 +801,145 @@ static void test_output_fault_preserves_held_limiters(void) {
 	CHECK(r.sc.outputs.output_fault);
 	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
 	run(&r, 500);
-	CHECK(r.sc.state.limiters.motor_scale == 0.0f && assist(&r)->command_a == 0.0f);
+	CHECK(r.sc.state.limiters.motor_scale == 0.0f);
+}
+
+static uint16_t fault_bits(const ride_t *r) {
+	return r->sc.state.faults.bits;
+}
+
+static void test_unplugged_torque_sensor_latches_until_boot(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 60.0f);
+	r.sc.inputs.motor_current_a = 6.0f;
+	run(&r, 2000);
+	CHECK(assist(&r)->command_a == 6.0f);
+	analog_input_t *torque = &r.sc.inputs.sensors.torque;
+	float good_v = torque->voltage_v;
+
+	torque->voltage_v = 0.0f;
+	run(&r, 999);
+	CHECK(assist(&r)->command_a == 0.0f && fault_bits(&r) == 0);
+	torque->voltage_v = good_v;
+	run(&r, 500);
+	CHECK(assist(&r)->command_a == 6.0f);
+
+	torque->voltage_v = 0.0f;
+	run(&r, 999);
+	CHECK(assist(&r)->bound == CORE_BOUND_MODE_SENSOR);
+	run(&r, 1);
+	check_cut(&r, CORE_BOUND_FAULT);
+	const faults_t *faults = &r.sc.state.faults;
+	CHECK(faults->bits == 1U << FAULT_SENSOR && faults->log_count == 1);
+	CHECK(faults->log[0].at.uptime_s == r.sc.inputs.now_ms / 1000 && faults->log[0].at.current_a == 6.0f);
+	CHECK_NEAR(faults->log[0].at.speed_kph, 10.0, 0.01);
+
+	torque->voltage_v = good_v;
+	run(&r, 5000);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(faults->log_count == 1);
+
+	core_init(&r.sc.state); // BOOT
+	run(&r, 1000);
+	CHECK(assist(&r)->command_a == 6.0f && fault_bits(&r) == 0);
+}
+
+static void test_broken_torque_sensor_doesnt_stop_a_pas_rider(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 60.0f);
+	r.sc.inputs.sensors.pas.status = SIGNAL_OK;
+	r.sc.inputs.sensors.torque.voltage_v = 0.0f;
+	run(&r, 5000);
+	CHECK(assist(&r)->command_a == 6.0f && fault_bits(&r) == 0);
+}
+
+static void test_unreadable_brake_latches(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
+	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_HIGH } };
+	run(&r, 2000);
+	brake->level[0] = INPUT_LEVEL_UNKNOWN;
+	run(&r, 999);
+	check_cut(&r, CORE_BOUND_BRAKE);
+	run(&r, 1);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(fault_bits(&r) == 1U << FAULT_SENSOR);
+}
+
+static void test_foot_on_the_pedal_at_first_boot_isnt_a_fault(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 10.0f);
+	r.sc.inputs.stored_torque_zero_v = 0.0f;
+	run(&r, 10000);
+	CHECK(r.sc.state.torque.torque_nm.status == SIGNAL_INVALID);
+	CHECK(assist(&r)->command_a == 0.0f && fault_bits(&r) == 0);
+
+	r.sc.inputs.sensors.torque.voltage_v = 0.0f; // now the wire breaks
+	run(&r, 1000);
+	CHECK(fault_bits(&r) == 1U << FAULT_SENSOR);
+}
+
+static void test_vesc_fault_cuts_and_only_some_latch(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	run(&r, 2000);
+	r.sc.inputs.vesc_fault = FAULTS_VESC_OVER_TEMP_MOTOR;
+	for (int tick = 0; tick < 500; tick++) {
+		run(&r, 1);
+		check_cut(&r, CORE_BOUND_VESC_FAULT);
+	}
+	r.sc.inputs.vesc_fault = 0;
+	check_ramps_from_0(&r);
+
+	r.sc.inputs.vesc_fault = 4; // absolute overcurrent
+	run(&r, 1);
+	check_cut(&r, CORE_BOUND_FAULT);
+	r.sc.inputs.vesc_fault = 0;
+	run(&r, 1000);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(fault_bits(&r) == 1U << FAULT_VESC && r.sc.state.faults.log[0].at.vesc_fault == 4);
+}
+
+static void test_stuck_can_torque_latches_despite_brake_taps(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_can_torque(&r); // 75 Nm
+	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
+	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_LOW } };
+	bafang_frame(&r, 0.0f);
+	run(&r, 60000); // at the lights: brake held, foot on the pedal
+	CHECK(fault_bits(&r) == 0);
+	uint32_t assisted_ms = 0;
+	for (uint32_t ms = 0; ms < 20000 && fault_bits(&r) == 0; ms++) {
+		brake->level[0] = ms % 2000 < 200 ? INPUT_LEVEL_LOW : INPUT_LEVEL_HIGH;
+		assisted_ms += assist(&r)->command_a > 0.0f ? 1 : 0;
+		run(&r, 1);
+	}
+	CHECK(assisted_ms == r.p.stuck_torque_time_ms);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(fault_bits(&r) == 1U << FAULT_STUCK_TORQUE);
+}
+
+static void test_stuck_analog_torque_without_cadence(void) {
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 20.0f);
+	r.p.torque_filter_ms = 100;
+	for (uint32_t ms = 0; ms < 30000; ms++) { // 60 rpm: a stroke every 500 ms
+		float torque_nm = 40.0f + 15.0f * sinf(6.2831853f * (float)(ms % 500) / 500.0f);
+		r.sc.inputs.sensors.torque.voltage_v = TORQUE_ZERO_V + torque_nm / r.p.torque_slope_nm_per_v;
+		run(&r, 1);
+	}
+	CHECK(assist(&r)->command_a > 0.0f && fault_bits(&r) == 0);
+	run(&r, r.p.stuck_torque_time_ms - 100);
+	CHECK(fault_bits(&r) == 0);
+	run(&r, 1000);
+	check_cut(&r, CORE_BOUND_FAULT);
+	CHECK(fault_bits(&r) == 1U << FAULT_STUCK_TORQUE);
 }
 
 // A late tick ramps like any other.
@@ -843,7 +981,14 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_bad_fet_temp_and_voltage_give_vesc_reading_and_hold_limiters);
 	RUN_TEST(test_limiters_keep_tracking_through_brake_cut);
 	RUN_TEST(test_assist_limited_reason_precedence);
-	RUN_TEST(test_nan_in_any_state_is_an_output_fault_then_recovers);
+	RUN_TEST(test_nan_in_any_state_latches_an_output_fault);
 	RUN_TEST(test_output_fault_preserves_held_limiters);
+	RUN_TEST(test_unplugged_torque_sensor_latches_until_boot);
+	RUN_TEST(test_broken_torque_sensor_doesnt_stop_a_pas_rider);
+	RUN_TEST(test_unreadable_brake_latches);
+	RUN_TEST(test_foot_on_the_pedal_at_first_boot_isnt_a_fault);
+	RUN_TEST(test_vesc_fault_cuts_and_only_some_latch);
+	RUN_TEST(test_stuck_can_torque_latches_despite_brake_taps);
+	RUN_TEST(test_stuck_analog_torque_without_cadence);
 	RUN_TEST(test_overrun_neither_cuts_nor_jumps);
 }

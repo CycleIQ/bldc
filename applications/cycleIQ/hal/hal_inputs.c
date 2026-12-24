@@ -9,6 +9,11 @@
 #include "hal_can.h"
 #include "hal_sampler.h"
 
+_Static_assert(FAULTS_VESC_OVER_TEMP_FET == FAULT_CODE_OVER_TEMP_FET &&
+				FAULTS_VESC_OVER_TEMP_MOTOR == FAULT_CODE_OVER_TEMP_MOTOR &&
+				FAULTS_VESC_WATCHDOG_RESET == FAULT_CODE_BOOTING_FROM_WATCHDOG_RESET,
+		"core/faults.h matches VESC's fault codes");
+
 #define SYSTEM_TICKS_PER_MS (CH_CFG_ST_FREQUENCY / 1000)
 
 static systime_t last_system_ticks;

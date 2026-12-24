@@ -19,7 +19,6 @@ static void test_output_check_zeroes_non_finite_negative_and_over_max(void) {
 		CHECK(out.output_fault);
 		CHECK(isfinite(out.assist.command_a));
 		CHECK_NEAR(out.assist.command_a, 0.0, 0.0);
-		CHECK(state.output_fault_ticks == i + 1);
 	}
 }
 
@@ -30,19 +29,9 @@ static void test_output_check_keeps_zero_up_to_max(void) {
 	for (unsigned i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
 		core_outputs_t out = { .assist.command_a = good[i], .output_fault = true };
 		CHECK(!core_check_output(&state, &out, TEST_MAX_A));
-		CHECK(!out.output_fault); // per tick, not latched
+		CHECK(!out.output_fault); // per tick; core_step() latches it
 		CHECK(out.assist.command_a == good[i]);
 	}
-	CHECK(state.output_fault_ticks == 0);
-}
-
-static void test_output_fault_count_saturates(void) {
-	core_state_t state;
-	core_init(&state);
-	state.output_fault_ticks = UINT32_MAX;
-	core_outputs_t out = { .assist.command_a = NAN, .output_fault = false };
-	CHECK(core_check_output(&state, &out, TEST_MAX_A));
-	CHECK(state.output_fault_ticks == UINT32_MAX);
 }
 
 // A missing or broken limit makes every positive command a fault; 0 A passes.
@@ -69,7 +58,6 @@ static void test_step_overwrites_outputs(void) {
 	core_step(&state, &in, &out);
 	CHECK(out.phase_current_a == 0.0f && out.assist.command_a == 0.0f);
 	CHECK(!out.output_fault);
-	CHECK(state.output_fault_ticks == 0);
 }
 
 // Scenario: two seconds across the millisecond wrap with no sensor.
@@ -107,7 +95,7 @@ static void test_scenario_idle_across_wrap(void) {
 	CHECK(ctx.bad_ticks == 0);
 	CHECK(sc.ticks == 2000);
 	CHECK(sc.inputs.now_ms == 999); // the last tick, after the wrap
-	CHECK(sc.state.output_fault_ticks == 0);
+	CHECK(sc.state.faults.bits == 0);
 }
 
 static core_inputs_t armed_inputs(void) {
@@ -275,7 +263,6 @@ void run_core_tests(void) {
 	RUN_TEST(test_boot_blocks_drive_on_invalid_params);
 	RUN_TEST(test_boot_rejects_an_unreachable_brake_release);
 	RUN_TEST(test_boot_rejects_bad_limiter_spans);
-	RUN_TEST(test_output_fault_count_saturates);
 	RUN_TEST(test_step_overwrites_outputs);
 	RUN_TEST(test_scenario_idle_across_wrap);
 }

@@ -38,6 +38,7 @@ typedef struct {
 	uint32_t uptime_ms;
 	bool drive_allowed;
 	core_assist_t assist;
+	faults_t faults;
 	signal_f32_t motor_temp_c;
 	float fet_temp_c;
 	float battery_voltage_v;
@@ -123,6 +124,7 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.uptime_ms = now_ms;
 	stats.drive_allowed = core_drive_allowed(&core_inputs);
 	stats.assist = core_outputs.assist;
+	stats.faults = core_state.faults;
 	stats.motor_temp_c = core_state.motor_temp_c;
 	stats.fet_temp_c = core_inputs.fet_temp_c;
 	stats.battery_voltage_v = core_inputs.battery_voltage_v;
@@ -189,6 +191,8 @@ static const char *bound_name(core_bound_t bound) {
 		[CORE_BOUND_NONE] = "nothing: no assist asked for, faded out at the speed limit, or held to 0 by a limiter",
 		[CORE_BOUND_PHASE] = "the phase target",
 		[CORE_BOUND_BATTERY] = "the battery target",
+		[CORE_BOUND_FAULT] = "a cut: latched fault",
+		[CORE_BOUND_VESC_FAULT] = "a cut: active VESC fault",
 		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",
 		[CORE_BOUND_BRAKE] = "a cut: brake, or it can't be read",
 		[CORE_BOUND_MAX_CADENCE] = "a cut: maximum cadence",
@@ -210,6 +214,24 @@ static const char *reason_name(limit_reason_t reason) {
 		[LIMIT_REASON_LOW_VOLTAGE] = "low voltage",
 	};
 	return reason < LIMIT_REASON_COUNT ? names[reason] : "?";
+}
+
+static void print_faults(const faults_t *faults) {
+	static const char *const names[FAULT_COUNT] = {
+		[FAULT_OUTPUT] = "output check",
+		[FAULT_INPUT] = "input",
+		[FAULT_SENSOR] = "sensor",
+		[FAULT_STUCK_TORQUE] = "stuck torque",
+		[FAULT_HALL] = "Hall",
+		[FAULT_VESC] = "VESC",
+	};
+	commands_printf("  faults:     %s", faults->log_count == 0 ? "none" : "LATCHED until OFF/ON or an app restart");
+	for (uint8_t i = 0; i < faults->log_count; i++) {
+		const fault_entry_t *e = &faults->log[i];
+		commands_printf("    %s at %u s, %.1f km/h, %.1f A, VESC: %s", names[e->fault], (unsigned)e->at.uptime_s,
+				(double)e->at.speed_kph, (double)e->at.current_a,
+				mc_interface_fault_to_string((mc_fault_code)e->at.vesc_fault));
+	}
 }
 
 static void terminal_status(int argc, const char **argv) {
@@ -256,6 +278,7 @@ static void terminal_status(int argc, const char **argv) {
 	commands_printf("  battery:    %.2f V/cell (%.1f V, %uS)",
 			(double)(s.battery_voltage_v / (float)params.battery_cells), (double)s.battery_voltage_v,
 			(unsigned)params.battery_cells);
+	print_faults(&s.faults);
 	commands_printf("  command:    %.1f A phase (not applied), set by %s", (double)s.assist.command_a,
 			bound_name(s.assist.bound));
 

@@ -88,7 +88,7 @@ in VESC Tool before uploading.
   and ticks per second since start, the longest tick in µs, overruns, the live
   timeout settings, whether the parameters are valid, the limiter scale and
   assist-limited reason, motor and FET temperatures, battery voltage per cell,
-  and the assist command with what set it (worked out, not applied yet). Expect
+  the latched faults with when they happened, and the assist command with what set it (worked out, not applied yet). Expect
   about 1000 ticks/s, 0 overruns and valid parameters; an invalid one is named
   and blocks drive.
 - **VESC's battery current limit** (`l_in_current_max`) is set by the app to

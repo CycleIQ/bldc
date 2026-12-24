@@ -53,9 +53,10 @@ New code follows the principles above. These parts don't yet:
   defaults, with `hub_effective_pole_pairs` and `battery_cells` set from the
   board's motor settings (CycleIQ/bldc#57).
 - The assist command is worked out, checked and shown by `cycleiq_status`, but
-  not applied: `phase_current_a` stays 0 until stall and traction
-  (CycleIQ/bldc#51), faults (CycleIQ/bldc#46) and power states
-  (CycleIQ/bldc#47) are in.
+  not applied: `phase_current_a` stays 0 until the power states are in
+  (CycleIQ/bldc#47).
+- Nothing latches the input fault (CycleIQ/bldc#48) or the Hall fault
+  (CycleIQ/bldc#49) yet, and the fault log is lost at BOOT (CycleIQ/bldc#56).
 - Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
   Normal at 25 km/h, without the region's battery cap (CycleIQ/bldc#48).
 - The input layer checks its pointers for NULL.
@@ -339,9 +340,29 @@ Per-gear battery current is the app's job:
   change the [cutoff override](#motor-temperature-ownership) that stops the
   motor today.
 - **Faults** are a latched bitmask. Any set bit forces 0 without the ramp.
-  Faults clear only at OFF/ON. Each latch appends a fault-log entry.
-- **A bad sensor reading isn't a fault yet.** It latches one after about 1 s
-  without a good reading. Until then:
+  Faults clear only at BOOT (OFF/ON or an app restart). Each bit latches once and
+  adds one entry to the fault log.
+- **VESC's faults** cut without the ramp while they are active, because VESC
+  ignores commands for a while afterwards and assist would come back in one step.
+  They also latch, except these:
+  - Motor and FET overtemperature clear themselves. A cool motor raises one too,
+    while its temperature can't be read
+    ([cutoff override](#motor-temperature-ownership)).
+  - The watchdog-reset notice also appears after a firmware update or a reset
+    command.
+- **Hall failure:** VESC has no fault for it and keeps driving on an estimated
+  angle, so the app has to check the Halls itself (CycleIQ/bldc#49).
+- **Stuck torque** (TORQUE only) is high torque, 10 Nm by default, for 5 s of
+  assist while nobody pedals:
+  - Nobody pedals while cadence is 0 or can't be read. Without a cadence sensor,
+    it is torque that stays within 2 Nm, because a pedal stroke swings by far
+    more.
+  - The time restarts when the rider pedals or torque drops. It only pauses while
+    assist is off, so waiting at the lights doesn't count and tapping the brake
+    doesn't hide a stuck sensor.
+- **A bad sensor reading isn't a fault yet.** It latches one after 1 s (default)
+  without a good reading. A torque sensor that reads well but has no zero yet
+  gives no assist, but isn't bad. An unknown speed never latches. Until then:
   - A sensor the mode needs, or an unknown speed: the command is 0 and `f` is 0,
     so the ramp runs down underneath. A one-tick glitch costs one tick, and a longer one ramps
     up from lower down.

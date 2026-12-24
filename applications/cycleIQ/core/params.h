@@ -94,6 +94,10 @@ typedef enum {
 	PARAMS_ID_CELL_VOLTAGE_LIMIT_START_V,
 	PARAMS_ID_CELL_VOLTAGE_LIMIT_END_V,
 	PARAMS_ID_CELL_VOLTAGE_LIMIT_HYSTERESIS_V,
+	PARAMS_ID_SENSOR_FAULT_TIME_MS,
+	PARAMS_ID_STUCK_TORQUE_NM,
+	PARAMS_ID_STUCK_TORQUE_TIME_MS,
+	PARAMS_ID_STUCK_TORQUE_SPREAD_NM,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -455,6 +459,22 @@ typedef struct {
 	// Low-voltage limiter: recovery hysteresis band [V]
 	// range 0..0.5, default 0.1, access tuner, apply live
 	float cell_voltage_limit_hysteresis_v;
+
+	// Sensor fault: latches after this long without a good reading [ms]
+	// range 200..5000, default 1000, access tuner, apply live
+	uint16_t sensor_fault_time_ms;
+
+	// Stuck torque fault: torque that counts as high [Nm]
+	// range 3..50, default 10, access tuner, apply live
+	float stuck_torque_nm;
+
+	// Stuck torque fault: latches after this long assisting without pedalling [ms]
+	// range 1000..30000, default 5000, access tuner, apply live
+	uint16_t stuck_torque_time_ms;
+
+	// Stuck torque fault: without cadence, torque moving more than this is pedalling [Nm]
+	// range 0.5..10, default 2, access tuner, apply live
+	float stuck_torque_spread_nm;
 } params_t;
 
 typedef struct {

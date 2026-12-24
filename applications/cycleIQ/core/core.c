@@ -5,8 +5,6 @@
 #include <string.h>
 
 #define TICK_S (CORE_TICK_MS / 1000.0f)
-// Signals are refreshed every tick; older than this counts as a bad reading.
-#define SIGNAL_MAX_AGE_MS 50
 
 // Fixed until ride_state owns them (CycleIQ/bldc#48).
 #define RIDE MODE_RIDE_NORMAL
@@ -54,13 +52,18 @@ void core_init(core_state_t *state) {
 	limiters_init(&state->limiters);
 }
 
+// A configured CAN torque sensor replaces the PAS here.
+static const signal_f32_t *torque_cadence(const core_state_t *state) {
+	return state->can.torque_v.status != SIGNAL_ABSENT ? &state->can.cadence_rpm : &state->pas.cadence_rpm;
+}
+
 // A configured CAN sensor is the only torque source: if it fails, torque is
 // invalid even with a torque_analog pin.
 static torque_input_t torque_source(const core_state_t *state, const core_inputs_t *in) {
 	torque_input_t torque = { .sensor = in->sensors.torque,
 		.stored_zero_v = in->stored_torque_zero_v,
 		.recent_pas_edge = state->pas.recent_edge,
-		.cadence_rpm = &state->pas.cadence_rpm };
+		.cadence_rpm = torque_cadence(state) };
 	const signal_f32_t *can_v = &state->can.torque_v;
 	if (can_v->status != SIGNAL_ABSENT) {
 		// can_sensors already applied the timeout, so a held value counts as a sample.
@@ -69,7 +72,6 @@ static torque_input_t torque_source(const core_state_t *state, const core_inputs
 			.fresh = ok,
 			.voltage_v = can_v->value,
 			.ref_v = state->can.torque_ref_v };
-		torque.cadence_rpm = &state->can.cadence_rpm;
 	}
 	return torque;
 }
@@ -126,7 +128,35 @@ static bool is_braking(const signal_f32_t *braking, uint32_t now_ms) {
 	return !signal_ok(braking, now_ms, SIGNAL_MAX_AGE_MS) || braking->value > 0.5f;
 }
 
+static fault_snapshot_t fault_snapshot(const core_state_t *state, const core_inputs_t *in) {
+	const signal_f32_t *speed_kph = &state->speed.speed_cutoff_kph;
+	return (fault_snapshot_t){ .uptime_s = in->now_ms / 1000U,
+		.speed_kph = signal_ok(speed_kph, in->now_ms, SIGNAL_MAX_AGE_MS) ? speed_kph->value : NAN,
+		.current_a = in->motor_current_a,
+		.vesc_fault = in->vesc_fault };
+}
+
+static void find_faults(core_state_t *state, const core_inputs_t *in, mode_id_t mode) {
+	faults_inputs_t faults_in = { .snapshot = fault_snapshot(state, in),
+		.now_ms = in->now_ms,
+		.mode = mode,
+		.assisting = state->assisting,
+		.pedalling = state->pas.pedalling,
+		.torque_nm = state->torque.torque_nm,
+		.torque_needs_zero = state->torque.needs_zero,
+		.cadence_rpm = *torque_cadence(state),
+		.braking = state->brake.braking };
+	faults_step(&state->faults, in->params, &faults_in, CORE_TICK_MS);
+}
+
 static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in) {
+	if (state->faults.bits != 0) {
+		return CORE_BOUND_FAULT;
+	}
+	// VESC ignores commands for a while after a fault. Without the reset, assist would come back in one step.
+	if (in->vesc_fault != 0) {
+		return CORE_BOUND_VESC_FAULT;
+	}
 	if (!core_drive_allowed(in)) {
 		return CORE_BOUND_DRIVE_GATE;
 	}
@@ -146,7 +176,8 @@ static void reset_assist(core_state_t *state) {
 	state->batt_limit = (batt_limit_state_t){ 0 };
 }
 
-static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *in, float battery_current_max_a) {
+static core_assist_t assist_pipeline(
+		core_state_t *state, const core_inputs_t *in, mode_id_t mode, float battery_current_max_a) {
 	// Run every tick so hysteresis keeps tracking through cuts and at rest.
 	limiters_inputs_t lim_in = {
 		.motor_temp_c = state->motor_temp_c,
@@ -166,7 +197,6 @@ static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *i
 		return out;
 	}
 
-	mode_id_t mode = pick_mode(state);
 	const signal_f32_t *speed_kph = &state->speed.speed_cutoff_kph;
 	float fade = 1.0f;
 	float scale = 0.0f;
@@ -229,8 +259,14 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
 	outputs->battery_current_max_a = inputs->params->battery_current_max_a;
-	outputs->assist = assist_pipeline(state, inputs, outputs->battery_current_max_a);
-	core_check_output(state, outputs, inputs->motor_current_max_a);
+	mode_id_t mode = pick_mode(state);
+	find_faults(state, inputs, mode);
+	outputs->assist = assist_pipeline(state, inputs, mode, outputs->battery_current_max_a);
+	if (core_check_output(state, outputs, inputs->motor_current_max_a)) {
+		fault_snapshot_t snapshot = fault_snapshot(state, inputs);
+		faults_latch(&state->faults, FAULT_OUTPUT, &snapshot);
+	}
+	state->assisting = outputs->assist.command_a > 0.0f;
 }
 
 bool core_drive_allowed(const core_inputs_t *inputs) {
@@ -250,9 +286,6 @@ bool core_check_output(core_state_t *state, core_outputs_t *outputs, float max_c
 		outputs->assist.bound = CORE_BOUND_OUTPUT_FAULT;
 		reset_assist(state);
 		limiters_clear_invalid(&state->limiters);
-		if (state->output_fault_ticks < UINT32_MAX) {
-			state->output_fault_ticks++;
-		}
 	}
 	return outputs->output_fault;
 }

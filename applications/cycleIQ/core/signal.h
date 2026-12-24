@@ -31,6 +31,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// The maximum age for a signal that is refreshed every tick.
+#define SIGNAL_MAX_AGE_MS 50
+
 typedef enum {
 	SIGNAL_ABSENT = 0,
 	SIGNAL_OK,
