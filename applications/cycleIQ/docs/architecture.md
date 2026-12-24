@@ -26,7 +26,8 @@ and this file gets fixed.
 - **Nothing ahead of its use.** Code lands with its caller in the firmware, and
   an abstraction with its second user. New work extends the path from pedal to
   motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
-  the cuts, faults, limiters and the display heartbeat are in place.
+  the cuts, faults, thermal and low-voltage limiters and the display heartbeat
+  are in place. Stall and traction limiting may follow.
 - **Validate once, at the boundary.** Parameters are validated as a whole
   before use, and a failure blocks drive. Modules then trust them: `core/` has
   no parameter range checks, and no NULL checks on pointers our own code always

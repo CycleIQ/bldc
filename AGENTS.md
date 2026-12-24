@@ -61,8 +61,8 @@ capture, configuration) is in
   the sampler. Sensor modules get named inputs (`core/inputs.h`). Use plain
   structs and functions: no abstraction before its second user, and no code
   without a caller in the firmware. New work extends the path from pedal to
-  motor, but the command stays 0 A until the cuts, faults, limiters and display
-  heartbeat are in place.
+  motor, but the command stays 0 A until the cuts, faults, thermal and low-voltage
+  limiters and display heartbeat are in place.
 - **Validate once, at the boundary.** Parameters are validated as a whole
   before use, and a failure blocks drive. Inside `core/` modules trust them:
   no parameter range checks, and no NULL checks on pointers our own code
