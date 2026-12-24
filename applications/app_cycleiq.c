@@ -38,6 +38,7 @@ typedef struct {
 	uint32_t uptime_ms;
 	bool drive_allowed;
 	core_assist_t assist;
+	ride_state_t ride;
 	faults_t faults;
 	signal_f32_t motor_temp_c;
 	float fet_temp_c;
@@ -124,6 +125,7 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.uptime_ms = now_ms;
 	stats.drive_allowed = core_drive_allowed(&core_inputs);
 	stats.assist = core_outputs.assist;
+	stats.ride = core_state.ride;
 	stats.faults = core_state.faults;
 	stats.motor_temp_c = core_state.motor_temp_c;
 	stats.fet_temp_c = core_inputs.fet_temp_c;
@@ -194,6 +196,7 @@ static const char *bound_name(core_bound_t bound) {
 		[CORE_BOUND_FAULT] = "a cut: latched fault",
 		[CORE_BOUND_VESC_FAULT] = "a cut: active VESC fault",
 		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",
+		[CORE_BOUND_NOT_READY] = "a cut: waiting for startup mode pick",
 		[CORE_BOUND_BRAKE] = "a cut: brake, or it can't be read",
 		[CORE_BOUND_MAX_CADENCE] = "a cut: maximum cadence",
 		[CORE_BOUND_OUTPUT_FAULT] = "a cut: OUTPUT FAULT",
@@ -214,6 +217,29 @@ static const char *reason_name(limit_reason_t reason) {
 		[LIMIT_REASON_LOW_VOLTAGE] = "low voltage",
 	};
 	return reason < LIMIT_REASON_COUNT ? names[reason] : "?";
+}
+
+static const char *mode_name(mode_id_t mode) {
+	static const char *const names[MODE_COUNT] = {
+		[MODE_ID_PAS] = "PAS",
+		[MODE_ID_TORQUE] = "TORQUE",
+	};
+	return mode < MODE_COUNT ? names[mode] : "?";
+}
+
+static const char *offered_modes_name(uint8_t offered) {
+	bool pas = (offered & (1U << MODE_ID_PAS)) != 0;
+	bool torque = (offered & (1U << MODE_ID_TORQUE)) != 0;
+	if (pas && torque) {
+		return "PAS, TORQUE";
+	}
+	if (pas) {
+		return "PAS";
+	}
+	if (torque) {
+		return "TORQUE";
+	}
+	return "none";
 }
 
 static void print_faults(const faults_t *faults) {
@@ -264,6 +290,10 @@ static void terminal_status(int argc, const char **argv) {
 				"  params:     INVALID %s: drive is blocked, the defaults are loaded", params_meta[invalid].name);
 	}
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
+	commands_printf("  ride:       %s, gear %u, mode %s (offered: %s)",
+			s.ride.ride_mode == MODE_RIDE_MOUNTAIN ? "Mountain" : "Normal", (unsigned)s.ride.gear,
+			s.ride.mode_picked ? mode_name(s.ride.mode) : "waiting for mode pick",
+			offered_modes_name(s.ride.modes_offered));
 	commands_printf("  assist:     f %.2f, targets %.1f A phase, %.1f A battery", (double)s.assist.f,
 			(double)s.assist.target.phase_a, (double)s.assist.target.battery_a);
 	commands_printf(

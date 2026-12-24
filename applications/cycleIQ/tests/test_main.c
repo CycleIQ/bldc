@@ -19,6 +19,7 @@ int main(void) {
 	run_limiters_tests();
 	run_batt_limit_tests();
 	run_faults_tests();
+	run_ride_state_tests();
 	run_pas_tests();
 	run_wheel_tests();
 	run_speed_tests();

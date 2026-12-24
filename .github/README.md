@@ -86,15 +86,17 @@ in VESC Tool before uploading.
   disabled app output (detection, VESC Tool) or if one of the bike's own parameters was invalid at start.
 - **`cycleiq_status`** (VESC Tool terminal) prints the tick statistics: ticks
   and ticks per second since start, the longest tick in µs, overruns, the live
-  timeout settings, whether the parameters are valid, the limiter scale and
-  assist-limited reason, motor and FET temperatures, battery voltage per cell,
-  the latched faults with when they happened, and the assist command with what set it (worked out, not applied yet). Expect
-  about 1000 ticks/s, 0 overruns and valid parameters; an invalid one is named
-  and blocks drive.
+  timeout settings, whether the parameters are valid, the ride mode, gear,
+  active mode (or waiting for mode pick) and offered modes, the limiter scale
+  and assist-limited reason, motor and FET temperatures, battery voltage per
+  cell, the latched faults with when they happened, and the assist command with
+  what set it (worked out, not applied yet). Expect about 1000 ticks/s, 0
+  overruns and valid parameters; an invalid one is named and blocks drive.
 - **VESC's battery current limit** (`l_in_current_max`) is set by the app to
-  `battery_current_max_a` (15 A by default) at start and when that parameter
-  changes. A value set in VESC Tool lasts until then. The app's value stays when
-  VESC switches to another app, until VESC restarts or its motor configuration is
-  written.
+  the active battery cap (`min(battery_current_max_a, region cap)` in Normal,
+  10 A by default in EU; `battery_current_max_a` in Mountain) at start and
+  whenever the cap or ride mode changes. A value set in VESC Tool lasts until
+  then. The app's value stays when VESC switches to another app, until VESC
+  restarts or its motor configuration is written.
 - The app restarts (and its statistics reset) only when VESC starts it again:
   at boot, or when the app configuration switches to another app and back.

@@ -58,10 +58,10 @@ New code follows the principles above. These parts don't yet:
   (CycleIQ/bldc#47).
 - Stall and traction limiting don't exist yet. They follow the power states
   (CycleIQ/bldc#51).
-- Nothing latches the input fault (CycleIQ/bldc#48) or the Hall fault
-  (CycleIQ/bldc#49) yet, and the fault log is lost at BOOT (CycleIQ/bldc#56).
-- Assist is fixed at gear 1 of the first configured mode (PAS, then TORQUE), in
-  Normal at 25 km/h, without the region's battery cap (CycleIQ/bldc#48).
+- Nothing latches the Hall fault (CycleIQ/bldc#49) yet, and the fault log is
+  lost at BOOT (CycleIQ/bldc#56).
+- Display requests don't arrive over CAN yet (CycleIQ/bldc#60) and the last mode
+  isn't stored yet (CycleIQ/bldc#54).
 - The input layer checks its pointers for NULL.
 
 ## Layout

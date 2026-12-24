@@ -72,7 +72,9 @@ static bool torque_stuck(faults_t *faults, const params_t *p, const faults_input
 }
 
 void faults_step(faults_t *faults, const params_t *params, const faults_inputs_t *in, uint32_t tick_ms) {
-	if (sensor_failed(faults, params, in, tick_ms)) {
+	// Suppress FAULT_SENSOR before mode pick and while FAULT_INPUT is latched.
+	bool input_fault = (faults->bits & (uint16_t)(1U << FAULT_INPUT)) != 0;
+	if (in->check_sensors && !input_fault && sensor_failed(faults, params, in, tick_ms)) {
 		faults_latch(faults, FAULT_SENSOR, &in->snapshot);
 	}
 	if (torque_stuck(faults, params, in, tick_ms)) {

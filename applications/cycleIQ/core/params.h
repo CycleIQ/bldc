@@ -98,6 +98,7 @@ typedef enum {
 	PARAMS_ID_STUCK_TORQUE_NM,
 	PARAMS_ID_STUCK_TORQUE_TIME_MS,
 	PARAMS_ID_STUCK_TORQUE_SPREAD_NM,
+	PARAMS_ID_MOUNTAIN_SPEED_LIMIT_KPH,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -475,6 +476,10 @@ typedef struct {
 	// Stuck torque fault: without cadence, torque moving more than this is pedalling [Nm]
 	// range 0.5..10, default 2, access tuner, apply live
 	float stuck_torque_spread_nm;
+
+	// Mountain: assist speed limit (0 means no limit) [km/h]
+	// range 0..100, default 0, access tuner, apply live
+	float mountain_speed_limit_kph;
 } params_t;
 
 typedef struct {

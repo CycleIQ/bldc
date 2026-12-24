@@ -1013,6 +1013,20 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.5f,
 		.max_f32 = 10.0f,
 	},
+	[PARAMS_ID_MOUNTAIN_SPEED_LIMIT_KPH] = {
+		.id = PARAMS_ID_MOUNTAIN_SPEED_LIMIT_KPH,
+		.offset = offsetof(params_t, mountain_speed_limit_kph),
+		.name = "mountain_speed_limit_kph",
+		.unit = "km/h",
+		.type = PARAMS_TYPE_F32,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 0,
+		.min_f32 = 0.0f,
+		.max_f32 = 100.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -1114,6 +1128,7 @@ static const params_t defaults = {
 	.stuck_torque_nm = 10.0f,
 	.stuck_torque_time_ms = 5000,
 	.stuck_torque_spread_nm = 2.0f,
+	.mountain_speed_limit_kph = 0.0f,
 };
 
 void params_defaults(params_t *p) {

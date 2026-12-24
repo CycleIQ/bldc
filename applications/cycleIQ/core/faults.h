@@ -17,7 +17,7 @@
 // Bit numbers of the protocol's `faults` field.
 typedef enum {
 	FAULT_OUTPUT = 0,
-	FAULT_INPUT = 1, // latched when the mode is picked (CycleIQ/bldc#48)
+	FAULT_INPUT = 1, // latched by core.c when startup mode pick fails
 	FAULT_SENSOR = 2,
 	FAULT_STUCK_TORQUE = 3,
 	FAULT_HALL = 4, // VESC reports none; latched by the Hall check (CycleIQ/bldc#49)
@@ -60,7 +60,8 @@ typedef struct {
 	fault_snapshot_t snapshot;
 	uint32_t now_ms;
 	mode_id_t mode;
-	bool assisting; // the last tick's command was above 0
+	bool check_sensors; // false before startup mode pick completes
+	bool assisting;     // the last tick's command was above 0
 	signal_f32_t pedalling;
 	signal_f32_t torque_nm;
 	float raw_torque_nm;      // unsmoothed; good when torque_nm is
