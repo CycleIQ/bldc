@@ -12,12 +12,17 @@ Mid-drive motors come later.
 
 ## Legal profiles: Normal and Mountain
 
-- **Normal** follows a regional profile: EU (25 km/h, the default) or US
-  class 1, 2 or 3. The profile locks:
-  - the assist speed cap,
-  - the walk-mode speed cap,
-  - a maximum battery current (firmware can't enforce "250 W rated", so this
-    stands in for it).
+- **Normal** follows a regional profile: EU (the default) or US class 1, 2 or
+  3. The profile locks the assist speed cap, the walk-mode speed cap, and a
+  maximum battery current (firmware can't enforce "250 W rated", so this stands
+  in for it):
+
+  | `region` | Assist cap | Walk cap | Max battery current |
+  | --- | --- | --- | --- |
+  | `eu` | 25.0 km/h | 6.0 km/h | 10.0 A |
+  | `us_class1` | 32.0 km/h | 6.0 km/h | 15.0 A |
+  | `us_class2` | 32.0 km/h | 6.0 km/h | 15.0 A |
+  | `us_class3` | 45.0 km/h | 6.0 km/h | 15.0 A |
 
   Locked values change only through an explicit unlock, and never while the
   bike is moving.

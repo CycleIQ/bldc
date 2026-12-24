@@ -66,8 +66,11 @@ typedef struct {
 	uint32_t boot_ms;
 	bool pas_seen_good;
 	bool torque_seen_good;
+	bool torque_seen_needs_zero;
+	bool brake_seen_good;
 	uint32_t pas_bad_ms;
 	uint32_t torque_bad_ms;
+	uint32_t brake_bad_ms;
 } ride_state_t;
 
 typedef struct {

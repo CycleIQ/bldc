@@ -1141,6 +1141,14 @@ static void test_gear_and_mode_changes_ramp_smoothly(void) {
 	CHECK(assist(&r)->command_a > 0.0f && assist(&r)->command_a < 4.5f);
 	run(&r, 200);
 	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_NONE);
+
+	// Gear 0 never reports LIMIT_REASON_SPEED even while pedalling inside the fade band; gear 1 does.
+	CHECK(send_request(&r, RIDE_REQ_SET_MODE, MODE_ID_PAS) == RIDE_RESULT_APPLIED);
+	r.sc.inputs.erpm = 24.0f * ERPM_PER_KPH;
+	run(&r, 100);
+	CHECK(assist(&r)->f == 1.0f && assist(&r)->command_a == 0.0f && assist(&r)->reason == LIMIT_REASON_NONE);
+	CHECK(send_request(&r, RIDE_REQ_GEAR_UP, 0) == RIDE_RESULT_APPLIED);
+	CHECK(assist(&r)->reason == LIMIT_REASON_SPEED);
 }
 
 static void test_input_fault_at_boot_suppresses_sensor_fault(void) {
@@ -1160,6 +1168,31 @@ static void test_input_fault_at_boot_suppresses_sensor_fault(void) {
 	run(&r, 5000);
 	check_cut(&r, CORE_BOUND_FAULT);
 	CHECK(r.sc.state.faults.bits == (1U << FAULT_INPUT) && r.sc.state.faults.log_count == 1);
+}
+
+static void test_deadline_tick_glitches_do_not_latch_input_fault(void) {
+	// Loaded torque-only first boot: empty ADC batch (fresh = false) on the deadline tick.
+	ride_t r;
+	ride_init(&r, duty_low);
+	use_torque(&r, 10.0f);
+	r.sc.inputs.stored_torque_zero_v = 0.0f;
+	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
+	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_HIGH } };
+	run(&r, r.p.sensor_fault_time_ms);
+	CHECK(!r.sc.state.ride.mode_picked && r.sc.state.faults.bits == 0);
+
+	// Both sensors glitch on the exact deadline tick.
+	r.sc.inputs.sensors.torque.fresh = false;
+	brake->level[0] = INPUT_LEVEL_UNKNOWN;
+	run(&r, 1);
+	CHECK(r.sc.state.ride.mode_picked && r.sc.state.ride.mode == MODE_ID_TORQUE);
+	CHECK(r.sc.state.faults.bits == 0);
+
+	// Next tick recovers cleanly; no FAULT_INPUT or FAULT_SENSOR.
+	r.sc.inputs.sensors.torque.fresh = true;
+	brake->level[0] = INPUT_LEVEL_HIGH;
+	run(&r, 2000);
+	CHECK(r.sc.state.faults.bits == 0);
 }
 
 void run_core_assist_tests(void) {
@@ -1200,4 +1233,5 @@ void run_core_assist_tests(void) {
 	RUN_TEST(test_mountain_speed_limit_battery_cap_and_torque_curve);
 	RUN_TEST(test_gear_and_mode_changes_ramp_smoothly);
 	RUN_TEST(test_input_fault_at_boot_suppresses_sensor_fault);
+	RUN_TEST(test_deadline_tick_glitches_do_not_latch_input_fault);
 }

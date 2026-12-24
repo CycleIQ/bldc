@@ -82,17 +82,24 @@ bool ride_state_step(ride_state_t *rs, const params_t *params, const ride_state_
 	bool pas_offered = update_sensor(&rs->pas_seen_good, &rs->pas_bad_ms, &in->pedalling, in->now_ms, tick_ms, false,
 			params->sensor_fault_time_ms);
 	bool torque_offered = update_sensor(&rs->torque_seen_good, &rs->torque_bad_ms, &in->torque_nm, in->now_ms, tick_ms,
-			in->torque_needs_zero, params->sensor_fault_time_ms) &&
+								  in->torque_needs_zero, params->sensor_fault_time_ms) &&
 			in->torque_zero_valid;
-	rs->modes_offered = (uint8_t)((pas_offered ? (1U << MODE_ID_PAS) : 0U) |
-			(torque_offered ? (1U << MODE_ID_TORQUE) : 0U));
+	if (!torque_configured) {
+		rs->torque_seen_needs_zero = false;
+	} else if (in->torque_needs_zero) {
+		rs->torque_seen_needs_zero = true;
+	}
+	rs->modes_offered =
+			(uint8_t)((pas_offered ? (1U << MODE_ID_PAS) : 0U) | (torque_offered ? (1U << MODE_ID_TORQUE) : 0U));
 
 	if (rs->mode_picked) {
 		return false;
 	}
 
 	bool torque_zero_ready = !torque_configured || in->torque_zero_boot_done;
-	bool brake_ok = in->braking.status == SIGNAL_ABSENT || signal_ok(&in->braking, in->now_ms, SIGNAL_MAX_AGE_MS);
+	bool brake_ok = in->braking.status == SIGNAL_ABSENT ||
+			update_sensor(&rs->brake_seen_good, &rs->brake_bad_ms, &in->braking, in->now_ms, tick_ms, false,
+					params->sensor_fault_time_ms);
 	bool preferred_ready = true;
 	if (rs->has_last_mode &&
 			((rs->last_mode == MODE_ID_PAS && pas_configured) ||
@@ -109,16 +116,19 @@ bool ride_state_step(ride_state_t *rs, const params_t *params, const ride_state_
 		return false;
 	}
 
+	bool torque_awaiting_zero = torque_configured && !in->torque_zero_valid && rs->torque_seen_needs_zero &&
+			rs->torque_bad_ms < params->sensor_fault_time_ms;
+
 	rs->mode_picked = true;
 	if (rs->has_last_mode && mode_offered(rs->modes_offered, rs->last_mode)) {
 		rs->mode = rs->last_mode;
 	} else if (mode_offered(rs->modes_offered, MODE_ID_PAS)) {
 		rs->mode = MODE_ID_PAS;
-	} else if (mode_offered(rs->modes_offered, MODE_ID_TORQUE) || in->torque_needs_zero) {
+	} else if (mode_offered(rs->modes_offered, MODE_ID_TORQUE) || torque_awaiting_zero) {
 		rs->mode = MODE_ID_TORQUE;
 	}
 
-	bool no_mode_fault = rs->modes_offered == 0 && !in->torque_needs_zero;
+	bool no_mode_fault = rs->modes_offered == 0 && !torque_awaiting_zero;
 	return !brake_ok || no_mode_fault;
 }
 
@@ -162,10 +172,10 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 		return RIDE_RESULT_APPLIED;
 	case RIDE_REQ_SET_RIDE_MODE:
 		if (req->value == MODE_RIDE_NORMAL) {
+			rs->mountain_window_open = false;
 			if (!perms->allow_normal) {
 				return RIDE_RESULT_NOT_READY;
 			}
-			rs->mountain_window_open = false;
 			rs->ride_mode = MODE_RIDE_NORMAL;
 			return RIDE_RESULT_APPLIED;
 		}

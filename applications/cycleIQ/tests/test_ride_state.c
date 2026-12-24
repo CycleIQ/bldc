@@ -281,13 +281,13 @@ static void test_request_permissions(void) {
 	CHECK(rs.gear == 1);
 	CHECK(req(&rs, RIDE_REQ_SET_MODE, MODE_ID_PAS, boot_perms) == RIDE_RESULT_NOT_READY);
 
-	// Permission hooks denying Mountain and Normal leave state unchanged.
+	// Permission hooks denying Mountain and Normal leave ride_mode unchanged; denied Normal still closes the window.
 	ride_state_init(&rs);
 	ride_permissions_t deny_all = { .ready = false, .allow_mountain = false, .allow_normal = false };
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, deny_all) == RIDE_RESULT_NOT_READY);
 	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && rs.mountain_window_open);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL, deny_all) == RIDE_RESULT_NOT_READY);
-	CHECK(rs.mountain_window_open);
+	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && !rs.mountain_window_open);
 }
 
 static void test_offered_modes_glitch_drop_and_recovery(void) {
@@ -339,10 +339,9 @@ static void test_slow_torque_zero_still_picks_torque(void) {
 	ride_state_init(&rs);
 
 	// PAS ready at t=0, stored_last_mode = TORQUE, torque zero settles at 500 ms (< 1000 ms).
-	ride_state_inputs_t in = { .now_ms = 0,
-		.has_stored_last_mode = true,
-		.stored_last_mode = MODE_ID_TORQUE,
-		.torque_needs_zero = true };
+	ride_state_inputs_t in = {
+		.now_ms = 0, .has_stored_last_mode = true, .stored_last_mode = MODE_ID_TORQUE, .torque_needs_zero = true
+	};
 	signal_update(&in.pedalling, 0.0f, 0);
 	signal_set_invalid(&in.torque_nm, 0);
 
@@ -465,6 +464,36 @@ static void test_input_fault_and_torque_needs_zero(void) {
 	needs_zero.now_ms = p.sensor_fault_time_ms + 1;
 	CHECK(!ride_state_step(&rs, &p, &needs_zero, 1));
 	CHECK(rs.modes_offered == BIT_TORQUE);
+
+	// 6. One-tick glitch on needs_zero or brake on the deadline tick does not latch FAULT_INPUT.
+	ride_state_init(&rs);
+	ride_state_inputs_t glitch = { .now_ms = 0, .torque_needs_zero = true, .torque_zero_boot_done = true };
+	signal_set_invalid(&glitch.torque_nm, 0);
+	signal_update(&glitch.braking, 0.0f, 0);
+	for (uint32_t t = 0; t < p.sensor_fault_time_ms; t++) {
+		refresh_timestamps(&glitch, t);
+		CHECK(!ride_state_step(&rs, &p, &glitch, 1));
+	}
+	glitch.torque_needs_zero = false;
+	signal_set_invalid(&glitch.braking, p.sensor_fault_time_ms);
+	glitch.now_ms = p.sensor_fault_time_ms;
+	CHECK(!ride_state_step(&rs, &p, &glitch, 1));
+	CHECK(rs.mode_picked && rs.mode == MODE_ID_TORQUE && rs.modes_offered == 0);
+
+	// 7. Brake good on tick 0 then bad for the full fault_time still latches FAULT_INPUT.
+	ride_state_init(&rs);
+	ride_state_inputs_t dead_after_t0 = { .now_ms = 0, .torque_needs_zero = true, .torque_zero_boot_done = true };
+	signal_set_invalid(&dead_after_t0.torque_nm, 0);
+	signal_update(&dead_after_t0.braking, 0.0f, 0);
+	CHECK(!ride_state_step(&rs, &p, &dead_after_t0, 1));
+	signal_set_invalid(&dead_after_t0.braking, 1);
+	for (uint32_t t = 1; t < p.sensor_fault_time_ms; t++) {
+		dead_after_t0.now_ms = t;
+		CHECK(!ride_state_step(&rs, &p, &dead_after_t0, 1));
+	}
+	dead_after_t0.now_ms = p.sensor_fault_time_ms;
+	CHECK(ride_state_step(&rs, &p, &dead_after_t0, 1));
+	CHECK(rs.mode_picked);
 }
 
 void run_ride_state_tests(void) {

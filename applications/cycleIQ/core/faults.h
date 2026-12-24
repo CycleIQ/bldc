@@ -1,8 +1,8 @@
 /*
  * faults: latched faults and their log entries (docs/architecture.md,
  * "Limiters and faults"). Any latched fault forces the command to 0, and only
- * BOOT, which zeroes faults_t, clears it. core.c latches FAULT_OUTPUT;
- * faults_step() finds the others.
+ * BOOT, which zeroes faults_t, clears it. core.c latches FAULT_OUTPUT and
+ * FAULT_INPUT; faults_step() finds the others.
  */
 #ifndef CYCLEIQ_CORE_FAULTS_H
 #define CYCLEIQ_CORE_FAULTS_H
