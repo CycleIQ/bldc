@@ -13,7 +13,6 @@ void ride_state_init(ride_state_t *rs) {
 	memset(rs, 0, sizeof(*rs));
 	rs->gear = 1;
 	rs->ride_mode = MODE_RIDE_NORMAL;
-	rs->mountain_window_open = true;
 }
 
 ride_profile_t ride_state_profile(uint8_t region) {
@@ -72,9 +71,13 @@ bool ride_state_step(ride_state_t *rs, const params_t *params, const ride_state_
 	}
 
 	uint32_t uptime_ms = in->now_ms - rs->boot_ms;
+	if (rs->mountain_window == MOUNTAIN_WINDOW_WAITING && in->heartbeat) {
+		rs->mountain_window = MOUNTAIN_WINDOW_OPEN;
+		rs->mountain_window_ms = in->now_ms;
+	}
 	// Latched closed at 5 s so a 49.7-day uint32_t wrap can never reopen it.
-	if (rs->mountain_window_open && uptime_ms >= RIDE_MOUNTAIN_WINDOW_MS) {
-		rs->mountain_window_open = false;
+	if (rs->mountain_window == MOUNTAIN_WINDOW_OPEN && in->now_ms - rs->mountain_window_ms >= RIDE_MOUNTAIN_WINDOW_MS) {
+		rs->mountain_window = MOUNTAIN_WINDOW_CLOSED;
 	}
 
 	bool pas_configured = in->pedalling.status != SIGNAL_ABSENT;
@@ -136,7 +139,7 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 	switch (req->type) {
 	case RIDE_REQ_NONE: return RIDE_RESULT_NONE;
 	case RIDE_REQ_GEAR_UP:
-		rs->mountain_window_open = false;
+		rs->mountain_window = MOUNTAIN_WINDOW_CLOSED;
 		if (!perms->ready) {
 			return RIDE_RESULT_NOT_READY;
 		}
@@ -146,7 +149,7 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 		rs->gear++;
 		return RIDE_RESULT_APPLIED;
 	case RIDE_REQ_GEAR_DOWN:
-		rs->mountain_window_open = false;
+		rs->mountain_window = MOUNTAIN_WINDOW_CLOSED;
 		if (!perms->ready) {
 			return RIDE_RESULT_NOT_READY;
 		}
@@ -156,7 +159,7 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 		rs->gear--;
 		return RIDE_RESULT_APPLIED;
 	case RIDE_REQ_SET_MODE:
-		rs->mountain_window_open = false;
+		rs->mountain_window = MOUNTAIN_WINDOW_CLOSED;
 		if (req->value >= MODE_COUNT) {
 			return RIDE_RESULT_INVALID;
 		}
@@ -172,7 +175,7 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 		return RIDE_RESULT_APPLIED;
 	case RIDE_REQ_SET_RIDE_MODE:
 		if (req->value == MODE_RIDE_NORMAL) {
-			rs->mountain_window_open = false;
+			rs->mountain_window = MOUNTAIN_WINDOW_CLOSED;
 			if (!perms->allow_normal) {
 				return RIDE_RESULT_NOT_READY;
 			}
@@ -183,7 +186,7 @@ ride_result_t ride_state_request(ride_state_t *rs, const ride_request_t *req, co
 			if (!perms->allow_mountain) {
 				return RIDE_RESULT_NOT_READY;
 			}
-			if (!rs->mountain_window_open) {
+			if (rs->mountain_window != MOUNTAIN_WINDOW_OPEN) {
 				return RIDE_RESULT_OUTSIDE_WINDOW;
 			}
 			rs->ride_mode = MODE_RIDE_MOUNTAIN;

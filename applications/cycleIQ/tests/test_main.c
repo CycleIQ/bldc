@@ -8,6 +8,8 @@ int main(void) {
 	run_signal_tests();
 	run_core_tests();
 	run_core_assist_tests();
+	run_core_power_tests();
+	run_power_tests();
 	run_params_tests();
 	run_sampler_tests();
 	run_pin_roles_tests();

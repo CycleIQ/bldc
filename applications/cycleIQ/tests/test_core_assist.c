@@ -1,5 +1,6 @@
 // Scenarios for the assist pipeline in core_step(): pedals in, command out,
-// with VESC's current equation closing the loop.
+// with VESC's current equation closing the loop. The display never goes silent;
+// test_core_power.c covers that.
 #include "test.h"
 
 #include "core/core.h"
@@ -72,7 +73,7 @@ static void step_pas(ride_t *r) {
 static void step_motor(ride_t *r) {
 	core_inputs_t *in = &r->sc.inputs;
 	const core_outputs_t *out = &r->sc.outputs;
-	float phase_a = fminf(out->assist.command_a, r->held_a);
+	float phase_a = fminf(out->phase_current_a, r->held_a);
 	float modulation = 0.8660254f * in->overmod_factor * fabsf(in->duty);
 	// VESC limits the battery current it measures, on every FOC cycle.
 	float battery_a = fminf(phase_a * modulation * (1.0f + r->model_error), out->battery_current_max_a);
@@ -82,7 +83,7 @@ static void step_motor(ride_t *r) {
 }
 
 static void ride_inputs(scenario_t *sc, uint32_t elapsed_ms, void *ctx) {
-	(void)sc;
+	sc->inputs.display_heartbeat = sc->ticks % 100 == 0;
 	(void)elapsed_ms;
 	step_pas(ctx);
 	step_motor(ctx);
@@ -93,8 +94,9 @@ static void ride_check(scenario_t *sc, uint32_t elapsed_ms, void *ctx) {
 	ride_t *r = ctx;
 	const core_outputs_t *out = &sc->outputs;
 	bool cut = out->assist.bound != CORE_BOUND_PHASE && out->assist.bound != CORE_BOUND_BATTERY;
-	bool ok = out->phase_current_a == 0.0f && // not applied yet
-			out->assist.command_a >= 0.0f && out->assist.command_a <= sc->inputs.motor_current_max_a &&
+	bool ready = sc->state.power.state == POWER_READY; // from the second tick or so, for good
+	bool ok = out->phase_current_a == (ready ? out->assist.command_a : 0.0f) && out->assist.command_a >= 0.0f &&
+			out->assist.command_a <= sc->inputs.motor_current_max_a &&
 			out->output_fault == (out->assist.bound == CORE_BOUND_OUTPUT_FAULT) &&
 			(!cut || out->assist.command_a == 0.0f) &&
 			out->battery_current_max_a == ride_state_battery_current_max_a(&sc->state.ride, &r->p);

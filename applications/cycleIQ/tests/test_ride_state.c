@@ -12,7 +12,9 @@ static ride_permissions_t all_allowed(void) {
 }
 
 static ride_state_inputs_t pas_and_torque_inputs(uint32_t now_ms) {
-	ride_state_inputs_t in = { .now_ms = now_ms, .torque_zero_valid = true, .torque_zero_boot_done = true };
+	ride_state_inputs_t in = {
+		.now_ms = now_ms, .heartbeat = true, .torque_zero_valid = true, .torque_zero_boot_done = true
+	};
 	signal_update(&in.pedalling, 0.0f, now_ms);
 	signal_update(&in.torque_nm, 0.0f, now_ms);
 	return in;
@@ -51,7 +53,7 @@ static void test_boot_state_and_regional_profiles(void) {
 	ride_state_init(&rs);
 	CHECK(rs.ride_mode == MODE_RIDE_NORMAL);
 	CHECK(rs.gear == 1);
-	CHECK(rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_WAITING);
 	CHECK(!rs.mode_picked);
 	CHECK(rs.modes_offered == 0);
 	CHECK(!rs.has_last_mode);
@@ -108,24 +110,24 @@ static void test_mountain_window_timing_and_wrap(void) {
 		uint32_t t0 = starts[i];
 		ride_state_inputs_t in = pas_and_torque_inputs(t0);
 		CHECK(!ride_state_step(&rs, &p, &in, 1));
-		CHECK(rs.mountain_window_open);
+		CHECK(rs.mountain_window == MOUNTAIN_WINDOW_OPEN);
 
 		refresh_timestamps(&in, t0 + 4900);
 		ride_state_step(&rs, &p, &in, 1);
-		CHECK(rs.mountain_window_open);
+		CHECK(rs.mountain_window == MOUNTAIN_WINDOW_OPEN);
 		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_APPLIED);
 		CHECK(rs.ride_mode == MODE_RIDE_MOUNTAIN);
 
 		// A second Mountain request while open returns APPLIED.
 		refresh_timestamps(&in, t0 + 4999);
 		ride_state_step(&rs, &p, &in, 1);
-		CHECK(rs.mountain_window_open);
+		CHECK(rs.mountain_window == MOUNTAIN_WINDOW_OPEN);
 		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_APPLIED);
 
 		// At 5000 ms and 5100 ms the window latches closed.
 		refresh_timestamps(&in, t0 + 5000);
 		ride_state_step(&rs, &p, &in, 1);
-		CHECK(!rs.mountain_window_open);
+		CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 
 		refresh_timestamps(&in, t0 + 5100);
@@ -135,12 +137,45 @@ static void test_mountain_window_timing_and_wrap(void) {
 		// After a 49.7-day uint32_t wrap back below 5 s, the window stays closed.
 		refresh_timestamps(&in, t0 + 100);
 		ride_state_step(&rs, &p, &in, 1);
-		CHECK(!rs.mountain_window_open);
+		CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL, perms) == RIDE_RESULT_APPLIED);
 		CHECK(rs.ride_mode == MODE_RIDE_NORMAL);
 		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 		CHECK(rs.ride_mode == MODE_RIDE_NORMAL);
 	}
+}
+
+// The battery can be connected long before the display is switched on.
+static void test_mountain_window_opens_when_the_display_switches_on(void) {
+	params_t p;
+	params_defaults(&p);
+	ride_permissions_t perms = all_allowed();
+	ride_state_t rs;
+	ride_state_init(&rs);
+	ride_state_inputs_t in = pas_and_torque_inputs(0);
+	in.heartbeat = false;
+	for (uint32_t t = 0; t < 30000; t += 100) {
+		refresh_timestamps(&in, t);
+		ride_state_step(&rs, &p, &in, 1);
+		CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
+	}
+	in.heartbeat = true;
+	refresh_timestamps(&in, 30000);
+	ride_state_step(&rs, &p, &in, 1);
+	in.heartbeat = false;
+	refresh_timestamps(&in, 34999);
+	ride_state_step(&rs, &p, &in, 1);
+	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_APPLIED);
+	refresh_timestamps(&in, 35000);
+	ride_state_step(&rs, &p, &in, 1);
+	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
+
+	// A gear command closes it for good, also before the first heartbeat.
+	ride_state_init(&rs);
+	CHECK(req(&rs, RIDE_REQ_GEAR_UP, 0, perms) == RIDE_RESULT_APPLIED);
+	in.heartbeat = true;
+	ride_state_step(&rs, &p, &in, 1);
+	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 }
 
 static void test_mountain_window_closed_by_other_commands(void) {
@@ -154,57 +189,57 @@ static void test_mountain_window_closed_by_other_commands(void) {
 	ride_state_inputs_t in = pas_and_torque_inputs(100);
 	ride_state_step(&rs, &p, &in, 1);
 	CHECK(req(&rs, RIDE_REQ_GEAR_UP, 0, perms) == RIDE_RESULT_APPLIED);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	rs.gear = ASSIST_GEAR_COUNT;
 	CHECK(req(&rs, RIDE_REQ_GEAR_UP, 0, perms) == RIDE_RESULT_AT_LIMIT);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 
 	// Closed by gear down (applied and AT_LIMIT).
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	CHECK(req(&rs, RIDE_REQ_GEAR_DOWN, 0, perms) == RIDE_RESULT_APPLIED);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	rs.gear = 0;
 	CHECK(req(&rs, RIDE_REQ_GEAR_DOWN, 0, perms) == RIDE_RESULT_AT_LIMIT);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	// Closed by set mode: applied, UNAVAILABLE, INVALID and NOT_READY.
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	CHECK(req(&rs, RIDE_REQ_SET_MODE, MODE_ID_TORQUE, perms) == RIDE_RESULT_APPLIED);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	ride_state_init(&rs);
-	ride_state_inputs_t pas_only = { .now_ms = 100 };
+	ride_state_inputs_t pas_only = { .now_ms = 100, .heartbeat = true };
 	signal_update(&pas_only.pedalling, 0.0f, 100);
 	ride_state_step(&rs, &p, &pas_only, 1);
 	CHECK(req(&rs, RIDE_REQ_SET_MODE, MODE_ID_TORQUE, perms) == RIDE_RESULT_UNAVAILABLE);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	CHECK(req(&rs, RIDE_REQ_SET_MODE, MODE_COUNT, perms) == RIDE_RESULT_INVALID);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	ride_permissions_t not_ready = { .ready = false, .allow_mountain = true, .allow_normal = true };
 	CHECK(req(&rs, RIDE_REQ_SET_MODE, MODE_ID_PAS, not_ready) == RIDE_RESULT_NOT_READY);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 
 	// Closed by set_ride_mode(Normal).
 	ride_state_init(&rs);
 	ride_state_step(&rs, &p, &in, 1);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL, perms) == RIDE_RESULT_APPLIED);
-	CHECK(!rs.mountain_window_open);
+	CHECK(rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, perms) == RIDE_RESULT_OUTSIDE_WINDOW);
 }
 
@@ -266,7 +301,9 @@ static void test_request_permissions(void) {
 	ride_state_init(&rs);
 
 	// Before mode pick: ready is false -> gear & set_mode return NOT_READY; Mountain & Normal follow their hooks.
-	ride_state_inputs_t in = { .now_ms = 0, .torque_zero_valid = false, .torque_zero_boot_done = false };
+	ride_state_inputs_t in = {
+		.now_ms = 0, .heartbeat = true, .torque_zero_valid = false, .torque_zero_boot_done = false
+	};
 	signal_update(&in.pedalling, 0.0f, 0);
 	signal_set_invalid(&in.torque_nm, 0);
 	ride_state_step(&rs, &p, &in, 1);
@@ -283,11 +320,12 @@ static void test_request_permissions(void) {
 
 	// Permission hooks denying Mountain and Normal leave ride_mode unchanged; denied Normal still closes the window.
 	ride_state_init(&rs);
+	ride_state_step(&rs, &p, &in, 1);
 	ride_permissions_t deny_all = { .ready = false, .allow_mountain = false, .allow_normal = false };
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN, deny_all) == RIDE_RESULT_NOT_READY);
-	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && rs.mountain_window_open);
+	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && rs.mountain_window == MOUNTAIN_WINDOW_OPEN);
 	CHECK(req(&rs, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL, deny_all) == RIDE_RESULT_NOT_READY);
-	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && !rs.mountain_window_open);
+	CHECK(rs.ride_mode == MODE_RIDE_NORMAL && rs.mountain_window == MOUNTAIN_WINDOW_CLOSED);
 }
 
 static void test_offered_modes_glitch_drop_and_recovery(void) {
@@ -500,6 +538,7 @@ void run_ride_state_tests(void) {
 	RUN_TEST(test_result_numbers_match_protocol);
 	RUN_TEST(test_boot_state_and_regional_profiles);
 	RUN_TEST(test_mountain_window_timing_and_wrap);
+	RUN_TEST(test_mountain_window_opens_when_the_display_switches_on);
 	RUN_TEST(test_mountain_window_closed_by_other_commands);
 	RUN_TEST(test_gear_saturation_and_mode_requests);
 	RUN_TEST(test_request_permissions);

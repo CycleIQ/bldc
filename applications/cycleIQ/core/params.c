@@ -1027,6 +1027,48 @@ const params_meta_t params_meta[PARAMS_COUNT] = {
 		.min_f32 = 0.0f,
 		.max_f32 = 100.0f,
 	},
+	[PARAMS_ID_POWER_HOLD_TIME_MS] = {
+		.id = PARAMS_ID_POWER_HOLD_TIME_MS,
+		.offset = offsetof(params_t, power_hold_time_ms),
+		.name = "power_hold_time_ms",
+		.unit = "ms",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 2000,
+		.max_int = 5000,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_POWER_OFF_TIME_S] = {
+		.id = PARAMS_ID_POWER_OFF_TIME_S,
+		.offset = offsetof(params_t, power_off_time_s),
+		.name = "power_off_time_s",
+		.unit = "s",
+		.type = PARAMS_TYPE_U16,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 10,
+		.max_int = 600,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
+	[PARAMS_ID_LIMP_HOME_GEAR] = {
+		.id = PARAMS_ID_LIMP_HOME_GEAR,
+		.offset = offsetof(params_t, limp_home_gear),
+		.name = "limp_home_gear",
+		.unit = "",
+		.type = PARAMS_TYPE_U8,
+		.access = PARAMS_ACCESS_TUNER,
+		.apply = PARAMS_APPLY_LIVE,
+		.count = 1,
+		.min_int = 0,
+		.max_int = 5,
+		.min_f32 = 0.0f,
+		.max_f32 = 0.0f,
+	},
 };
 
 static const params_t defaults = {
@@ -1129,6 +1171,9 @@ static const params_t defaults = {
 	.stuck_torque_time_ms = 5000,
 	.stuck_torque_spread_nm = 2.0f,
 	.mountain_speed_limit_kph = 0.0f,
+	.power_hold_time_ms = 3000,
+	.power_off_time_s = 60,
+	.limp_home_gear = 0,
 };
 
 void params_defaults(params_t *p) {

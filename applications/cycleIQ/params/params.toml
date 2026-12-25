@@ -846,3 +846,38 @@ default = 0.0
 access = "tuner"
 apply = "live"
 description = "Mountain: assist speed limit (0 means no limit)"
+
+# Power states (docs/architecture.md, "Top-level state machine"). core/power.c reads them.
+[[param]]
+name = "power_hold_time_ms"
+type = "u16"
+unit = "ms"
+min = 2000
+max = 5000
+default = 3000
+access = "tuner"
+apply = "live"
+description = "Display silent: assist goes on this long after the heartbeat goes stale"
+
+# min is above the longest hold, so HOLD always ends in DEGRADED.
+[[param]]
+name = "power_off_time_s"
+type = "u16"
+unit = "s"
+min = 10
+max = 600
+default = 60
+access = "tuner"
+apply = "live"
+description = "Display silent: OFF this long after the last heartbeat"
+
+[[param]]
+name = "limp_home_gear"
+type = "u8"
+unit = ""
+min = 0
+max = 5
+default = 0
+access = "tuner"
+apply = "live"
+description = "Display silent after the hold time: assist at most this gear's currents; 0 is no assist"

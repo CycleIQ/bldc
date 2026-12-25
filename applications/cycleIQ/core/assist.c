@@ -27,6 +27,17 @@ assist_gear_t assist_gear(const params_t *params, mode_id_t mode, mode_ride_t ri
 	return table_gear(params, mode, ride, gear - 1);
 }
 
+// fminf() would return the cap for a NaN.
+static float cap(float current_a, float max_a) {
+	return current_a > max_a ? max_a : current_a;
+}
+
+assist_gear_t assist_gear_at_most(assist_gear_t gear, const assist_gear_t *max) {
+	gear.target.phase_a = cap(gear.target.phase_a, max->target.phase_a);
+	gear.target.battery_a = cap(gear.target.battery_a, max->target.battery_a);
+	return gear;
+}
+
 float assist_fade(float speed_kph, float limit_kph) {
 	float fade = (limit_kph - speed_kph) / ASSIST_FADE_KPH;
 	if (fade < 0.0f) {
@@ -43,11 +54,6 @@ static float ramp(float now_a, float target_a, float max_up_a, float max_down_a)
 		step_a = -max_down_a;
 	}
 	return now_a + step_a;
-}
-
-// fminf() would return the cap for a NaN.
-static float cap(float current_a, float max_a) {
-	return current_a > max_a ? max_a : current_a;
 }
 
 bool assist_step(assist_currents_t *ramped, const assist_gear_t *gear, float scale, const assist_currents_t *caps,

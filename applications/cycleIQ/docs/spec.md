@@ -27,8 +27,8 @@ Mid-drive motors come later.
   Locked values change only through an explicit unlock, and never while the
   bike is moving.
 - **Mountain** has its own gear tables and its own speed limit, which can be
-  "none". It is unlocked only by the display's boot combo, is enforced by the
-  ESC, and never persists ([ADR 0009](https://github.com/CycleIQ/.github/blob/main/docs/adr/0009-mountain-mode-boot-combo-only.md)).
+  "none". It is unlocked only by the display's boot combo, within 5 s of the
+  display switching on, is enforced by the ESC, and never persists ([ADR 0009](https://github.com/CycleIQ/.github/blob/main/docs/adr/0009-mountain-mode-boot-combo-only.md)).
 - Thermal, battery and hardware limits apply in both.
 - Coasting above the speed limit is always allowed; the limit only removes
   assist.
@@ -205,14 +205,14 @@ loses power on its own.
     mode is saved;
   - the gate driver is disabled, telemetry stops, and the MCU enters low
     power (it wakes on CAN or polls slowly);
-  - the next display frame is a fresh boot: Normal, last mode, gear 1, a new
+  - the next display heartbeat is a fresh boot: Normal, last mode, gear 1, a new
     boot ID, and the startup self-test.
 - **Display silent:**
   - For 2–5 s assist works as normal with the gear and mode frozen (this covers
     a display reboot). The brake, stopping pedalling, limiters and faults act as
     always.
-  - Then assist goes to zero. A configurable limp-home level (default off) can
-    hold a fixed gear instead.
+  - Then assist goes to zero. A configurable limp-home gear (default off) can
+    keep assist on instead, never with more current than the selected gear.
   - If the display comes back before OFF, assist ramps up again in the same gear
     and mode.
   - After about 60 s of silence, the ESC enters OFF, also with a fault latched.

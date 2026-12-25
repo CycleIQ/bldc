@@ -35,6 +35,13 @@ typedef enum {
 	RIDE_REQ_SET_RIDE_MODE,
 } ride_req_type_t;
 
+// Opens once, when the display switches on (its first heartbeat since BOOT), and never reopens.
+typedef enum {
+	MOUNTAIN_WINDOW_WAITING = 0,
+	MOUNTAIN_WINDOW_OPEN,
+	MOUNTAIN_WINDOW_CLOSED,
+} mountain_window_t;
+
 typedef struct {
 	ride_req_type_t type;
 	uint8_t value; // mode_id_t for SET_MODE, mode_ride_t for SET_RIDE_MODE
@@ -58,12 +65,13 @@ typedef struct {
 	mode_ride_t ride_mode; // MODE_RIDE_NORMAL at BOOT
 	uint8_t modes_offered; // bitmask: 1 << mode_id_t
 	bool mode_picked;      // startup mode pick has run
-	bool mountain_window_open;
+	mountain_window_t mountain_window;
 	bool has_last_mode; // from stored_last_mode; updated only on an accepted set_mode
 	mode_id_t last_mode;
 	// Internal.
 	bool started;
 	uint32_t boot_ms;
+	uint32_t mountain_window_ms; // when it opened
 	bool pas_seen_good;
 	bool torque_seen_good;
 	bool torque_seen_needs_zero;
@@ -75,6 +83,7 @@ typedef struct {
 
 typedef struct {
 	uint32_t now_ms;
+	bool heartbeat; // a valid one from the display arrived this tick
 	signal_f32_t pedalling;
 	signal_f32_t torque_nm;
 	bool torque_zero_valid;

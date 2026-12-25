@@ -99,6 +99,9 @@ typedef enum {
 	PARAMS_ID_STUCK_TORQUE_TIME_MS,
 	PARAMS_ID_STUCK_TORQUE_SPREAD_NM,
 	PARAMS_ID_MOUNTAIN_SPEED_LIMIT_KPH,
+	PARAMS_ID_POWER_HOLD_TIME_MS,
+	PARAMS_ID_POWER_OFF_TIME_S,
+	PARAMS_ID_LIMP_HOME_GEAR,
 	PARAMS_COUNT,
 } params_id_t;
 
@@ -480,6 +483,18 @@ typedef struct {
 	// Mountain: assist speed limit (0 means no limit) [km/h]
 	// range 0..100, default 0, access tuner, apply live
 	float mountain_speed_limit_kph;
+
+	// Display silent: assist goes on this long after the heartbeat goes stale [ms]
+	// range 2000..5000, default 3000, access tuner, apply live
+	uint16_t power_hold_time_ms;
+
+	// Display silent: OFF this long after the last heartbeat [s]
+	// range 10..600, default 60, access tuner, apply live
+	uint16_t power_off_time_s;
+
+	// Display silent after the hold time: assist at most this gear's currents; 0 is no assist
+	// range 0..5, default 0, access tuner, apply live
+	uint8_t limp_home_gear;
 } params_t;
 
 typedef struct {

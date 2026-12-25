@@ -25,9 +25,9 @@ and this file gets fixed.
   past about 600 lines gets an issue to split it.
 - **Nothing ahead of its use.** Code lands with its caller in the firmware, and
   an abstraction with its second user. New work extends the path from pedal to
-  motor. Wired in doesn't mean driving: `core_step()` keeps commanding 0 A until
-  the cuts, faults, thermal and low-voltage limiters and the display heartbeat
-  are in place. Stall and traction limiting may follow.
+  motor. Wired in doesn't mean driving: `core_step()` applies the command only
+  while the [power state](#top-level-state-machine-power) allows it, which takes
+  a display heartbeat.
 - **Validate once, at the boundary.** Parameters are validated as a whole
   before use, and a failure blocks drive. Modules then trust them: `core/` has
   no parameter range checks, and no NULL checks on pointers our own code always
@@ -53,11 +53,12 @@ New code follows the principles above. These parts don't yet:
 - The bike's own parameters aren't stored yet. BOOT builds them from the
   defaults, with `hub_effective_pole_pairs` and `battery_cells` set from the
   board's motor settings (CycleIQ/bldc#57).
-- The assist command is worked out, checked and shown by `cycleiq_status`, but
-  not applied: `phase_current_a` stays 0 until the power states are in
-  (CycleIQ/bldc#47).
-- Stall and traction limiting don't exist yet. They follow the power states
-  (CycleIQ/bldc#51).
+- The display's heartbeat and OFF don't arrive over CAN yet, so the ESC never
+  leaves DEGRADED for READY and the motor stays off (CycleIQ/bldc#62). In OFF,
+  the gate driver stays on, the control thread stays at 1 kHz, and only an app
+  restart gets out of it.
+- The boot id starts again at 1 after a power loss (CycleIQ/bldc#54).
+- Stall and traction limiting don't exist yet (CycleIQ/bldc#51).
 - Nothing latches the Hall fault (CycleIQ/bldc#49) yet, and the fault log is
   lost at BOOT (CycleIQ/bldc#56).
 - Display requests don't arrive over CAN yet (CycleIQ/bldc#60) and the last mode
@@ -156,21 +157,22 @@ CAN mailboxes ──────────────────────
 Inside `core_step`, in order:
 
 1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
-   heartbeat), validated by `cycleiq-protocol`'s readers.
+   heartbeat), validated by `cycleiq-protocol`'s readers. In OFF, a heartbeat
+   resets the whole state here (BOOT), before anything else runs.
 2. Sensors to signals: `can_sensors`, `pas`, `torque`, `wheel`,
    `brake`, `motor_temp`.
 3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
 4. `power`: state machine transitions; `selftest` while in SELFTEST.
 5. `faults`: detection and latching.
-6. Assist (in READY and HOLD, and at the limp-home gear in DEGRADED): `modes`
-   gives `f`, then `assist` applies gear targets and the speed fade and ramps
-   them. When walk is active, `walk` gives the targets instead. The caps apply
+6. Assist (in every power state; step 11 decides whether it is applied):
+   `modes` gives `f`, then `assist` applies gear targets, in DEGRADED limited to
+   the limp-home gear's, and the speed fade and ramps them. When walk is active, `walk` gives the targets instead. The caps apply
    to both.
 7. `limiters`: scale the ramped targets; the lowest is the assist-limited
    reason.
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
-9. Cuts: brake, maximum cadence, faults, OFF, waiting for startup mode pick
+9. Cuts: brake, maximum cadence, faults, waiting for startup mode pick
    (`CORE_BOUND_NOT_READY`) and the drive gate force 0 without
    the ramp, and reset the ramp and the loop. They are checked before steps 6
    and 8, so a tick with a cut skips them; `limiters` (step 7) still runs on
@@ -190,7 +192,10 @@ Inside `core_step`, in order:
     loop, and zeroes any non-finite or negative limiter scale while preserving
     finite held deratings, so a NaN can't persist and a fault never moves
     towards more assist. `modes`, `assist`, `limiters` and `batt_limit` pass a
-    NaN on instead of clamping it, so that it gets here.
+    NaN on instead of clamping it, so that it gets here. The checked command is
+    applied only while the power state allows assist, otherwise 0. The bench can
+    so see the command without a display. When assist becomes allowed, the ramp
+    and the loop restart from 0.
 
 ## Signals
 
@@ -365,7 +370,7 @@ Per-gear battery current is the app's job:
     `torque_filter_ms`, the smoothed torque would hide the strokes and stay high
     after the rider stops.
   - The time restarts when the rider pedals or torque drops. It only pauses while
-    assist is off, so waiting at the lights doesn't count and tapping the brake
+    no current is applied, so waiting at the lights doesn't count and tapping the brake
     doesn't hide a stuck sensor.
 - **A bad sensor reading isn't a fault yet.** After startup mode pick, it
   latches `FAULT_SENSOR` after 1 s (default) without a good reading (suppressed
@@ -394,7 +399,8 @@ Per-gear battery current is the app's job:
 ```
 BOOT → SELFTEST → READY ⇄ HOLD → DEGRADED → OFF
                     ▲                         │
-                    └──── next display frame ─┘ (via BOOT)
+                    └───── next heartbeat ────┘ (via BOOT)
+SELFTEST ends in READY, HOLD or DEGRADED, by how long the display has been silent
 display heartbeat back in HOLD or DEGRADED: READY, same gear and mode
 OFF command: from any state, also with a fault latched
 ```
@@ -404,8 +410,8 @@ OFF command: from any state, also with a fault latched
 | BOOT | 0 | new boot ID; Normal, gear 1; structural parameters applied |
 | SELFTEST | 0 | torque zero, first sensor reading, Hall sanity; the mode is picked when it ends (see [Self-test](#self-test)) |
 | READY | yes | the only state that accepts gear and mode commands |
-| HOLD | yes | display silent up to the hold time (default 3 s); gear and mode frozen, walk already dropped |
-| DEGRADED | 0 or limp-home | display still silent; OFF after about 60 s |
+| HOLD | yes | heartbeat stale (300 ms) for up to the hold time (default 3 s); gear and mode frozen, walk already dropped |
+| DEGRADED | 0 or limp-home | display still silent; OFF 60 s (default) after the last heartbeat, or after BOOT |
 | OFF | 0 | gate driver off, no telemetry, state saved; quiet, not MCU STOP mode |
 
 - **FAULT isn't a state.** A latched fault forces 0 whatever the state, and the
@@ -413,12 +419,18 @@ OFF command: from any state, also with a fault latched
   running underneath, so a fault with a silent display still reaches OFF.
 - **No heartbeat since BOOT:** the self-test leads to DEGRADED, with no assist
   even with limp-home on, then OFF.
+- **Limp-home** (`limp_home_gear`, off by default) never adds current: each
+  target is the lower of that gear's and the selected gear's, so gear 0 stays 0.
+  Without it, DEGRADED cuts at once, without the ramp.
 - The **OFF command** from the display reaches OFF from any state. It cuts
   without the ramp and saves state.
 - An **app restart** by VESC (`app_custom_stop`/`start`) counts as BOOT, after
   saving state as at OFF.
-- **Mountain** is accepted only in the first 5 s after BOOT and before any
-  other ride or gear command (ADR 0009). It never persists and clears at OFF.
+- **Mountain** is accepted only in the first 5 s after the display switches on
+  and before any other ride or gear command (ADR 0009). Switching on is the
+  first heartbeat since BOOT, because the battery can be connected long before.
+  A display that comes back after a silence doesn't reopen the window. Mountain
+  never persists and clears at OFF.
 - The table is pure and every transition has a scenario test.
 - True MCU low power (STOP mode, wake on CAN) is a later issue, once the
   board's standby current is measured. It would likely need upstream edits.
@@ -758,7 +770,7 @@ These come from this design. Each goes through its own issue in its own repo.
   capability table and role config, and the new assist-limited reasons (motor
   temperature unknown, wheel sensor lost).
 - **`peak`**: send the heartbeat, repeat the walk frame while held, and send
-  the Mountain request in the boot window.
+  the Mountain request in its window.
 - **`CycleIQ/.github`**: [ADR 0011](https://github.com/CycleIQ/.github/blob/main/docs/adr/0011-esc-display-liveness-handshake-and-power.md)
   records what the display relies on (heartbeat, info frame, OFF, the
   Mountain window) and amends ADR 0008: the ESC owns SoC.
