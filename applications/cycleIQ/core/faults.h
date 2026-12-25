@@ -61,7 +61,7 @@ typedef struct {
 	uint32_t now_ms;
 	mode_id_t mode;
 	bool check_sensors; // false before startup mode pick completes
-	bool assisting;     // the last tick's command was above 0
+	bool assisting;     // the last tick applied current
 	signal_f32_t pedalling;
 	signal_f32_t torque_nm;
 	float raw_torque_nm;      // unsmoothed; good when torque_nm is

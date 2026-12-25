@@ -38,6 +38,9 @@ typedef struct {
 	uint32_t uptime_ms;
 	bool drive_allowed;
 	core_assist_t assist;
+	power_t power;
+	bool assist_allowed;
+	power_state_t power_state;
 	ride_state_t ride;
 	faults_t faults;
 	signal_f32_t motor_temp_c;
@@ -83,6 +86,7 @@ void app_custom_start(void) {
 	params_defaults(&own_params);
 	own_params.hub_effective_pole_pairs = 0.5f * MCCONF_SI_MOTOR_POLES * MCCONF_SI_GEAR_RATIO;
 	own_params.battery_cells = MCCONF_SI_BATTERY_CELLS;
+	core_inputs.previous_boot_id = core_state.power.boot_id; // 0 after a power loss, until storage (#54)
 	core_inputs.params = &params;
 	core_inputs.invalid_param = core_load_params(&params, &own_params);
 	hal_sampler_start(&params);
@@ -125,6 +129,9 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.uptime_ms = now_ms;
 	stats.drive_allowed = core_drive_allowed(&core_inputs);
 	stats.assist = core_outputs.assist;
+	stats.power = core_state.power;
+	stats.assist_allowed = core_state.assist_allowed;
+	stats.power_state = core_outputs.power_state;
 	stats.ride = core_state.ride;
 	stats.faults = core_state.faults;
 	stats.motor_temp_c = core_state.motor_temp_c;
@@ -205,6 +212,19 @@ static const char *bound_name(core_bound_t bound) {
 		[CORE_BOUND_SPEED] = "an unknown speed",
 	};
 	return names[bound];
+}
+
+static const char *power_name(power_state_t state) {
+	static const char *const names[POWER_STATE_COUNT] = {
+		[POWER_BOOT] = "BOOT",
+		[POWER_SELFTEST] = "SELFTEST",
+		[POWER_READY] = "READY",
+		[POWER_HOLD] = "HOLD",
+		[POWER_DEGRADED] = "DEGRADED",
+		[POWER_FAULT] = "FAULT",
+		[POWER_OFF] = "OFF",
+	};
+	return names[state];
 }
 
 static const char *reason_name(limit_reason_t reason) {
@@ -290,6 +310,9 @@ static void terminal_status(int argc, const char **argv) {
 				"  params:     INVALID %s: drive is blocked, the defaults are loaded", params_meta[invalid].name);
 	}
 	commands_printf("  drive:      %s", s.drive_allowed ? "allowed" : "blocked");
+	commands_printf("  power:      %s%s, boot id %u, display %s", power_name(s.power.state),
+			s.power_state == POWER_FAULT ? " (reported as FAULT)" : "", (unsigned)s.power.boot_id,
+			s.power.display_seen ? "heard since BOOT" : "not heard since BOOT");
 	commands_printf("  ride:       %s, gear %u, mode %s (offered: %s)",
 			s.ride.ride_mode == MODE_RIDE_MOUNTAIN ? "Mountain" : "Normal", (unsigned)s.ride.gear,
 			s.ride.mode_picked ? mode_name(s.ride.mode) : "waiting for mode pick",
@@ -309,8 +332,8 @@ static void terminal_status(int argc, const char **argv) {
 			(double)(s.battery_voltage_v / (float)params.battery_cells), (double)s.battery_voltage_v,
 			(unsigned)params.battery_cells);
 	print_faults(&s.faults);
-	commands_printf("  command:    %.1f A phase (not applied), set by %s", (double)s.assist.command_a,
-			bound_name(s.assist.bound));
+	commands_printf("  command:    %.1f A phase (%s), set by %s", (double)s.assist.command_a,
+			s.assist_allowed ? "applied" : "not applied in this power state", bound_name(s.assist.bound));
 
 	hal_sampler_stats_t is;
 	hal_sampler_get_stats(&is);

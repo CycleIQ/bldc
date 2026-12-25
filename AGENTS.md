@@ -14,8 +14,9 @@ through [`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol). The
 default branch is `master`.
 
 The app starts from scratch: `applications/app_cycleiq.c` runs the 1 kHz
-control tick, which works out an assist command and shows it in `cycleiq_status`
-but doesn't apply it yet, so the motor stays off. Build it up as [App design](#app-design) describes; the
+control tick, which works out an assist command, shows it in `cycleiq_status` and
+applies it only once the display has been heard. Its heartbeat doesn't arrive over
+CAN yet, so the motor stays off. Build it up as [App design](#app-design) describes; the
 previous app (tag `v1.0.0`) is history, not a template.
 
 ## Where code goes
@@ -61,8 +62,8 @@ capture, configuration) is in
   the sampler. Sensor modules get named inputs (`core/inputs.h`). Use plain
   structs and functions: no abstraction before its second user, and no code
   without a caller in the firmware. New work extends the path from pedal to
-  motor, but the command stays 0 A until the cuts, faults, thermal and low-voltage
-  limiters and display heartbeat are in place.
+  motor. The command reaches the motor only through `power`'s gate in
+  `core_step()`.
 - **Validate once, at the boundary.** Parameters are validated as a whole
   before use, and a failure blocks drive. Inside `core/` modules trust them:
   no parameter range checks, and no NULL checks on pointers our own code

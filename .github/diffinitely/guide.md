@@ -23,11 +23,11 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
   "blocking" finding costs a round trip; a missed motor bug costs much more.
 - Review what the PR runs today, in firmware or in host tests. A risk that
   depends on how a later PR might use this code (for example a drive path
-  while the command is always 0 A) goes in the agent notes, not in a
+  while no display heartbeat reaches the app) goes in the agent notes, not in a
   finding.
 - Code this PR adds that nothing in the firmware calls is itself a
-  `should-fix`: wire it in (the command stays 0 A until the safety chain is
-  complete, `architecture.md` "Principles") or leave it out. A real defect in it (fail safe,
+  `should-fix`: wire it in (the motor stays off without a display heartbeat,
+  `architecture.md` "Principles") or leave it out. A real defect in it (fail safe,
   clamping, NaN, units) is still a finding.
 - Don't ask for checks the architecture leaves out: parameter range checks
   inside `core/`, or NULL checks on pointers our own code always passes

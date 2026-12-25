@@ -31,6 +31,9 @@ typedef struct {
 // gear is 0..ASSIST_GEAR_COUNT. Gear 0 ramps down at gear 1's rate.
 assist_gear_t assist_gear(const params_t *params, mode_id_t mode, mode_ride_t ride, uint8_t gear);
 
+// gear with each target lowered to max's where that is lower, so it never adds current.
+assist_gear_t assist_gear_at_most(assist_gear_t gear, const assist_gear_t *max);
+
 // 1 up to ASSIST_FADE_KPH below the limit, then linear to 0 at the limit.
 float assist_fade(float speed_kph, float limit_kph);
 

@@ -48,6 +48,13 @@ void core_init(core_state_t *state) {
 	limiters_init(&state->limiters);
 }
 
+// OFF to BOOT: only the boot id survives, so that the next one differs.
+static void reboot(core_state_t *state) {
+	uint16_t boot_id = state->power.boot_id;
+	core_init(state);
+	state->power.boot_id = boot_id;
+}
+
 // A configured CAN torque sensor replaces the PAS here.
 static const signal_f32_t *torque_cadence(const core_state_t *state) {
 	return state->can.torque_v.status != SIGNAL_ABSENT ? &state->can.cadence_rpm : &state->pas.cadence_rpm;
@@ -209,7 +216,12 @@ static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *i
 		scale = out.f * fade;
 	}
 
-	assist_gear_t gear = assist_gear(in->params, state->ride.mode, state->ride.ride_mode, state->ride.gear);
+	const ride_state_t *ride = &state->ride;
+	assist_gear_t gear = assist_gear(in->params, ride->mode, ride->ride_mode, ride->gear);
+	if (power_limp_home(&state->power, in->params)) {
+		assist_gear_t limp_home = assist_gear(in->params, ride->mode, ride->ride_mode, in->params->limp_home_gear);
+		gear = assist_gear_at_most(gear, &limp_home);
+	}
 	assist_currents_t caps = { .phase_a = in->motor_current_max_a, .battery_a = battery_current_max_a };
 	bool battery_capped = assist_step(&state->ramped, &gear, scale, &caps, TICK_S);
 	assist_currents_t limited = {
@@ -244,8 +256,19 @@ static core_assist_t assist_pipeline(core_state_t *state, const core_inputs_t *i
 	return out;
 }
 
+// Protocol v1, "When the ESC accepts a command".
+static ride_permissions_t ride_permissions(power_state_t state) {
+	bool starting = state == POWER_BOOT || state == POWER_SELFTEST;
+	return (ride_permissions_t){ .ready = state == POWER_READY,
+		.allow_mountain = starting || state == POWER_READY,
+		.allow_normal = state != POWER_OFF };
+}
+
 void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t *outputs) {
 	memset(outputs, 0, sizeof(*outputs));
+	if (power_wakes(&state->power, inputs->display_heartbeat, inputs->display_off)) {
+		reboot(state);
+	}
 
 	sensors_step(state, inputs);
 	speed_step(&state->speed, inputs->params, inputs->erpm, &state->wheel, inputs->now_ms);
@@ -256,6 +279,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 			motor_temp_override_c(&state->motor_temp_c, inputs->params, inputs->now_ms, inputs->motor_cutoff_c);
 
 	ride_state_inputs_t ride_in = { .now_ms = inputs->now_ms,
+		.heartbeat = inputs->display_heartbeat,
 		.pedalling = state->pas.pedalling,
 		.torque_nm = state->torque.torque_nm,
 		.torque_zero_valid = state->torque.zero.zero_valid,
@@ -268,7 +292,20 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 		fault_snapshot_t snapshot = fault_snapshot(state, inputs);
 		faults_latch(&state->faults, FAULT_INPUT, &snapshot);
 	}
-	ride_permissions_t perms = { .ready = state->ride.mode_picked, .allow_mountain = true, .allow_normal = true };
+
+	power_inputs_t power_in = { .now_ms = inputs->now_ms,
+		.heartbeat = inputs->display_heartbeat,
+		.off = inputs->display_off,
+		.selftest_done = state->ride.mode_picked,
+		.previous_boot_id = inputs->previous_boot_id };
+	outputs->save_state = power_step(&state->power, inputs->params, &power_in);
+	bool allowed = power_allows_assist(&state->power, inputs->params);
+	if (allowed && !state->assist_allowed) {
+		reset_assist(state); // the unapplied command may be at full current
+	}
+	state->assist_allowed = allowed;
+
+	ride_permissions_t perms = ride_permissions(state->power.state);
 	outputs->ride_result = ride_state_request(&state->ride, &inputs->ride_request, &perms);
 
 	outputs->battery_current_max_a = ride_state_battery_current_max_a(&state->ride, inputs->params);
@@ -278,7 +315,9 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 		fault_snapshot_t snapshot = fault_snapshot(state, inputs);
 		faults_latch(&state->faults, FAULT_OUTPUT, &snapshot);
 	}
-	state->assisting = outputs->assist.command_a > 0.0f;
+	outputs->phase_current_a = allowed ? outputs->assist.command_a : 0.0f;
+	outputs->power_state = power_reported_state(&state->power, state->faults.bits != 0);
+	state->assisting = outputs->phase_current_a > 0.0f;
 }
 
 bool core_drive_allowed(const core_inputs_t *inputs) {

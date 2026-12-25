@@ -5,9 +5,10 @@
  * once per tick (1 kHz) and applies the core_outputs_t it gets back. Nothing
  * here touches hardware, VESC or ChibiOS; all state lives in core_state_t.
  *
- * The assist command is worked out, checked and reported, but not applied:
- * phase_current_a stays 0 until the power states are in (CycleIQ/bldc#47).
- * Stall and traction limiting don't exist yet (CycleIQ/bldc#51).
+ * The assist command is worked out, checked and reported on every tick, but
+ * applied (phase_current_a) only while power allows it, so the bench can see it
+ * without a display. Stall and traction limiting don't exist yet
+ * (CycleIQ/bldc#51).
  *
  * Output check: a command above motor_current_max_a is a fault, not clamped,
  * because the caps already hold it there, so it can only come from a bug.
@@ -35,6 +36,7 @@
 #include "limiters.h"
 #include "params.h"
 #include "pas.h"
+#include "power.h"
 #include "ride_state.h"
 #include "speed.h"
 #include "torque.h"
@@ -72,6 +74,9 @@ typedef struct {
 	bool has_stored_last_mode;  // boot snapshot, false until storage (#54)
 	mode_id_t stored_last_mode;
 	ride_request_t ride_request; // display command this tick (zero-init = none, #60)
+	bool display_heartbeat;      // a valid heartbeat arrived this tick (#62)
+	bool display_off;            // an OFF arrived this tick (#62)
+	uint16_t previous_boot_id;   // the last BOOT's before this start; 0 if unknown
 	sensor_inputs_t sensors;
 } core_inputs_t;
 
@@ -82,7 +87,7 @@ typedef enum {
 	CORE_BOUND_BATTERY,
 	// Cuts: the command is 0, and the ramp and the battery loop reset.
 	CORE_BOUND_FAULT,      // latched
-	CORE_BOUND_VESC_FAULT, // active, latched or not
+	CORE_BOUND_VESC_FAULT, // active, one that doesn't latch
 	CORE_BOUND_DRIVE_GATE,
 	CORE_BOUND_NOT_READY, // waiting for startup mode pick
 	CORE_BOUND_BRAKE,
@@ -111,14 +116,18 @@ typedef struct {
 	float battery_current_max_a; // for VESC's l_in_current_max
 	ride_result_t ride_result;   // result of inputs->ride_request
 	core_assist_t assist;
-	float phase_current_a; // motor phase current to apply
+	power_state_t power_state;
+	bool save_state;       // entered OFF this tick
+	float phase_current_a; // motor phase current to apply: assist.command_a, or 0 while power allows no assist
 	bool output_fault;     // this tick's command failed the output check and became 0
 } core_outputs_t;
 
 typedef struct {
 	faults_t faults;
 	ride_state_t ride;
-	bool assisting;          // the last tick's command was above 0
+	power_t power;
+	bool assist_allowed;     // by power, on the last tick
+	bool assisting;          // the last tick applied current
 	can_torque_sensor_t can; // step 2 sensor signals
 	pas_t pas;
 	torque_t torque;
