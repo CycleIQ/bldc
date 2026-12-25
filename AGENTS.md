@@ -15,8 +15,8 @@ default branch is `master`.
 
 The app starts from scratch: `applications/app_cycleiq.c` runs the 1 kHz
 control tick, which works out an assist command, shows it in `cycleiq_status` and
-applies it only once the display has been heard. Its heartbeat doesn't arrive over
-CAN yet, so the motor stays off. Build it up as [App design](#app-design) describes; the
+applies it only in a power state that allows assist. That takes a display
+heartbeat, which doesn't arrive over CAN yet, so the motor stays off. Build it up as [App design](#app-design) describes; the
 previous app (tag `v1.0.0`) is history, not a template.
 
 ## Where code goes

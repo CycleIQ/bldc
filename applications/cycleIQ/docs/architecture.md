@@ -399,7 +399,8 @@ Per-gear battery current is the app's job:
 ```
 BOOT → SELFTEST → READY ⇄ HOLD → DEGRADED → OFF
                     ▲                         │
-                    └──── next display frame ─┘ (via BOOT)
+                    └───── next heartbeat ────┘ (via BOOT)
+SELFTEST ends in READY, HOLD or DEGRADED, by how long the display has been silent
 display heartbeat back in HOLD or DEGRADED: READY, same gear and mode
 OFF command: from any state, also with a fault latched
 ```

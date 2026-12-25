@@ -22,8 +22,8 @@ every claim against the source in the checkout (`hwconf/`, `motor/`,
 - If you are not sure, say so and mark the finding uncertain. A wrong
   "blocking" finding costs a round trip; a missed motor bug costs much more.
 - Review what the PR runs today, in firmware or in host tests. A risk that
-  depends on how a later PR might use this code (for example a drive path
-  while no display heartbeat reaches the app) goes in the agent notes, not in a
+  depends on how a later PR might use this code (for example how
+  `hal/` will feed an input that nothing sets yet) goes in the agent notes, not in a
   finding.
 - Code this PR adds that nothing in the firmware calls is itself a
   `should-fix`: wire it in (the motor stays off without a display heartbeat,

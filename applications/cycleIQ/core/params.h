@@ -492,7 +492,7 @@ typedef struct {
 	// range 10..600, default 60, access tuner, apply live
 	uint16_t power_off_time_s;
 
-	// Display silent after the hold time: highest gear that still assists; 0 is no assist
+	// Display silent after the hold time: assist at most this gear's currents; 0 is no assist
 	// range 0..5, default 0, access tuner, apply live
 	uint8_t limp_home_gear;
 } params_t;

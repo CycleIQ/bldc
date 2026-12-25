@@ -41,6 +41,9 @@ bool power_step(power_t *power, const params_t *params, const power_inputs_t *in
 	if (power->state == POWER_BOOT) {
 		power->state = POWER_SELFTEST;
 	}
+	if (power->state == POWER_DEGRADED && !in->heartbeat) {
+		return false; // a longer hold time set meanwhile must not bring assist back
+	}
 	if (power->state != POWER_SELFTEST || in->selftest_done) {
 		power->state = state_for_display(power->display_seen, silent_for_ms, params->power_hold_time_ms);
 	}

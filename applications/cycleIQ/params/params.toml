@@ -880,4 +880,4 @@ max = 5
 default = 0
 access = "tuner"
 apply = "live"
-description = "Display silent after the hold time: highest gear that still assists; 0 is no assist"
+description = "Display silent after the hold time: assist at most this gear's currents; 0 is no assist"

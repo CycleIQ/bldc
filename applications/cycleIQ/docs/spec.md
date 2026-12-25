@@ -205,7 +205,7 @@ loses power on its own.
     mode is saved;
   - the gate driver is disabled, telemetry stops, and the MCU enters low
     power (it wakes on CAN or polls slowly);
-  - the next display frame is a fresh boot: Normal, last mode, gear 1, a new
+  - the next display heartbeat is a fresh boot: Normal, last mode, gear 1, a new
     boot ID, and the startup self-test.
 - **Display silent:**
   - For 2–5 s assist works as normal with the gear and mode frozen (this covers

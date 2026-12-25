@@ -56,6 +56,39 @@ static void test_boot_waits_for_the_selftest(void) {
 	}
 }
 
+// The display can go silent while the self-test runs.
+static void test_selftest_ends_in_the_state_for_the_silence(void) {
+	const struct {
+		uint32_t silent_ms;
+		power_state_t state;
+		bool assist;
+	} cases[] = { { 299, POWER_READY, true }, { 300, POWER_HOLD, true }, { 3299, POWER_HOLD, true },
+		{ 3300, POWER_DEGRADED, false } };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		rig_t r;
+		rig_init(&r, 0);
+		tick(&r, true, false);
+		silent(&r, cases[i].silent_ms - 1);
+		CHECK(r.power.state == POWER_SELFTEST);
+		r.in.selftest_done = true;
+		silent(&r, 1);
+		CHECK(r.power.state == cases[i].state);
+		CHECK(power_allows_assist(&r.power, &r.p) == cases[i].assist);
+		r.p.limp_home_gear = 1;
+		CHECK(power_limp_home(&r.power, &r.p) == (cases[i].state == POWER_DEGRADED));
+	}
+}
+
+static void test_a_longer_hold_time_doesnt_bring_assist_back(void) {
+	rig_t r;
+	rig_ready(&r, 0);
+	silent(&r, 3300);
+	CHECK(r.power.state == POWER_DEGRADED);
+	r.p.power_hold_time_ms = 5000;
+	silent(&r, 10);
+	CHECK(r.power.state == POWER_DEGRADED && !power_allows_assist(&r.power, &r.p));
+}
+
 static void test_silence_steps_down_at_exact_times(void) {
 	const uint32_t starts_ms[] = { 0, UINT32_MAX - 30000 }; // crosses the wrap
 	for (unsigned i = 0; i < 2; i++) {
@@ -170,6 +203,8 @@ static void test_off_time_is_longer_than_any_hold(void) {
 void run_power_tests(void) {
 	RUN_TEST(test_numbers_match_the_protocol);
 	RUN_TEST(test_boot_waits_for_the_selftest);
+	RUN_TEST(test_selftest_ends_in_the_state_for_the_silence);
+	RUN_TEST(test_a_longer_hold_time_doesnt_bring_assist_back);
 	RUN_TEST(test_silence_steps_down_at_exact_times);
 	RUN_TEST(test_a_heartbeat_returns_to_ready);
 	RUN_TEST(test_limp_home_needs_a_display_since_boot);
