@@ -189,8 +189,12 @@ out     = battery_loop(limited.phase, limited.battery)
 
 ## Walk mode
 
-- Requested by the display with a heartbeat. It is allowed from any gear,
+- The display asks for walk by repeating a [walk frame](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#walk)
+  while the button is held. The frame carries a counter that has to change, and
+  the ESC drops walk 300 ms after the last one. It is allowed from any gear,
   including 0.
+- The display shows walk only while the ESC reports it (`walk_active` in the
+  state frame), not while the button is held.
 - A speed PI loop with its own phase-current cap, not a fixed current.
 - Walk speed is configurable and clamped to 6 km/h in Normal EU. It behaves the
   same in Mountain.
@@ -200,13 +204,16 @@ out     = battery_loop(limited.phase, limited.battery)
 The ESC and the display share only CAN; there is no key line, so the ESC never
 loses power on its own.
 
-- **OFF from the display** counts as a power cycle:
+- **OFF from the display** counts as a power cycle. The ESC accepts it in any
+  state, also with a fault latched, and from any display, whatever its protocol
+  version ([protocol: OFF](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#off)):
   - assist goes to 0, Mountain resets to Normal, the gear resets, and the last
     mode is saved;
-  - the gate driver is disabled, telemetry stops, and the MCU enters low
-    power (it wakes on CAN or polls slowly);
-  - the next display heartbeat is a fresh boot: Normal, last mode, gear 1, a new
-    boot ID, and the startup self-test.
+  - the gate driver is disabled, telemetry stops, and the app only watches CAN
+    at a slow rate. The MCU keeps running; its STOP mode comes later;
+  - only a heartbeat wakes the ESC, not a repeated OFF or any other frame. It is
+    a fresh boot: Normal, last mode, gear 1, a new boot ID, and the startup
+    self-test.
 - **Display silent:**
   - For 2–5 s assist works as normal with the gear and mode frozen (this covers
     a display reboot). The brake, stopping pedalling, limiters and faults act as
@@ -317,10 +324,9 @@ the low-voltage foldback needs the SoC.
 
 - **ADR 0008 amendment** (`CycleIQ/.github`): the ESC owns SoC; the display
   keeps trips and range.
-- **Protocol** (`protocol-change` issues in `cycleiq-protocol`): OFF command;
-  display heartbeat; info frame (versions, advertised modes, gear count);
-  tuning log stream; pin capability table and role config; new
-  assist-limited reasons (motor temperature unknown, wheel sensor lost). See
+- **Protocol:** the frames this spec needs are in protocol v1
+  ([CycleIQ/cycleiq-protocol#11](https://github.com/CycleIQ/cycleiq-protocol/issues/11)),
+  except the pin capability table and role config, which come later. See
   [architecture](architecture.md#needs-other-repos).
 - **Hardware** (ESC board): measure the ESC's standby current with the
   pack connected and the display off. If it's more than a few mA, a future
