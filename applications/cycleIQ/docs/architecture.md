@@ -156,9 +156,9 @@ CAN mailboxes ──────────────────────
 
 Inside `core_step`, in order:
 
-1. `link`: decode display commands (gear, mode, walk, ride mode, OFF,
-   heartbeat), validated by `cycleiq-protocol`'s readers. In OFF, a heartbeat
-   resets the whole state here (BOOT), before anything else runs.
+1. `link`: decode the [display's frames](#display-link-link), validated by
+   `cycleiq-protocol`'s readers. In OFF, a heartbeat resets the whole state here
+   (BOOT), before anything else runs.
 2. Sensors to signals: `can_sensors`, `pas`, `torque`, `wheel`,
    `brake`, `motor_temp`.
 3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
@@ -387,8 +387,8 @@ Per-gear battery current is the app's job:
 
 ### Walk mode (`walk`)
 
-- Active while the display repeats its walk frame; dropped 300 ms after the
-  last one.
+- Active while the display repeats its walk frame with a changing counter;
+  dropped 300 ms after the last one.
 - A speed PI loop with its own phase-current cap and ramp, bypassing the gear
   tables. The speed cap is clamped by region (6 km/h in EU), also in Mountain.
 - Cancels on brake, pedalling (a PAS pulse or torque above the deadband), a
@@ -422,8 +422,9 @@ OFF command: from any state, also with a fault latched
 - **Limp-home** (`limp_home_gear`, off by default) never adds current: each
   target is the lower of that gear's and the selected gear's, so gear 0 stays 0.
   Without it, DEGRADED cuts at once, without the ramp.
-- The **OFF command** from the display reaches OFF from any state. It cuts
-  without the ramp and saves state.
+- The **OFF command** from the display reaches OFF from any state, whatever the
+  display's protocol version. It cuts without the ramp and saves state.
+- **Only a heartbeat leaves OFF.** A repeated OFF or any other frame doesn't.
 - An **app restart** by VESC (`app_custom_stop`/`start`) counts as BOOT, after
   saving state as at OFF.
 - **Mountain** is accepted only in the first 5 s after the display switches on
@@ -713,23 +714,46 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 
 ## Display link (`link`)
 
-- **Commands in:** gear, mode, ride mode (Mountain within the window), walk
-  (repeated while held), OFF, sync request, heartbeat.
-- **Heartbeat:** a periodic display frame at about 10 Hz with a sequence
-  counter and the display's view of the boot ID. It feeds HOLD, DEGRADED and
-  OFF. Hold time and OFF time are tuner parameters.
-- **Telemetry out:**
+`link` is the ESC's side of protocol v1. The
+[protocol spec](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md)
+fixes the frames and the timing; this section says only what the ESC does with
+them.
 
-| Frame | Rate |
+**Frames in:**
+
+- **[Heartbeat](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#heartbeat):**
+  counts only with the ESC's protocol major and a changed `seq`, and is stale
+  300 ms after the last one that counted. It drives the
+  [power state](#top-level-state-machine-power). The hold time and the OFF time
+  are tuner parameters.
+- **[OFF](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#off):**
+  accepted in any state and from any display version.
+- **[Command](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#ride-commands):**
+  gear up, gear down, mode, ride mode or sync, with a sequence number. A number
+  that repeats is a resend and isn't applied again. The state frame echoes the
+  last command's number and its result.
+- **[Walk](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#walk):**
+  repeated with a changing counter while the button is held.
+- **[Config request](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#config-channel):**
+  reads, writes or describes a rider parameter. Answered in any state but OFF,
+  and only while the heartbeat is alive.
+
+**Frames out:** what is sent, and when, is in
+[telemetry and freshness](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#telemetry-and-freshness)
+and [info](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md#info).
+The scheduler is the ESC's own: it sends at most two frames per tick, tuning log
+included, and the tuning log never delays the regular frames past their periods.
+Nothing is sent in OFF.
+
+**Library helpers.** The rules both sides must agree on come from
+[`cycleiq-protocol`](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/architecture.md),
+so `link` doesn't repeat them:
+
+| Helper | Tells `link` |
 | --- | --- |
-| live (speed, power, current) | 20 Hz |
-| state (gear, mode, ride mode, assist-limited reason, faults) | on change, plus 2 Hz |
-| battery, thermals | 1 Hz |
-| counters (ADR 0008) | as that ADR defines |
-| info (versions, available modes, gear count) | after BOOT and on a sync request |
-| tuning log (opt-in) | about 50 Hz |
-
-- No telemetry in OFF.
+| `cycleiq_alive_t` | whether the heartbeat is stale, whether walk is requested, and when a boot-id mismatch calls for info again |
+| `cycleiq_cmd_rx_t` | whether a command is new or a resend, and the number and result for the state frame |
+| `cycleiq_cfg_server_t` | whether a config request is new or a resend, and the answer frames to send |
 
 ## Backstops
 
@@ -764,13 +788,14 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 
 These come from this design. Each goes through its own issue in its own repo.
 
-- **`cycleiq-protocol`** (`protocol-change` issues): the display heartbeat
-  frame, the OFF command, the info frame (app, protocol and parameter-layout
-  versions, available modes, gear count), the tuning log stream, the pin
-  capability table and role config, and the new assist-limited reasons (motor
-  temperature unknown, wheel sensor lost).
-- **`peak`**: send the heartbeat, repeat the walk frame while held, and send
-  the Mountain request in its window.
+- **`cycleiq-protocol`**: protocol v1
+  ([CycleIQ/cycleiq-protocol#11](https://github.com/CycleIQ/cycleiq-protocol/issues/11))
+  has the heartbeat, OFF, info, the config channel, the tuning log and the new
+  assist-limited reasons. The pin capability table and role config come later;
+  v1 reserves message numbers `0x70`–`0x7F` for them.
+- **`peak`**: the first display to speak v1 is the Track 4 rewrite
+  ([ADR 0012](https://github.com/CycleIQ/.github/blob/main/docs/adr/0012-protocol-v1-design.md)).
+  Today's display firmware stays on v0.1.0 and can't drive this app.
 - **`CycleIQ/.github`**: [ADR 0011](https://github.com/CycleIQ/.github/blob/main/docs/adr/0011-esc-display-liveness-handshake-and-power.md)
   records what the display relies on (heartbeat, info frame, OFF, the
   Mountain window) and amends ADR 0008: the ESC owns SoC.
