@@ -649,10 +649,9 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
   `custom` preset. The slope is the analog SR PA2x2's 35 mV/Nm; the CAN manual
   gives none, and its range (80 Nm over 2.45 V) suggests 32.65. Check it with a
   known weight.
-- The sensor and the display share the ESC's one CAN bus, so all of it has to
-  run at 250 kbit/s
-  ([decision](https://github.com/CycleIQ/cycleiq-protocol/issues/29)). Until
-  CycleIQ/bldc#121 changes the boards' default from 500, set it in VESC Tool.
+- The sensor and the display share the ESC's one CAN bus, which defaults to
+  250 kbit/s on both boards
+  ([decision](https://github.com/CycleIQ/cycleiq-protocol/issues/29)).
 
 ## Configuration
 
@@ -714,7 +713,8 @@ and its siblings. The CAN dealer manual lists the family as SR PA2x1.32.ST.C.
 
 ## Display link (`link`)
 
-`link` is the ESC's side of protocol v1. The
+`link` is the ESC's side of protocol v1, running on the 250 kbit/s CAN bus
+(both boards' default). The
 [protocol spec](https://github.com/CycleIQ/cycleiq-protocol/blob/main/docs/spec.md)
 fixes the frames and the timing; this section says only what the ESC does with
 them.
