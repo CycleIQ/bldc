@@ -40,7 +40,7 @@
 
 // CAN Baud Rate
 #ifndef APPCONF_CAN_BAUD_RATE
-#define APPCONF_CAN_BAUD_RATE 2
+#define APPCONF_CAN_BAUD_RATE 1
 #endif
 
 // Pairing Done

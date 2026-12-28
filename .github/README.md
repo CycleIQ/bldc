@@ -68,6 +68,10 @@ in VESC Tool before uploading.
 
 ## On the controller
 
+- **CAN bus.** Both boards default to 250 kbit/s (`CAN_BAUD_250K`), shared by
+  the display and any CAN torque sensor. VESC stores the bit rate in its app
+  configuration and backup data, so a board that was already configured keeps
+  500 kbit/s after flashing; set it to 250K once in VESC Tool.
 - **Threads.** The app runs a control thread at 1 kHz (`NORMALPRIO + 2`) that
   reads VESC, runs the app logic and applies the motor command, and a
   low-priority service thread for blocking work. Design:
