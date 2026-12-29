@@ -365,13 +365,15 @@ Per-gear battery current is the app's job:
   configured for Hall sensors (FOC `FOC_SENSOR_MODE_HALL` or BLDC
   sensored/hybrid). Following VESC's own Hall-detection rules, it requires
   `SENSOR_PORT_MODE_HALL`, a Hall table with exactly 6 distinct valid slots and
-  2 invalid slots (FOC: `0..200` and `> 200`; BLDC: a permutation of `1..6` and
-  `-1`), and a Hall state (`0..7`) whose slot is valid. On 120° Hall motors
+  2 invalid slots (FOC: `0..200` and `201..255`; BLDC: a permutation of `1..6`
+  and `-1`), and a Hall state (`0..7`) whose slot is valid. On 120° Hall motors
   slots 0 and 7 are invalid, so unplugged (`7`) and shorted (`0`) latch
-  `FAULT_HALL`; 60° Hall motors work as VESC detects them. Failing for 20 ms
-  latches `FAULT_HALL`; sharing the short debounce also guards against a torn
-  `mc_configuration` write from VESC's comm thread. Skipped when the motor
-  isn't configured for Hall sensors.
+  `FAULT_HALL`. On 60° Hall motors states 0 and 7 are valid, so an unplugged or
+  shorted connector reads as a valid state and cannot be detected by this check
+  (below `foc_sl_erpm`, VESC drives on that single fixed Hall angle). Failing
+  for 20 ms latches `FAULT_HALL`; sharing the short debounce also guards against
+  a torn `mc_configuration` write from VESC's comm thread. Skipped when the
+  motor isn't configured for Hall sensors.
 - **Stuck torque** (TORQUE only) is high torque, 10 Nm by default, for 5 s of
   assist while nobody pedals:
   - Nobody pedals while cadence is 0 or can't be read. Without a cadence sensor,
