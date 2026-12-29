@@ -146,8 +146,40 @@ static void find_faults(core_state_t *state, const core_inputs_t *in) {
 		.raw_torque_nm = state->torque.raw_nm,
 		.torque_needs_zero = state->torque.needs_zero,
 		.cadence_rpm = *torque_cadence(state),
-		.braking = state->brake.braking };
+		.braking = state->brake.braking,
+		.hall = in->hall };
 	faults_step(&state->faults, in->params, &faults_in, CORE_TICK_MS);
+}
+
+static bool hall_selftest_done(const core_state_t *state, const core_inputs_t *in) {
+	if (in->hall.mode == HALL_MODE_NONE) {
+		return true;
+	}
+	if ((state->faults.bits & (uint16_t)(1U << FAULT_HALL)) != 0) {
+		return true;
+	}
+	return state->faults.hall_seen_good && state->faults.hall_bad_ms == 0 && faults_hall_ok(&in->hall);
+}
+
+static bool torque_unloaded(const core_state_t *state) {
+	return (state->torque_unloaded_mask & (uint8_t)(1U << state->ride.ride_mode)) != 0;
+}
+
+static void update_torque_unloaded(core_state_t *state, const core_inputs_t *in) {
+	if (!signal_ok(&state->torque.torque_nm, in->now_ms, SIGNAL_MAX_AGE_MS)) {
+		return;
+	}
+	uint8_t was = state->torque_unloaded_mask;
+	for (uint8_t ride = 0; ride < MODE_RIDE_COUNT; ride++) {
+		if (state->torque.raw_nm <= in->params->torque_deadband_nm[ride]) {
+			state->torque_unloaded_mask |= (uint8_t)(1U << ride);
+		}
+	}
+	uint8_t active = (uint8_t)(1U << state->ride.ride_mode);
+	if ((was & active) == 0 && (state->torque_unloaded_mask & active) != 0) {
+		// Drop any pre-unlock smoothing tail so lifting a held foot never lurches forward.
+		torque_reseed(&state->torque, torque_cadence(state), in->now_ms);
+	}
 }
 
 static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in) {
@@ -171,6 +203,9 @@ static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in)
 	bool can_over = state->can_over_max_cadence && signal_ok(&state->can.cadence_rpm, in->now_ms, SIGNAL_MAX_AGE_MS);
 	if (state->pas.over_max_cadence || can_over) {
 		return CORE_BOUND_MAX_CADENCE;
+	}
+	if (state->ride.mode == MODE_ID_TORQUE && !torque_unloaded(state)) {
+		return CORE_BOUND_TORQUE_UNLOAD;
 	}
 	return CORE_BOUND_NONE;
 }
@@ -296,7 +331,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	power_inputs_t power_in = { .now_ms = inputs->now_ms,
 		.heartbeat = inputs->display_heartbeat,
 		.off = inputs->display_off,
-		.selftest_done = state->ride.mode_picked,
+		.selftest_done = state->ride.mode_picked && hall_selftest_done(state, inputs),
 		.previous_boot_id = inputs->previous_boot_id };
 	outputs->save_state = power_step(&state->power, inputs->params, &power_in);
 	bool allowed = power_allows_assist(&state->power, inputs->params);
@@ -307,6 +342,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 
 	ride_permissions_t perms = ride_permissions(state->power.state);
 	outputs->ride_result = ride_state_request(&state->ride, &inputs->ride_request, &perms);
+	update_torque_unloaded(state, inputs);
 
 	outputs->battery_current_max_a = ride_state_battery_current_max_a(&state->ride, inputs->params);
 	find_faults(state, inputs);

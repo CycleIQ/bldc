@@ -9,6 +9,7 @@ int main(void) {
 	run_core_tests();
 	run_core_assist_tests();
 	run_core_power_tests();
+	run_core_selftest_tests();
 	run_power_tests();
 	run_params_tests();
 	run_sampler_tests();

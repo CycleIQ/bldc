@@ -149,9 +149,31 @@ static void use_torque(ride_t *r, float torque_nm) {
 		.ref_v = 3.3f };
 }
 
+static void set_torque(ride_t *r, float torque_nm) {
+	r->sc.inputs.sensors.torque.voltage_v = TORQUE_ZERO_V + torque_nm / r->p.torque_slope_nm_per_v;
+}
+
+static void bafang_frame_mv(ride_t *r, uint16_t torque_mv, float cadence_rpm) {
+	r->sc.inputs.sensors.can_torque = (can_frame_input_t){ .fresh = true,
+		.len = 4,
+		.data = { (uint8_t)(torque_mv & 0xFFU), (uint8_t)(torque_mv >> 8), (uint8_t)cadence_rpm, 0x01 } };
+}
+
 static void bafang_frame(ride_t *r, float cadence_rpm) {
-	r->sc.inputs.sensors.can_torque =
-			(can_frame_input_t){ .fresh = true, .len = 4, .data = { 0xDC, 0x05, (uint8_t)cadence_rpm, 0x01 } };
+	bafang_frame_mv(r, 1500, cadence_rpm); // 1.5 V = 75 Nm above 0.75 V zero
+}
+
+// One unloaded tick at BOOT so tests that check riding behaviour aren't held by the startup unload gate.
+static void unload_torque_once(ride_t *r) {
+	float v = r->sc.inputs.sensors.torque.voltage_v;
+	set_torque(r, 0.0f);
+	run(r, 1);
+	r->sc.inputs.sensors.torque.voltage_v = v;
+}
+
+static void unload_can_torque_once(ride_t *r) {
+	bafang_frame_mv(r, 750, 0.0f); // 0.75 V, the zero
+	run(r, 1);
 }
 
 static void test_pedalling_ramps_to_the_gear_current(void) {
@@ -330,6 +352,7 @@ static void test_maximum_cadence_cuts_from_a_can_sensor(void) {
 	ride_t r;
 	ride_init(&r, duty_low);
 	use_can_torque(&r);
+	unload_can_torque_once(&r);
 	const struct {
 		float cadence_rpm;
 		bool cut;
@@ -352,6 +375,7 @@ static void test_bad_can_frames_dont_end_the_cadence_cut(void) {
 		ride_t r;
 		ride_init(&r, duty_low);
 		use_can_torque(&r);
+		unload_can_torque_once(&r);
 		can_frame_input_t *frame = &r.sc.inputs.sensors.can_torque;
 		bafang_frame(&r, 151.0f);
 		run(&r, 100);
@@ -420,6 +444,7 @@ static void test_torque_needs_no_cadence(void) {
 	ride_t r;
 	ride_init(&r, duty_low);
 	use_torque(&r, 22.0f); // half of 40 Nm above the 2 Nm deadband
+	unload_torque_once(&r);
 	run(&r, 1000);
 	CHECK_NEAR(assist(&r)->f, 0.5, 1e-3);
 	CHECK_NEAR(assist(&r)->command_a, 3.0, 0.01);
@@ -432,6 +457,7 @@ static void test_one_tick_torque_dropout_costs_one_tick(void) {
 	r.p.normal_torque_gear_phase_a[0] = 50.0f;
 	r.p.normal_torque_gear_battery_a[0] = 10.0f;
 	r.model_error = 0.1f; // so the trim has something to lose
+	unload_torque_once(&r);
 	run(&r, 3000);
 	float before_a = assist(&r)->command_a;
 	CHECK(assist(&r)->bound == CORE_BOUND_BATTERY);
@@ -466,13 +492,14 @@ static void test_failed_pas_never_switches_to_torque(void) {
 
 	// A PAS already dead at power-on falls back to TORQUE at mode pick with no fault.
 	ride_init(&r, duty_low);
-	use_torque(&r, 60.0f);
+	use_torque(&r, 0.0f);
 	r.sc.inputs.sensors.pas.status = SIGNAL_INVALID;
 	run(&r, r.p.sensor_fault_time_ms);
 	CHECK(assist(&r)->command_a == 0.0f && assist(&r)->bound == CORE_BOUND_NOT_READY);
 	run(&r, 1);
 	CHECK(r.sc.state.ride.mode_picked && r.sc.state.ride.mode == MODE_ID_TORQUE);
 	CHECK(r.sc.state.faults.bits == 0);
+	set_torque(&r, 60.0f);
 	run(&r, 500);
 	CHECK(assist(&r)->command_a == 6.0f && r.sc.state.faults.bits == 0);
 }
@@ -835,6 +862,7 @@ static void test_unplugged_torque_sensor_latches_until_boot(void) {
 	ride_init(&r, duty_low);
 	use_torque(&r, 60.0f);
 	r.sc.inputs.motor_current_a = 6.0f;
+	unload_torque_once(&r);
 	run(&r, 2000);
 	CHECK(assist(&r)->command_a == 6.0f);
 	analog_input_t *torque = &r.sc.inputs.sensors.torque;
@@ -863,6 +891,7 @@ static void test_unplugged_torque_sensor_latches_until_boot(void) {
 	CHECK(faults->log_count == 1);
 
 	core_init(&r.sc.state); // BOOT
+	unload_torque_once(&r);
 	run(&r, 1000);
 	CHECK(assist(&r)->command_a == 6.0f && fault_bits(&r) == 0);
 }
@@ -930,6 +959,7 @@ static void test_stuck_can_torque_latches_despite_brake_taps(void) {
 	ride_t r;
 	ride_init(&r, duty_low);
 	use_can_torque(&r); // 75 Nm
+	unload_can_torque_once(&r);
 	brake_levers_input_t *brake = &r.sc.inputs.sensors.brake_digital;
 	*brake = (brake_levers_input_t){ .status = SIGNAL_OK, .count = 1, .level = { INPUT_LEVEL_LOW } };
 	bafang_frame(&r, 0.0f);
@@ -951,6 +981,7 @@ static void check_stuck_analog_torque_without_cadence(uint16_t torque_filter_ms)
 	ride_init(&r, duty_low);
 	use_torque(&r, 20.0f);
 	r.p.torque_filter_ms = torque_filter_ms;
+	unload_torque_once(&r);
 	for (uint32_t ms = 0; ms < 30000; ms++) { // 60 rpm: a stroke every 500 ms
 		float torque_nm = 40.0f + 10.0f * sinf(6.2831853f * (float)(ms % 500) / 500.0f);
 		r.sc.inputs.sensors.torque.voltage_v = TORQUE_ZERO_V + torque_nm / r.p.torque_slope_nm_per_v;
@@ -979,9 +1010,11 @@ static void test_stopping_never_latches_stuck_torque(void) {
 		ride_init(&r, duty_low);
 		if (can) {
 			use_can_torque(&r);
+			unload_can_torque_once(&r);
 			bafang_frame(&r, 60.0f); // 75 Nm
 		} else {
 			use_torque(&r, 75.0f);
+			unload_torque_once(&r);
 		}
 		r.p.torque_filter_ms = 1000;
 		r.p.stuck_torque_time_ms = 1000;
@@ -1108,6 +1141,7 @@ static void test_mountain_speed_limit_battery_cap_and_torque_curve(void) {
 	use_torque(&r, 22.0f);
 	r.p.torque_full_nm[MODE_RIDE_NORMAL] = 40.0f;   // f = (22 - 2)/40 = 0.5
 	r.p.torque_full_nm[MODE_RIDE_MOUNTAIN] = 20.0f; // f = (22 - 2)/20 = 1.0
+	unload_torque_once(&r);
 	run(&r, 1000);
 	CHECK_NEAR(assist(&r)->f, 0.5, 1e-3);
 	CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
@@ -1120,6 +1154,7 @@ static void test_gear_and_mode_changes_ramp_smoothly(void) {
 	ride_init(&r, duty_low);
 	use_torque(&r, 22.0f); // f = 0.5 in TORQUE
 	r.sc.inputs.sensors.pas.status = SIGNAL_OK;
+	unload_torque_once(&r);
 	run(&r, 1000);
 	CHECK(r.sc.state.ride.mode == MODE_ID_PAS && r.sc.state.ride.gear == 1);
 	CHECK(assist(&r)->command_a == 6.0f);

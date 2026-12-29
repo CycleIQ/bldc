@@ -77,4 +77,8 @@ float torque_slope_nm_per_v(const params_t *p);
 // One tick.
 void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint32_t now_ms);
 
+// Reseeds the smoothing filter to the current raw_nm, updating torque_nm and rider_power_w.
+// Call only after torque_step() produced a valid torque_nm on this tick.
+void torque_reseed(torque_t *t, const signal_f32_t *cadence_rpm, uint32_t now_ms);
+
 #endif

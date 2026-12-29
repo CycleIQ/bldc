@@ -42,6 +42,7 @@ typedef struct {
 	bool assist_allowed;
 	power_state_t power_state;
 	ride_state_t ride;
+	bool torque_unloaded;
 	faults_t faults;
 	signal_f32_t motor_temp_c;
 	float fet_temp_c;
@@ -133,6 +134,7 @@ static void record_tick(uint32_t tick_timer, uint32_t now_ms, bool overrun) {
 	stats.assist_allowed = core_state.assist_allowed;
 	stats.power_state = core_outputs.power_state;
 	stats.ride = core_state.ride;
+	stats.torque_unloaded = (core_state.torque_unloaded_mask & (uint8_t)(1U << core_state.ride.ride_mode)) != 0;
 	stats.faults = core_state.faults;
 	stats.motor_temp_c = core_state.motor_temp_c;
 	stats.fet_temp_c = core_inputs.fet_temp_c;
@@ -204,6 +206,7 @@ static const char *bound_name(core_bound_t bound) {
 		[CORE_BOUND_VESC_FAULT] = "a cut: active VESC fault",
 		[CORE_BOUND_DRIVE_GATE] = "a cut: drive is blocked",
 		[CORE_BOUND_NOT_READY] = "a cut: waiting for startup mode pick",
+		[CORE_BOUND_TORQUE_UNLOAD] = "a cut: waiting for the pedal to unload",
 		[CORE_BOUND_BRAKE] = "a cut: brake, or it can't be read",
 		[CORE_BOUND_MAX_CADENCE] = "a cut: maximum cadence",
 		[CORE_BOUND_OUTPUT_FAULT] = "a cut: OUTPUT FAULT",
@@ -313,10 +316,11 @@ static void terminal_status(int argc, const char **argv) {
 	commands_printf("  power:      %s%s, boot id %u, display %s", power_name(s.power.state),
 			s.power_state == POWER_FAULT ? " (reported as FAULT)" : "", (unsigned)s.power.boot_id,
 			s.power.display_seen ? "heard since BOOT" : "not heard since BOOT");
-	commands_printf("  ride:       %s, gear %u, mode %s (offered: %s)",
+	bool waiting_unload = s.ride.mode_picked && s.ride.mode == MODE_ID_TORQUE && !s.torque_unloaded;
+	commands_printf("  ride:       %s, gear %u, mode %s%s (offered: %s)",
 			s.ride.ride_mode == MODE_RIDE_MOUNTAIN ? "Mountain" : "Normal", (unsigned)s.ride.gear,
 			s.ride.mode_picked ? mode_name(s.ride.mode) : "waiting for mode pick",
-			offered_modes_name(s.ride.modes_offered));
+			waiting_unload ? ", waiting for unloaded pedal" : "", offered_modes_name(s.ride.modes_offered));
 	commands_printf("  assist:     f %.2f, targets %.1f A phase, %.1f A battery", (double)s.assist.f,
 			(double)s.assist.target.phase_a, (double)s.assist.target.battery_a);
 	commands_printf(

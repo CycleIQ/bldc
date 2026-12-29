@@ -521,6 +521,50 @@ static void test_zero_reverse_in_core(void) {
 	CHECK_NEAR(out.torque_zero_v, 1.485f, 0.0001f);
 }
 
+static void test_torque_reseed(void) {
+	params_t p;
+	params_defaults(&p);
+	p.torque_filter_ms = 500;
+	torque_t t;
+	torque_init(&t);
+	signal_f32_t cadence = { 0 };
+	signal_set_absent(&cadence);
+	torque_input_t in = { .sensor = { .status = SIGNAL_OK, .fresh = true, .voltage_v = 2.0f, .ref_v = 3.3f },
+		.stored_zero_v = 1.5f,
+		.cadence_rpm = &cadence };
+	// Low-pass: steady 33.3 Nm, then drop to 0 Nm and reseed.
+	for (uint32_t ms = 0; ms < 100; ms++) {
+		torque_step(&t, &p, &in, ms);
+	}
+	in.sensor.voltage_v = 1.5f;
+	torque_step(&t, &p, &in, 100);
+	CHECK(t.torque_nm.value > 30.0f && t.raw_nm == 0.0f);
+	torque_reseed(&t, &cadence, 100);
+	CHECK(t.torque_nm.value == 0.0f && t.smooth_nm == 0.0f && t.rider_power_w.status == SIGNAL_ABSENT);
+	torque_step(&t, &p, &in, 101);
+	CHECK(t.torque_nm.value == 0.0f);
+
+	// Half-rev: old buckets must not return after reseed, and rider_power_w updates.
+	torque_init(&t);
+	in.sensor.voltage_v = 2.0f;
+	for (uint32_t ms = 0; ms < 600; ms++) {
+		signal_update(&cadence, 60.0f, ms);
+		torque_step(&t, &p, &in, ms);
+	}
+	CHECK(t.method == TORQUE_METHOD_HALF_REV && t.torque_nm.value > 30.0f);
+	in.sensor.voltage_v = 1.5f + 1.0f / torque_slope_nm_per_v(&p); // 1.0 Nm
+	signal_update(&cadence, 60.0f, 600);
+	torque_step(&t, &p, &in, 600);
+	CHECK(t.torque_nm.value > 30.0f);
+	torque_reseed(&t, &cadence, 600);
+	CHECK_NEAR(t.torque_nm.value, 1.0f, 1e-3f);
+	CHECK(t.rider_power_w.status == SIGNAL_OK);
+	CHECK_NEAR(t.rider_power_w.value, 1.0f * 60.0f * (2.0f * 3.14159265f / 60.0f), 1e-2f);
+	signal_update(&cadence, 60.0f, 601);
+	torque_step(&t, &p, &in, 601);
+	CHECK_NEAR(t.torque_nm.value, 1.0f, 1e-3f);
+}
+
 void run_torque_tests(void) {
 	RUN_TEST(test_torque_moving_start_gap);
 	RUN_TEST(test_zero_boot_retry);
@@ -537,4 +581,5 @@ void run_torque_tests(void) {
 	RUN_TEST(test_torque_rider_power);
 	RUN_TEST(test_torque_invalid_input);
 	RUN_TEST(test_torque_in_core);
+	RUN_TEST(test_torque_reseed);
 }

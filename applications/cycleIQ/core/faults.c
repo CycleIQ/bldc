@@ -27,12 +27,73 @@ static bool vesc_fault_latches(uint8_t vesc_fault) {
 	}
 }
 
+static uint32_t add_sat(uint32_t a, uint32_t b) {
+	return a <= UINT32_MAX - b ? a + b : UINT32_MAX;
+}
+
 // How long a configured sensor has gone without a good reading.
 static uint32_t bad_ms(uint32_t so_far_ms, const signal_f32_t *s, uint32_t now_ms, uint32_t tick_ms) {
 	if (s->status == SIGNAL_ABSENT || signal_ok(s, now_ms, SIGNAL_MAX_AGE_MS)) {
 		return 0;
 	}
-	return so_far_ms + tick_ms;
+	return add_sat(so_far_ms, tick_ms);
+}
+
+static bool hall_table_ok(const hall_input_t *hall) {
+	if (hall->mode == HALL_MODE_FOC) {
+		for (int i = 1; i <= 6; i++) {
+			int16_t v = hall->table[i];
+			if (v < 0 || v > FAULTS_HALL_FOC_MAX_ANGLE) {
+				return false;
+			}
+			for (int j = 1; j < i; j++) {
+				if (hall->table[j] == v) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	if (hall->mode == HALL_MODE_BLDC) {
+		uint8_t seen = 0;
+		for (int i = 1; i <= 6; i++) {
+			int16_t v = hall->table[i];
+			if (v < 1 || v > 6) {
+				return false;
+			}
+			uint8_t bit = (uint8_t)(1U << (v - 1));
+			if ((seen & bit) != 0) {
+				return false;
+			}
+			seen |= bit;
+		}
+		return seen == 0x3FU;
+	}
+	return false;
+}
+
+bool faults_hall_ok(const hall_input_t *hall) {
+	if (hall->mode == HALL_MODE_NONE) {
+		return true;
+	}
+	if (!hall->port_ok || hall->state < 1 || hall->state > 6) {
+		return false;
+	}
+	return hall_table_ok(hall);
+}
+
+static bool hall_failed(faults_t *faults, const hall_input_t *hall, uint32_t tick_ms) {
+	if (hall->mode == HALL_MODE_NONE) {
+		faults->hall_bad_ms = 0;
+		return false;
+	}
+	if (faults_hall_ok(hall)) {
+		faults->hall_seen_good = true;
+		faults->hall_bad_ms = 0;
+		return false;
+	}
+	faults->hall_bad_ms = add_sat(faults->hall_bad_ms, tick_ms);
+	return faults->hall_bad_ms >= FAULTS_HALL_DEBOUNCE_MS;
 }
 
 static bool sensor_failed(faults_t *faults, const params_t *p, const faults_inputs_t *in, uint32_t tick_ms) {
@@ -79,6 +140,9 @@ void faults_step(faults_t *faults, const params_t *params, const faults_inputs_t
 	}
 	if (torque_stuck(faults, params, in, tick_ms)) {
 		faults_latch(faults, FAULT_STUCK_TORQUE, &in->snapshot);
+	}
+	if (hall_failed(faults, &in->hall, tick_ms)) {
+		faults_latch(faults, FAULT_HALL, &in->snapshot);
 	}
 	if (vesc_fault_latches(in->snapshot.vesc_fault)) {
 		faults_latch(faults, FAULT_VESC, &in->snapshot);

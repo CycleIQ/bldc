@@ -59,8 +59,7 @@ New code follows the principles above. These parts don't yet:
   restart gets out of it.
 - The boot id starts again at 1 after a power loss (CycleIQ/bldc#54).
 - Stall and traction limiting don't exist yet (CycleIQ/bldc#51).
-- Nothing latches the Hall fault (CycleIQ/bldc#49) yet, and the fault log is
-  lost at BOOT (CycleIQ/bldc#56).
+- The fault log is lost at BOOT (CycleIQ/bldc#56).
 - Display requests don't arrive over CAN yet (CycleIQ/bldc#60) and the last mode
   isn't stored yet (CycleIQ/bldc#54).
 - The input layer checks its pointers for NULL.
@@ -82,7 +81,7 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 
 | Module | Does |
 | --- | --- |
-| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; loading the parameters at BOOT, the cuts (step 9) and the output check (step 11). |
+| `core` | `core_step(&state, &inputs, &outputs)`: calls the modules below in order; loading the parameters at BOOT, the cuts (step 9, including the TORQUE unload interlock) and the output check (step 11). |
 | `signal` | `signal_f32_t` and the freshness helpers (see [Signals](#signals)) |
 | `params` | the generated parameter struct, defaults and validation |
 | `pin_roles` | validates role assignments against the board capability table |
@@ -103,10 +102,9 @@ hwconf/cycleIQ/<board>/          board files, including the pin capability table
 | `assist` | gear tables, speed fade, ramp, caps |
 | `batt_limit` | the battery loop: feed-forward plus a PI trim |
 | `limiters` | thermal (motor, FET), low voltage, stall, traction |
-| `faults` | latched faults and the fault-log entries they produce |
-| `selftest` | the self-test: waits for the torque zero, checks the Halls |
+| `faults` | latched faults (including continuous Hall sanity) and the fault-log entries they produce |
 | `soc` | state of charge |
-| `ride_state` | gear, mode and ride mode; the regional profiles |
+| `ride_state` | gear, mode and ride mode; startup mode pick; the regional profiles |
 | `walk` | walk mode: a speed PI loop |
 | `link` | display protocol: commands in, telemetry schedule out |
 | `power` | the top-level state machine |
@@ -162,8 +160,10 @@ Inside `core_step`, in order:
 2. Sensors to signals: `can_sensors`, `pas`, `torque`, `wheel`,
    `brake`, `motor_temp`.
 3. `speed`: compute cut-off and display speeds and detect wheel sensor loss.
-4. `power`: state machine transitions; `selftest` while in SELFTEST.
-5. `faults`: detection and latching.
+4. `power`: state machine transitions (`SELFTEST` ends once `ride_state` picks
+   the mode and, when Hall sensors are configured, Hall sanity has passed or
+   latched `FAULT_HALL`).
+5. `faults`: detection and latching (including continuous Hall sanity).
 6. Assist (in every power state; step 11 decides whether it is applied):
    `modes` gives `f`, then `assist` applies gear targets, in DEGRADED limited to
    the limp-home gear's, and the speed fade and ramps them. When walk is active, `walk` gives the targets instead. The caps apply
@@ -173,7 +173,8 @@ Inside `core_step`, in order:
 8. `batt_limit`: turns the limited phase and battery targets into one phase
    current.
 9. Cuts: brake, maximum cadence, faults, waiting for startup mode pick
-   (`CORE_BOUND_NOT_READY`) and the drive gate force 0 without
+   (`CORE_BOUND_NOT_READY`), TORQUE waiting for the pedal to unload once since
+   BOOT (`CORE_BOUND_TORQUE_UNLOAD`) and the drive gate force 0 without
    the ramp, and reset the ramp and the loop. They are checked before steps 6
    and 8, so a tick with a cut skips them; `limiters` (step 7) still runs on
    every tick (including cuts and at rest) without resetting, so hysteresis
@@ -360,7 +361,14 @@ Per-gear battery current is the app's job:
   - The watchdog-reset notice also appears after a firmware update or a reset
     command.
 - **Hall failure:** VESC has no fault for it and keeps driving on an estimated
-  angle, so the app has to check the Halls itself (CycleIQ/bldc#49).
+  angle, so `faults` checks the Halls continuously whenever the motor is
+  configured for Hall sensors (FOC `FOC_SENSOR_MODE_HALL` or BLDC
+  sensored/hybrid). It requires `SENSOR_PORT_MODE_HALL`, a Hall state in 1..6
+  (not 0 or 7), and a valid Hall table on states 1..6 (FOC: `0..200`, all 6
+  distinct; BLDC: a permutation of `1..6`). Failing for 20 ms latches
+  `FAULT_HALL`; sharing the short debounce also guards against a torn
+  `mc_configuration` write from VESC's comm thread. Skipped when the motor
+  isn't configured for Hall sensors.
 - **Stuck torque** (TORQUE only) is high torque, 10 Nm by default, for 5 s of
   assist while nobody pedals:
   - Nobody pedals while cadence is 0 or can't be read. Without a cadence sensor,
@@ -441,15 +449,18 @@ OFF command: from any state, also with a fault latched
 - It ends once the torque zero has settled, the sensor that the preferred mode
   needs has given a good reading, and any configured brake has given a good
   reading (surviving a brief glitch), or after the fault time (about 1 s) at
-  the latest. A sensor with no good reading by then counts as failed, so its
+  the latest, and — when the motor is configured for Hall sensors — Hall sanity
+  has read good with no active debounce (or latched `FAULT_HALL`). A sensor with no good reading by then counts as failed, so its
   modes aren't offered when the mode is picked; a failed configured brake or no
   offered mode (except torque-only awaiting a zero) latches `FAULT_INPUT`.
   Otherwise a dead sensor would still be offered, get picked, and latch a fault
   moments later on every power-on.
-- **TORQUE stays at 0 until torque has read at or below the deadband once since
-  BOOT.**
+- **TORQUE stays at 0 until unsmoothed torque has read at or below the deadband
+  once since BOOT.**
   With a stored zero, a pedal held through power-on, or a sensor stuck at a
   plausible value, would otherwise drive the motor as soon as READY is reached.
+  Unlocking reseeds the torque smoothing filter to the raw torque so lifting a
+  held foot never lurches from a decaying filter tail.
 
 ### Torque zero at boot
 

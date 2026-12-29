@@ -77,6 +77,7 @@ typedef struct {
 	bool display_heartbeat;      // a valid heartbeat arrived this tick (#62)
 	bool display_off;            // an OFF arrived this tick (#62)
 	uint16_t previous_boot_id;   // the last BOOT's before this start; 0 if unknown
+	hall_input_t hall;
 	sensor_inputs_t sensors;
 } core_inputs_t;
 
@@ -89,7 +90,8 @@ typedef enum {
 	CORE_BOUND_FAULT,      // latched
 	CORE_BOUND_VESC_FAULT, // active, one that doesn't latch
 	CORE_BOUND_DRIVE_GATE,
-	CORE_BOUND_NOT_READY, // waiting for startup mode pick
+	CORE_BOUND_NOT_READY,     // waiting for startup mode pick
+	CORE_BOUND_TORQUE_UNLOAD, // TORQUE: waiting for the pedal to unload once since BOOT
 	CORE_BOUND_BRAKE,
 	CORE_BOUND_MAX_CADENCE,
 	CORE_BOUND_OUTPUT_FAULT,
@@ -126,9 +128,10 @@ typedef struct {
 	faults_t faults;
 	ride_state_t ride;
 	power_t power;
-	bool assist_allowed;     // by power, on the last tick
-	bool assisting;          // the last tick applied current
-	can_torque_sensor_t can; // step 2 sensor signals
+	bool assist_allowed;          // by power, on the last tick
+	bool assisting;               // the last tick applied current
+	uint8_t torque_unloaded_mask; // bit (1 << mode_ride_t): raw torque read <= that ride mode's deadband since BOOT
+	can_torque_sensor_t can;      // step 2 sensor signals
 	pas_t pas;
 	torque_t torque;
 	wheel_t wheel;
