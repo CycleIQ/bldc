@@ -27,12 +27,101 @@ static bool vesc_fault_latches(uint8_t vesc_fault) {
 	}
 }
 
+static uint32_t add_sat(uint32_t a, uint32_t b) {
+	return a <= UINT32_MAX - b ? a + b : UINT32_MAX;
+}
+
 // How long a configured sensor has gone without a good reading.
 static uint32_t bad_ms(uint32_t so_far_ms, const signal_f32_t *s, uint32_t now_ms, uint32_t tick_ms) {
 	if (s->status == SIGNAL_ABSENT || signal_ok(s, now_ms, SIGNAL_MAX_AGE_MS)) {
 		return 0;
 	}
-	return so_far_ms + tick_ms;
+	return add_sat(so_far_ms, tick_ms);
+}
+
+static bool foc_hall_ok(const hall_input_t *hall) {
+	int16_t seen[6];
+	int valid = 0;
+	for (int i = 0; i < 8; i++) {
+		int16_t v = hall->table[i];
+		if (v < 0 || v > 255) {
+			return false;
+		}
+		if (v > FAULTS_HALL_FOC_MAX_ANGLE) {
+			continue;
+		}
+		if (valid == 6) {
+			return false;
+		}
+		for (int j = 0; j < valid; j++) {
+			if (seen[j] == v) {
+				return false;
+			}
+		}
+		seen[valid++] = v;
+	}
+	return valid == 6 && hall->table[hall->state] <= FAULTS_HALL_FOC_MAX_ANGLE;
+}
+
+static bool bldc_hall_ok(const hall_input_t *hall) {
+	uint8_t seen = 0;
+	int invalid = 0;
+	for (int i = 0; i < 8; i++) {
+		int16_t v = hall->table[i];
+		if (v == -1) {
+			invalid++;
+			continue;
+		}
+		if (v < 1 || v > 6) {
+			return false;
+		}
+		uint8_t bit = (uint8_t)(1U << (v - 1));
+		if ((seen & bit) != 0) {
+			return false;
+		}
+		seen |= bit;
+	}
+	return invalid == 2 && seen == 0x3FU && hall->table[hall->state] >= 1;
+}
+
+static bool hall_ok(const hall_input_t *hall) {
+	if (hall->mode == HALL_MODE_NONE) {
+		return true;
+	}
+	if (!hall->port_ok || hall->state >= 8) {
+		return false;
+	}
+	if (hall->mode == HALL_MODE_FOC) {
+		return foc_hall_ok(hall);
+	}
+	if (hall->mode == HALL_MODE_BLDC) {
+		return bldc_hall_ok(hall);
+	}
+	return false;
+}
+
+bool faults_hall_passed(const faults_t *faults, const hall_input_t *hall) {
+	if (hall->mode == HALL_MODE_NONE) {
+		return true;
+	}
+	if ((faults->bits & (uint16_t)(1U << FAULT_HALL)) != 0) {
+		return true;
+	}
+	return faults->hall_seen_good && faults->hall_bad_ms == 0 && hall_ok(hall);
+}
+
+static bool hall_failed(faults_t *faults, const hall_input_t *hall, uint32_t tick_ms) {
+	if (hall->mode == HALL_MODE_NONE) {
+		faults->hall_bad_ms = 0;
+		return false;
+	}
+	if (hall_ok(hall)) {
+		faults->hall_seen_good = true;
+		faults->hall_bad_ms = 0;
+		return false;
+	}
+	faults->hall_bad_ms = add_sat(faults->hall_bad_ms, tick_ms);
+	return faults->hall_bad_ms >= FAULTS_HALL_DEBOUNCE_MS;
 }
 
 static bool sensor_failed(faults_t *faults, const params_t *p, const faults_inputs_t *in, uint32_t tick_ms) {
@@ -79,6 +168,9 @@ void faults_step(faults_t *faults, const params_t *params, const faults_inputs_t
 	}
 	if (torque_stuck(faults, params, in, tick_ms)) {
 		faults_latch(faults, FAULT_STUCK_TORQUE, &in->snapshot);
+	}
+	if (hall_failed(faults, &in->hall, tick_ms)) {
+		faults_latch(faults, FAULT_HALL, &in->snapshot);
 	}
 	if (vesc_fault_latches(in->snapshot.vesc_fault)) {
 		faults_latch(faults, FAULT_VESC, &in->snapshot);

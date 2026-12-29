@@ -20,7 +20,7 @@ typedef enum {
 	FAULT_INPUT = 1, // latched by core.c when startup mode pick fails
 	FAULT_SENSOR = 2,
 	FAULT_STUCK_TORQUE = 3,
-	FAULT_HALL = 4, // VESC reports none; latched by the Hall check (CycleIQ/bldc#49)
+	FAULT_HALL = 4,
 	FAULT_VESC = 5,
 	FAULT_COUNT,
 } fault_id_t;
@@ -29,6 +29,25 @@ typedef enum {
 #define FAULTS_VESC_OVER_TEMP_FET 5
 #define FAULTS_VESC_OVER_TEMP_MOTOR 6
 #define FAULTS_VESC_WATCHDOG_RESET 10
+
+// Consecutive ms of bad Hall state, table or port before FAULT_HALL latches.
+#define FAULTS_HALL_DEBOUNCE_MS 20U
+// VESC foc_math.c accepts foc_hall_table angles < 201 (0..200); 255 marks an invalid slot.
+#define FAULTS_HALL_FOC_MAX_ANGLE 200
+
+// Motor Hall sensor mode from VESC's mc_configuration. Zero-init = HALL_MODE_NONE.
+typedef enum {
+	HALL_MODE_NONE = 0, // motor isn't configured for Hall sensors
+	HALL_MODE_FOC,      // foc_hall_table[0..7]: 6 distinct valid entries in 0..200, 2 invalid (> 200)
+	HALL_MODE_BLDC,     // hall_table[0..7]: permutation of 1..6 across 6 slots, 2 invalid (-1)
+} hall_mode_t;
+
+typedef struct {
+	hall_mode_t mode;
+	bool port_ok;     // m_sensor_port_mode == SENSOR_PORT_MODE_HALL
+	uint8_t state;    // 3-bit Hall state from utils_read_hall(): 0..7, must index a valid table slot
+	int16_t table[8]; // foc_hall_table (0..255) or hall_table (-128..127)
+} hall_input_t;
 
 typedef struct {
 	uint32_t uptime_s;
@@ -51,6 +70,8 @@ typedef struct {
 	uint32_t torque_bad_ms;
 	uint32_t brake_bad_ms;
 	uint32_t stuck_torque_ms;
+	bool hall_seen_good;
+	uint32_t hall_bad_ms;
 	float pedal_nm;     // torque behind the check's own filter
 	float stuck_min_nm; // its range while stuck_torque_ms runs
 	float stuck_max_nm;
@@ -68,7 +89,12 @@ typedef struct {
 	bool torque_needs_zero;   // torque_nm is INVALID only for lack of a zero
 	signal_f32_t cadence_rpm; // the torque sensor's or the PAS's
 	signal_f32_t braking;
+	hall_input_t hall;
 } faults_inputs_t;
+
+// True when Hall sanity lets SELFTEST finish: Hall unconfigured, FAULT_HALL latched,
+// or Hall has seen a good reading with no debounce running and is good on this tick.
+bool faults_hall_passed(const faults_t *faults, const hall_input_t *hall);
 
 // Sets the bit and adds a log entry, unless it is already latched.
 void faults_latch(faults_t *faults, fault_id_t fault, const fault_snapshot_t *snapshot);

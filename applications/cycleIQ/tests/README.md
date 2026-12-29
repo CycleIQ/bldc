@@ -32,6 +32,7 @@ applications/cycleIQ/
     test_<module>.c   one per core/ module
     test_core_assist.c  scenarios for the assist pipeline, with a motor model
     test_core_power.c   scenarios for the power states: display silence, OFF, limp-home
+    test_core_selftest.c scenarios for startup self-test, Hall sanity and TORQUE unload interlock
     params_types.toml test-only parameter table with every type (test_params.c)
     scenario.{h,c}    steps core_step() at 1 ms over a scripted timeline
     check_core.py     the core purity check

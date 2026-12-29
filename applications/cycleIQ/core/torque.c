@@ -242,3 +242,19 @@ void torque_step(torque_t *t, const params_t *p, const torque_input_t *in, uint3
 		signal_set_absent(&t->rider_power_w);
 	}
 }
+
+void torque_reseed(torque_t *t, const signal_f32_t *cadence_rpm, uint32_t now_ms) {
+	t->smooth_nm = t->raw_nm;
+	t->last_ms = now_ms;
+	if (t->method == TORQUE_METHOD_HALF_REV) {
+		seed(t, t->smooth_nm, now_ms);
+		push(t, t->raw_nm, now_ms);
+	}
+	float torque_nm = t->smooth_nm > 0.0f ? t->smooth_nm : 0.0f;
+	signal_update(&t->torque_nm, torque_nm, now_ms);
+	if (signal_ok(cadence_rpm, now_ms, TORQUE_CADENCE_MAX_AGE_MS) && cadence_rpm->value >= 0.0f) {
+		signal_update(&t->rider_power_w, torque_nm * cadence_rpm->value * RPM_TO_RAD_PER_S, now_ms);
+	} else {
+		signal_set_absent(&t->rider_power_w);
+	}
+}

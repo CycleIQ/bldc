@@ -268,6 +268,232 @@ static void test_sensor_fault_suppressed_before_mode_pick_and_on_input_fault(voi
 	CHECK(r.faults.bits == BIT(FAULT_INPUT) && r.faults.log_count == 1);
 }
 
+static hall_input_t valid_foc_hall(void) {
+	// CycleIQ Mini default 120-degree FOC Hall table.
+	return (hall_input_t){
+		.mode = HALL_MODE_FOC, .port_ok = true, .state = 1, .table = { 255, 132, 199, 168, 65, 96, 32, 255 }
+	};
+}
+
+static hall_input_t valid_foc_60_hall(void) {
+	// 60-degree Hall spacing: states 0 and 7 are valid, states 2 and 5 are unused (255).
+	return (hall_input_t){
+		.mode = HALL_MODE_FOC, .port_ok = true, .state = 0, .table = { 0, 33, 255, 66, 100, 255, 133, 166 }
+	};
+}
+
+static hall_input_t valid_bldc_hall(void) {
+	return (hall_input_t){ .mode = HALL_MODE_BLDC, .port_ok = true, .state = 1, .table = { -1, 1, 3, 2, 5, 6, 4, -1 } };
+}
+
+static hall_input_t valid_bldc_60_hall(void) {
+	return (hall_input_t){ .mode = HALL_MODE_BLDC, .port_ok = true, .state = 7, .table = { 1, 2, -1, 3, 4, -1, 5, 6 } };
+}
+
+static void test_hall_skipped_when_unconfigured(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.hall = (hall_input_t){ .mode = HALL_MODE_NONE, .port_ok = false, .state = 7, .table = { 0 } };
+	CHECK(faults_hall_passed(&r.faults, &r.in.hall));
+	run(&r, 10000);
+	CHECK(r.faults.bits == 0);
+}
+
+static void test_hall_state_debounce_and_pre_mode_pick(void) {
+	// 120-degree table: states 1..6 are valid, 0, 7 and 8 are bad.
+	rig_t r;
+	rig_init(&r);
+	r.in.hall = valid_foc_hall();
+	for (uint8_t s = 1; s <= 6; s++) {
+		r.in.hall.state = s;
+		run(&r, 100);
+	}
+	CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+
+	// 0, 7 and out-of-range 8 debounce for FAULTS_HALL_DEBOUNCE_MS, even before mode pick.
+	const uint8_t bad_states[] = { 0, 7, 8 };
+	for (unsigned i = 0; i < sizeof(bad_states); i++) {
+		rig_init(&r);
+		r.in.check_sensors = false;
+		r.in.hall = valid_foc_hall();
+		r.in.hall.state = bad_states[i];
+		run(&r, FAULTS_HALL_DEBOUNCE_MS - 1);
+		CHECK(r.faults.bits == 0 && !faults_hall_passed(&r.faults, &r.in.hall));
+		r.in.hall.state = 3; // one good sample resets debounce
+		run(&r, 1);
+		CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+		r.in.hall.state = bad_states[i];
+		check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+		// Recovery does not clear the latch.
+		r.in.hall.state = 3;
+		run(&r, 1000);
+		CHECK(r.faults.bits == BIT(FAULT_HALL) && r.faults.log_count == 1);
+	}
+}
+
+static void test_hall_foc_table_and_port_checks(void) {
+	// CycleIQ 75_100 table and exact 0..200 boundary (2 invalid slots > 200).
+	const int16_t good_tables[][8] = {
+		{ 255, 164, 98, 128, 28, 0, 62, 255 },
+		{ 201, 0, 33, 66, 100, 133, 200, 255 },
+	};
+	for (unsigned i = 0; i < sizeof(good_tables) / sizeof(good_tables[0]); i++) {
+		rig_t r;
+		rig_init(&r);
+		r.in.hall = valid_foc_hall();
+		for (int k = 0; k < 8; k++) {
+			r.in.hall.table[k] = good_tables[i][k];
+		}
+		run(&r, 100);
+		CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+	}
+
+	// 60-degree FOC table: states {0, 1, 3, 4, 6, 7} pass; unused states {2, 5} latch after debounce.
+	rig_t r;
+	rig_init(&r);
+	r.in.hall = valid_foc_60_hall();
+	const uint8_t ok_60[] = { 0, 1, 3, 4, 6, 7 };
+	for (unsigned i = 0; i < sizeof(ok_60); i++) {
+		r.in.hall.state = ok_60[i];
+		run(&r, 50);
+	}
+	CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+	const uint8_t bad_60[] = { 2, 5 };
+	for (unsigned i = 0; i < sizeof(bad_60); i++) {
+		rig_init(&r);
+		r.in.hall = valid_foc_60_hall();
+		r.in.hall.state = bad_60[i];
+		check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+	}
+
+	// Dropping a valid slot (only 5 valid), negative/out-of-uint8 entry fails.
+	const int16_t bad_vals[] = { 201, 255, -1, 256 };
+	for (unsigned b = 0; b < sizeof(bad_vals) / sizeof(bad_vals[0]); b++) {
+		for (int slot = 1; slot <= 6; slot++) {
+			rig_init(&r);
+			r.in.hall = valid_foc_hall();
+			r.in.hall.table[slot] = bad_vals[b];
+			check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+		}
+	}
+
+	// Stray 7th valid entry in slot 0 or slot 7 fails (table must have exactly 6 valid slots).
+	const int stray_slots[] = { 0, 7 };
+	for (unsigned i = 0; i < sizeof(stray_slots) / sizeof(stray_slots[0]); i++) {
+		rig_init(&r);
+		r.in.hall = valid_foc_hall();
+		r.in.hall.table[stray_slots[i]] = 10;
+		check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+	}
+
+	// Duplicate entries (including all zeros) and wrong sensor port mode fail.
+	rig_init(&r);
+	r.in.hall = valid_foc_hall();
+	r.in.hall.table[4] = r.in.hall.table[1];
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	rig_init(&r);
+	r.in.hall = (hall_input_t){ .mode = HALL_MODE_FOC, .port_ok = true, .state = 2, .table = { 0 } };
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	rig_init(&r);
+	r.in.hall = valid_foc_hall();
+	r.in.hall.port_ok = false;
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+}
+
+static void test_hall_bldc_table_and_unknown_mode(void) {
+	rig_t r;
+	rig_init(&r);
+	r.in.hall = valid_bldc_hall();
+	run(&r, 100);
+	CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+
+	// 60-degree BLDC table: states {0, 1, 3, 4, 6, 7} pass; unused states {2, 5} latch.
+	rig_init(&r);
+	r.in.hall = valid_bldc_60_hall();
+	const uint8_t ok_60[] = { 0, 1, 3, 4, 6, 7 };
+	for (unsigned i = 0; i < sizeof(ok_60); i++) {
+		r.in.hall.state = ok_60[i];
+		run(&r, 50);
+	}
+	CHECK(r.faults.bits == 0 && faults_hall_passed(&r.faults, &r.in.hall));
+	r.in.hall.state = 2;
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	// Out-of-range entry (-1 leaving only 5 valid, 0, 7, -2) on each slot 1..6.
+	const int16_t bad_vals[] = { -1, 0, 7, -2 };
+	for (unsigned b = 0; b < sizeof(bad_vals) / sizeof(bad_vals[0]); b++) {
+		for (int slot = 1; slot <= 6; slot++) {
+			rig_init(&r);
+			r.in.hall = valid_bldc_hall();
+			r.in.hall.table[slot] = bad_vals[b];
+			check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+		}
+	}
+
+	// Stray non-(-1) entry in slot 0 or 7, duplicate step, and wrong sensor port mode fail.
+	rig_init(&r);
+	r.in.hall = valid_bldc_hall();
+	r.in.hall.table[0] = 0;
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	rig_init(&r);
+	r.in.hall = valid_bldc_hall();
+	r.in.hall.table[2] = r.in.hall.table[1];
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	rig_init(&r);
+	r.in.hall = valid_bldc_hall();
+	r.in.hall.port_ok = false;
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+
+	// Unknown mode value fails safe.
+	rig_init(&r);
+	r.in.hall = valid_foc_hall();
+	r.in.hall.mode = (hall_mode_t)99;
+	check_latches_after(&r, FAULTS_HALL_DEBOUNCE_MS, FAULT_HALL);
+}
+
+static void test_faults_hall_passed(void) {
+	faults_t f = { 0 };
+	params_t p;
+	params_defaults(&p);
+	faults_inputs_t in = { .hall = { .mode = HALL_MODE_NONE } };
+	// Unconfigured passes immediately.
+	CHECK(faults_hall_passed(&f, &in.hall));
+
+	// Configured: false before the first good step, true once seen good and current reading is ok.
+	in.hall = valid_foc_hall();
+	CHECK(!faults_hall_passed(&f, &in.hall));
+	faults_step(&f, &p, &in, 1);
+	CHECK(faults_hall_passed(&f, &in.hall));
+
+	// Current-tick bad reading immediately blocks before debounce latches.
+	hall_input_t bad = valid_foc_hall();
+	bad.state = 7;
+	CHECK(!faults_hall_passed(&f, &bad));
+
+	// Debounce running blocks even on a recovered reading until faults_step() clears it.
+	in.hall = bad;
+	faults_step(&f, &p, &in, 1);
+	CHECK(!faults_hall_passed(&f, &bad));
+	hall_input_t good = valid_foc_hall();
+	CHECK(!faults_hall_passed(&f, &good));
+	in.hall = good;
+	faults_step(&f, &p, &in, 1);
+	CHECK(faults_hall_passed(&f, &good));
+
+	// Once FAULT_HALL latches, faults_hall_passed() returns true so SELFTEST can finish into FAULT.
+	in.hall = bad;
+	for (uint32_t ms = 0; ms < FAULTS_HALL_DEBOUNCE_MS; ms++) {
+		faults_step(&f, &p, &in, 1);
+	}
+	CHECK((f.bits & BIT(FAULT_HALL)) != 0);
+	CHECK(faults_hall_passed(&f, &bad));
+}
+
 void run_faults_tests(void) {
 	RUN_TEST(test_bits_match_the_protocol);
 	RUN_TEST(test_each_fault_is_logged_once_in_order);
@@ -275,6 +501,11 @@ void run_faults_tests(void) {
 	RUN_TEST(test_a_sensor_the_mode_doesnt_need_never_latches);
 	RUN_TEST(test_a_missing_zero_isnt_a_failed_sensor);
 	RUN_TEST(test_sensor_fault_suppressed_before_mode_pick_and_on_input_fault);
+	RUN_TEST(test_hall_skipped_when_unconfigured);
+	RUN_TEST(test_hall_state_debounce_and_pre_mode_pick);
+	RUN_TEST(test_hall_foc_table_and_port_checks);
+	RUN_TEST(test_hall_bldc_table_and_unknown_mode);
+	RUN_TEST(test_faults_hall_passed);
 	RUN_TEST(test_stuck_torque_with_a_stopped_or_unreadable_crank);
 	RUN_TEST(test_turning_the_crank_restarts_the_stuck_time);
 	RUN_TEST(test_letting_go_restarts_the_stuck_time);
