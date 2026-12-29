@@ -210,21 +210,64 @@ static void test_hall_failures_while_riding_and_single_glitch(void) {
 }
 
 static void test_hall_unplug_on_selftest_exit_tick_never_drives(void) {
+	// 1. PAS-only: mode_picked finishes on tick 0 with a good Hall; unplugging Hall on tick 1
+	// (the exact tick SELFTEST would exit to READY) must hold SELFTEST at 0 A until FAULT_HALL.
 	rig_t r;
+	rig_init(&r);
+	run(&r, 1);
+	CHECK(r.sc.state.ride.mode_picked && r.sc.state.power.state == POWER_BOOT);
+	r.sc.inputs.hall.state = 7;
+	for (uint32_t ms = 0; ms < FAULTS_HALL_DEBOUNCE_MS; ms++) {
+		run(&r, 1);
+		CHECK(r.sc.state.ride.mode_picked && r.sc.state.power.state == POWER_SELFTEST);
+		CHECK(r.sc.outputs.phase_current_a == 0.0f);
+	}
+	CHECK(r.sc.state.faults.bits == (1U << FAULT_HALL));
+
+	// 2. Torque-only: keep 0 Nm through tick 200 so zero completes and mode_picked flips true on
+	// that tick, while Hall unplugs on the same tick. SELFTEST must hold 0 A even once loaded.
 	rig_init(&r);
 	r.sc.inputs.sensors.pas.status = SIGNAL_ABSENT;
 	r.sc.inputs.stored_torque_zero_v = TORQUE_ZERO_V;
 	set_analog_torque(&r, 0.0f);
-	// Torque zero settles in 200 ms; unplug Hall on tick 200 right as mode_picked completes.
 	run(&r, r.p.torque_zero_window_ms);
 	CHECK(!r.sc.state.ride.mode_picked && r.sc.state.power.state == POWER_SELFTEST);
-	set_analog_torque(&r, 30.0f);
 	r.sc.inputs.hall.state = 7;
-	for (uint32_t ms = 0; ms < FAULTS_HALL_DEBOUNCE_MS; ms++) {
+	run(&r, 1); // tick 200: torque zero settles, mode_picked becomes true, Hall fails
+	CHECK(r.sc.state.ride.mode_picked && r.sc.state.power.state == POWER_SELFTEST);
+	CHECK(r.sc.outputs.phase_current_a == 0.0f);
+	set_analog_torque(&r, 30.0f);
+	for (uint32_t ms = 1; ms < FAULTS_HALL_DEBOUNCE_MS; ms++) {
 		run(&r, 1);
-		CHECK(r.sc.outputs.phase_current_a == 0.0f);
+		CHECK(r.sc.state.power.state == POWER_SELFTEST && r.sc.outputs.phase_current_a == 0.0f);
 	}
 	CHECK(r.sc.state.faults.bits == (1U << FAULT_HALL));
+}
+
+static void test_60_degree_hall_motor_drives_and_faults_on_unused_states(void) {
+	const hall_input_t tables[2] = {
+		{ .mode = HALL_MODE_FOC, .port_ok = true, .state = 0, .table = { 0, 33, 255, 66, 100, 255, 133, 166 } },
+		{ .mode = HALL_MODE_BLDC, .port_ok = true, .state = 7, .table = { 1, 2, -1, 3, 4, -1, 5, 6 } },
+	};
+	const uint8_t ok_states[] = { 0, 1, 3, 4, 6, 7 };
+	for (unsigned t = 0; t < 2; t++) {
+		rig_t r;
+		rig_init(&r);
+		r.sc.inputs.hall = tables[t];
+		for (unsigned i = 0; i < sizeof(ok_states); i++) {
+			r.sc.inputs.hall.state = ok_states[i];
+			run(&r, 200);
+		}
+		CHECK(r.sc.state.power.state == POWER_READY && r.sc.state.faults.bits == 0);
+		CHECK(r.sc.outputs.phase_current_a == GEAR_1_A);
+
+		// Unused state 2 (255 / -1) latches FAULT_HALL after 20 ms.
+		r.sc.inputs.hall.state = 2;
+		run(&r, FAULTS_HALL_DEBOUNCE_MS - 1);
+		CHECK(r.sc.state.faults.bits == 0);
+		run(&r, 1);
+		CHECK(r.sc.state.faults.bits == (1U << FAULT_HALL) && r.sc.outputs.phase_current_a == 0.0f);
+	}
 }
 
 static void test_hall_skipped_when_unconfigured(void) {
@@ -481,6 +524,54 @@ static void test_torque_stuck_high_with_stored_zero_never_assists(void) {
 	CHECK(r.sc.outputs.assist.bound == CORE_BOUND_TORQUE_UNLOAD && r.sc.outputs.phase_current_a == 0.0f);
 }
 
+static void test_ride_mode_switch_from_locked_mode_reseeds_no_lurch(void) {
+	const uint16_t filters_ms[] = { 100, 1000 };
+	for (unsigned i = 0; i < sizeof(filters_ms) / sizeof(filters_ms[0]); i++) {
+		// 1. Normal deadband (5 Nm) > Mountain deadband (2 Nm): hold 30 Nm through boot, enter
+		// Mountain, ease to 4 Nm (unlocks Normal while Mountain stays locked), then switch to Normal.
+		rig_t r;
+		rig_init(&r);
+		r.sc.inputs.sensors.pas.status = SIGNAL_ABSENT;
+		r.sc.inputs.stored_torque_zero_v = TORQUE_ZERO_V;
+		r.p.torque_filter_ms = filters_ms[i];
+		r.p.torque_deadband_nm[MODE_RIDE_NORMAL] = 5.0f;
+		r.p.torque_deadband_nm[MODE_RIDE_MOUNTAIN] = 2.0f;
+		set_analog_torque(&r, 30.0f);
+		run(&r, 3 * r.p.torque_zero_window_ms + 50);
+		CHECK(r.sc.state.power.state == POWER_READY && !unloaded(&r));
+		CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
+		set_analog_torque(&r, 4.0f);
+		run(&r, 50); // Normal bit is now set while smooth_nm is still ~20+ Nm
+		CHECK(!unloaded(&r) && r.sc.state.torque.torque_nm.value > 15.0f);
+		CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_NORMAL) == RIDE_RESULT_APPLIED);
+		CHECK(unloaded(&r) && r.sc.outputs.phase_current_a == 0.0f && r.sc.outputs.assist.command_a == 0.0f);
+		for (uint32_t ms = 0; ms < 1000; ms++) {
+			run(&r, 1);
+			CHECK(r.sc.outputs.phase_current_a == 0.0f && r.sc.outputs.assist.command_a == 0.0f);
+		}
+
+		// 2. Mirror: Mountain deadband (5 Nm) > Normal deadband (2 Nm), switch to Mountain in window.
+		rig_init(&r);
+		r.sc.inputs.sensors.pas.status = SIGNAL_ABSENT;
+		r.sc.inputs.stored_torque_zero_v = TORQUE_ZERO_V;
+		r.p.torque_filter_ms = filters_ms[i];
+		r.p.torque_deadband_nm[MODE_RIDE_NORMAL] = 2.0f;
+		r.p.torque_deadband_nm[MODE_RIDE_MOUNTAIN] = 5.0f;
+		set_analog_torque(&r, 30.0f);
+		run(&r, 3 * r.p.torque_zero_window_ms + 50);
+		CHECK(r.sc.state.power.state == POWER_READY && !unloaded(&r));
+		set_analog_torque(&r, 4.0f);
+		run(&r, 50); // Mountain bit is now set while smooth_nm is still ~20+ Nm
+		CHECK(!unloaded(&r) && r.sc.state.torque.torque_nm.value > 15.0f);
+		CHECK(send_request(&r, RIDE_REQ_SET_RIDE_MODE, MODE_RIDE_MOUNTAIN) == RIDE_RESULT_APPLIED);
+		CHECK(unloaded(&r) && r.sc.outputs.phase_current_a == 0.0f && r.sc.outputs.assist.command_a == 0.0f);
+		for (uint32_t ms = 0; ms < 1000; ms++) {
+			run(&r, 1);
+			CHECK(r.sc.outputs.phase_current_a == 0.0f && r.sc.outputs.assist.command_a == 0.0f);
+		}
+	}
+}
+
 static void test_no_torque_sensor(void) {
 	rig_t r;
 	rig_init(&r);
@@ -497,9 +588,11 @@ void run_core_selftest_tests(void) {
 	RUN_TEST(test_hall_failures_at_boot_hold_selftest_and_latch);
 	RUN_TEST(test_hall_failures_while_riding_and_single_glitch);
 	RUN_TEST(test_hall_unplug_on_selftest_exit_tick_never_drives);
+	RUN_TEST(test_60_degree_hall_motor_drives_and_faults_on_unused_states);
 	RUN_TEST(test_hall_skipped_when_unconfigured);
 	RUN_TEST(test_brake_held_through_power_on_latches_nothing);
 	RUN_TEST(test_foot_on_pedal_with_stored_zero_then_lifted_no_lurch);
+	RUN_TEST(test_ride_mode_switch_from_locked_mode_reseeds_no_lurch);
 	RUN_TEST(test_foot_on_pedal_raw_unlocks_while_pedalling);
 	RUN_TEST(test_foot_on_pedal_without_stored_zero_then_lifted);
 	RUN_TEST(test_torque_stuck_high_with_stored_zero_never_assists);

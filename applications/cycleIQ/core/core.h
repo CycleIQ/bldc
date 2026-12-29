@@ -131,6 +131,7 @@ typedef struct {
 	bool assist_allowed;          // by power, on the last tick
 	bool assisting;               // the last tick applied current
 	uint8_t torque_unloaded_mask; // bit (1 << mode_ride_t): raw torque read <= that ride mode's deadband since BOOT
+	bool torque_unlocked_last;    // active ride mode was unlocked on the last tick
 	can_torque_sensor_t can;      // step 2 sensor signals
 	pas_t pas;
 	torque_t torque;

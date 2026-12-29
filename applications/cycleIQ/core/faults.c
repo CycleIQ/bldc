@@ -39,47 +39,75 @@ static uint32_t bad_ms(uint32_t so_far_ms, const signal_f32_t *s, uint32_t now_m
 	return add_sat(so_far_ms, tick_ms);
 }
 
-static bool hall_table_ok(const hall_input_t *hall) {
-	if (hall->mode == HALL_MODE_FOC) {
-		for (int i = 1; i <= 6; i++) {
-			int16_t v = hall->table[i];
-			if (v < 0 || v > FAULTS_HALL_FOC_MAX_ANGLE) {
+static bool foc_hall_ok(const hall_input_t *hall) {
+	int16_t seen[6];
+	int valid = 0;
+	for (int i = 0; i < 8; i++) {
+		int16_t v = hall->table[i];
+		if (v < 0 || v > 255) {
+			return false;
+		}
+		if (v > FAULTS_HALL_FOC_MAX_ANGLE) {
+			continue;
+		}
+		if (valid == 6) {
+			return false;
+		}
+		for (int j = 0; j < valid; j++) {
+			if (seen[j] == v) {
 				return false;
 			}
-			for (int j = 1; j < i; j++) {
-				if (hall->table[j] == v) {
-					return false;
-				}
-			}
 		}
+		seen[valid++] = v;
+	}
+	return valid == 6 && hall->table[hall->state] <= FAULTS_HALL_FOC_MAX_ANGLE;
+}
+
+static bool bldc_hall_ok(const hall_input_t *hall) {
+	uint8_t seen = 0;
+	int invalid = 0;
+	for (int i = 0; i < 8; i++) {
+		int16_t v = hall->table[i];
+		if (v == -1) {
+			invalid++;
+			continue;
+		}
+		if (v < 1 || v > 6) {
+			return false;
+		}
+		uint8_t bit = (uint8_t)(1U << (v - 1));
+		if ((seen & bit) != 0) {
+			return false;
+		}
+		seen |= bit;
+	}
+	return invalid == 2 && seen == 0x3FU && hall->table[hall->state] >= 1;
+}
+
+static bool hall_ok(const hall_input_t *hall) {
+	if (hall->mode == HALL_MODE_NONE) {
 		return true;
 	}
+	if (!hall->port_ok || hall->state >= 8) {
+		return false;
+	}
+	if (hall->mode == HALL_MODE_FOC) {
+		return foc_hall_ok(hall);
+	}
 	if (hall->mode == HALL_MODE_BLDC) {
-		uint8_t seen = 0;
-		for (int i = 1; i <= 6; i++) {
-			int16_t v = hall->table[i];
-			if (v < 1 || v > 6) {
-				return false;
-			}
-			uint8_t bit = (uint8_t)(1U << (v - 1));
-			if ((seen & bit) != 0) {
-				return false;
-			}
-			seen |= bit;
-		}
-		return seen == 0x3FU;
+		return bldc_hall_ok(hall);
 	}
 	return false;
 }
 
-bool faults_hall_ok(const hall_input_t *hall) {
+bool faults_hall_passed(const faults_t *faults, const hall_input_t *hall) {
 	if (hall->mode == HALL_MODE_NONE) {
 		return true;
 	}
-	if (!hall->port_ok || hall->state < 1 || hall->state > 6) {
-		return false;
+	if ((faults->bits & (uint16_t)(1U << FAULT_HALL)) != 0) {
+		return true;
 	}
-	return hall_table_ok(hall);
+	return faults->hall_seen_good && faults->hall_bad_ms == 0 && hall_ok(hall);
 }
 
 static bool hall_failed(faults_t *faults, const hall_input_t *hall, uint32_t tick_ms) {
@@ -87,7 +115,7 @@ static bool hall_failed(faults_t *faults, const hall_input_t *hall, uint32_t tic
 		faults->hall_bad_ms = 0;
 		return false;
 	}
-	if (faults_hall_ok(hall)) {
+	if (hall_ok(hall)) {
 		faults->hall_seen_good = true;
 		faults->hall_bad_ms = 0;
 		return false;

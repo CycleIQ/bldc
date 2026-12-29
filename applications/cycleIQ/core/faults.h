@@ -38,14 +38,14 @@ typedef enum {
 // Motor Hall sensor mode from VESC's mc_configuration. Zero-init = HALL_MODE_NONE.
 typedef enum {
 	HALL_MODE_NONE = 0, // motor isn't configured for Hall sensors
-	HALL_MODE_FOC,      // foc_hall_table[1..6]: 0..200, all 6 distinct
-	HALL_MODE_BLDC,     // hall_table[1..6]: permutation of 1..6
+	HALL_MODE_FOC,      // foc_hall_table[0..7]: 6 distinct valid entries in 0..200, 2 invalid (> 200)
+	HALL_MODE_BLDC,     // hall_table[0..7]: permutation of 1..6 across 6 slots, 2 invalid (-1)
 } hall_mode_t;
 
 typedef struct {
 	hall_mode_t mode;
 	bool port_ok;     // m_sensor_port_mode == SENSOR_PORT_MODE_HALL
-	uint8_t state;    // 3-bit Hall state from utils_read_hall(): 1..6 valid, 0 or 7 invalid
+	uint8_t state;    // 3-bit Hall state from utils_read_hall(): 0..7, must index a valid table slot
 	int16_t table[8]; // foc_hall_table (0..255) or hall_table (-128..127)
 } hall_input_t;
 
@@ -92,8 +92,9 @@ typedef struct {
 	hall_input_t hall;
 } faults_inputs_t;
 
-// True when Hall sensors are unconfigured, or port, state (1..6) and table[1..6] are valid.
-bool faults_hall_ok(const hall_input_t *hall);
+// True when Hall sanity lets SELFTEST finish: Hall unconfigured, FAULT_HALL latched,
+// or Hall has seen a good reading with no debounce running and is good on this tick.
+bool faults_hall_passed(const faults_t *faults, const hall_input_t *hall);
 
 // Sets the bit and adds a log entry, unless it is already latched.
 void faults_latch(faults_t *faults, fault_id_t fault, const fault_snapshot_t *snapshot);

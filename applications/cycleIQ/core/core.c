@@ -151,35 +151,25 @@ static void find_faults(core_state_t *state, const core_inputs_t *in) {
 	faults_step(&state->faults, in->params, &faults_in, CORE_TICK_MS);
 }
 
-static bool hall_selftest_done(const core_state_t *state, const core_inputs_t *in) {
-	if (in->hall.mode == HALL_MODE_NONE) {
-		return true;
-	}
-	if ((state->faults.bits & (uint16_t)(1U << FAULT_HALL)) != 0) {
-		return true;
-	}
-	return state->faults.hall_seen_good && state->faults.hall_bad_ms == 0 && faults_hall_ok(&in->hall);
-}
-
 static bool torque_unloaded(const core_state_t *state) {
 	return (state->torque_unloaded_mask & (uint8_t)(1U << state->ride.ride_mode)) != 0;
 }
 
 static void update_torque_unloaded(core_state_t *state, const core_inputs_t *in) {
-	if (!signal_ok(&state->torque.torque_nm, in->now_ms, SIGNAL_MAX_AGE_MS)) {
-		return;
-	}
-	uint8_t was = state->torque_unloaded_mask;
-	for (uint8_t ride = 0; ride < MODE_RIDE_COUNT; ride++) {
-		if (state->torque.raw_nm <= in->params->torque_deadband_nm[ride]) {
-			state->torque_unloaded_mask |= (uint8_t)(1U << ride);
+	bool ok = signal_ok(&state->torque.torque_nm, in->now_ms, SIGNAL_MAX_AGE_MS);
+	if (ok) {
+		for (uint8_t ride = 0; ride < MODE_RIDE_COUNT; ride++) {
+			if (state->torque.raw_nm <= in->params->torque_deadband_nm[ride]) {
+				state->torque_unloaded_mask |= (uint8_t)(1U << ride);
+			}
 		}
 	}
-	uint8_t active = (uint8_t)(1U << state->ride.ride_mode);
-	if ((was & active) == 0 && (state->torque_unloaded_mask & active) != 0) {
-		// Drop any pre-unlock smoothing tail so lifting a held foot never lurches forward.
+	bool unlocked = torque_unloaded(state);
+	if (ok && unlocked && !state->torque_unlocked_last) {
+		// Drop any pre-unlock smoothing tail, including after switching into an already-unlocked ride mode.
 		torque_reseed(&state->torque, torque_cadence(state), in->now_ms);
 	}
+	state->torque_unlocked_last = unlocked;
 }
 
 static core_bound_t find_cut(const core_state_t *state, const core_inputs_t *in) {
@@ -331,7 +321,7 @@ void core_step(core_state_t *state, const core_inputs_t *inputs, core_outputs_t 
 	power_inputs_t power_in = { .now_ms = inputs->now_ms,
 		.heartbeat = inputs->display_heartbeat,
 		.off = inputs->display_off,
-		.selftest_done = state->ride.mode_picked && hall_selftest_done(state, inputs),
+		.selftest_done = state->ride.mode_picked && faults_hall_passed(&state->faults, &inputs->hall),
 		.previous_boot_id = inputs->previous_boot_id };
 	outputs->save_state = power_step(&state->power, inputs->params, &power_in);
 	bool allowed = power_allows_assist(&state->power, inputs->params);
